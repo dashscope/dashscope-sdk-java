@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 
 /** Agent response envelope and polling over the shared platform transport. */
 public final class AgentHttp implements AutoCloseable {
@@ -23,10 +22,10 @@ public final class AgentHttp implements AutoCloseable {
 
     public AgentHttp(
             String baseUrl,
-            Supplier<String> credential,
+            String apiKey,
             Duration requestTimeout,
             Duration pollInterval) {
-        this(new PlatformHttp(baseUrl, credential, requestTimeout, pollInterval));
+        this(new PlatformHttp(baseUrl, apiKey, requestTimeout, pollInterval));
     }
 
     public HttpTransport.Request request(String path, Duration timeout) {

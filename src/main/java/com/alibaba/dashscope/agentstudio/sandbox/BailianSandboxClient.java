@@ -6,8 +6,6 @@ import com.alibaba.dashscope.agentstudio.sandbox.template.TemplateFilesClient;
 import com.alibaba.dashscope.agentstudio.sandbox.template.TemplatesClient;
 
 import java.time.Duration;
-import java.util.Objects;
-import java.util.function.Supplier;
 
 /** 线程安全的百炼 Sandbox SDK 入口。关闭客户端只释放本地连接。 */
 public final class BailianSandboxClient implements AutoCloseable {
@@ -21,7 +19,7 @@ public final class BailianSandboxClient implements AutoCloseable {
         transport =
                 new PlatformHttp(
                         builder.baseUrl,
-                        builder.credential,
+                        builder.apiKey,
                         builder.requestTimeout,
                         builder.pollInterval);
         agents = new AgentsClient(transport);
@@ -57,7 +55,7 @@ public final class BailianSandboxClient implements AutoCloseable {
 
     public static final class Builder {
         private String baseUrl;
-        private Supplier<String> credential = () -> null;
+        private String apiKey;
         private Duration requestTimeout = Duration.ofSeconds(30);
         private Duration pollInterval = Duration.ofMillis(350);
 
@@ -70,12 +68,7 @@ public final class BailianSandboxClient implements AutoCloseable {
         }
 
         public Builder apiKey(String value) {
-            credential = () -> value;
-            return this;
-        }
-
-        public Builder credentialProvider(Supplier<String> value) {
-            credential = Objects.requireNonNull(value, "credentialProvider");
+            apiKey = value;
             return this;
         }
 

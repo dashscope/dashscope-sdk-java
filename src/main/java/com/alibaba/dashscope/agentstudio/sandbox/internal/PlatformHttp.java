@@ -12,8 +12,6 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Objects;
-import java.util.function.Supplier;
 
 /** Shared platform transport; business response decoding belongs to each facade. */
 public final class PlatformHttp implements AutoCloseable {
@@ -25,16 +23,16 @@ public final class PlatformHttp implements AutoCloseable {
     public final Duration requestTimeout;
     public final Duration pollInterval;
     private final String base;
-    private final Supplier<String> credential;
+    private final String apiKey;
     private final HttpTransport http;
 
     public PlatformHttp(
             String baseUrl,
-            Supplier<String> credential,
+            String apiKey,
             Duration requestTimeout,
             Duration pollInterval) {
         this.base = resolveBaseUrl(baseUrl);
-        this.credential = Objects.requireNonNull(credential, "credential");
+        this.apiKey = apiKey;
         this.requestTimeout = positive(requestTimeout, "requestTimeout");
         this.pollInterval = positive(pollInterval, "pollInterval");
         this.http = new HttpTransport();
@@ -116,7 +114,6 @@ public final class PlatformHttp implements AutoCloseable {
     }
 
     public HttpTransport.Request request(String prefix, String path, Duration timeout) {
-        String apiKey = credential.get();
         if (apiKey == null
                 || apiKey.isEmpty()
                 || apiKey.length() > 8192
