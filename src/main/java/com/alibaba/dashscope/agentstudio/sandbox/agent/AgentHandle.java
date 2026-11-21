@@ -95,13 +95,7 @@ public final class AgentHandle {
                 throw new IllegalArgumentException(
                         "sizeBytes must be nonnegative or -1 for an unknown size");
             }
-            if (sizeBytes == 0 && input.read() != -1) {
-                throw new IllegalArgumentException(
-                        "sizeBytes does not match the upload source");
-            }
-            HttpTransport.Body body = sizeBytes == 0
-                    ? HttpTransport.bytes(new byte[0]) : HttpTransport.stream(input, sizeBytes);
-            return upload(name, body, sizeBytes);
+            return upload(name, HttpTransport.stream(input, sizeBytes), sizeBytes);
         } catch (IOException failure) {
             throw new SandboxApiException(
                     0, "FILE_READ_ERROR", "Could not access upload source", null, failure);
