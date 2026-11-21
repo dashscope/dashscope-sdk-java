@@ -63,6 +63,11 @@ public final class TemplateInfo {
         return data.path("templateType").asText(null);
     }
 
+    /** 镜像类别 BASE / MANAGED，与模板来源 templateType 独立。 */
+    public String imageType() {
+        return data.path("imageType").asText(null);
+    }
+
     /** GET 返回当前版本的构建列表；与 buildStatus() 的指定构建查询分开。 */
     public List<BuildInfo> builds() {
         List<BuildInfo> result = new ArrayList<>();

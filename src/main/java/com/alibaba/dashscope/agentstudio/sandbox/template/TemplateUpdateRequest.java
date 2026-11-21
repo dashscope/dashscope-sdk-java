@@ -50,6 +50,12 @@ public final class TemplateUpdateRequest {
             return this;
         }
 
+        /** 更新 MANAGED 模板时填写原 Harness；保留镜像版本时同时传入原 fromImage。 */
+        public Builder harnessType(String value) {
+            fields.put("harnessType", TemplateCreateRequest.validatedHarnessType(value));
+            return this;
+        }
+
         public Builder imageName(String value) {
             fields.put("imageName", PlatformHttp.required(value, "imageName"));
             return this;

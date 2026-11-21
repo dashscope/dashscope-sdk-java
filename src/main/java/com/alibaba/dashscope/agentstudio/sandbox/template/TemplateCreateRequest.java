@@ -221,6 +221,13 @@ public final class TemplateCreateRequest {
         return seconds;
     }
 
+    static String validatedHarnessType(String value) {
+        if (!Arrays.asList("dsh", "openclaw", "codex", "hermes").contains(value)) {
+            throw new IllegalArgumentException("harnessType must be dsh, openclaw, codex or hermes");
+        }
+        return value;
+    }
+
     static int positive(int value, String name) {
         if (value <= 0) {
             throw new IllegalArgumentException(name + " must be positive");
@@ -266,6 +273,12 @@ public final class TemplateCreateRequest {
         /** 精确镜像地址；与枚举同时设置时，须匹配该镜像的官方目录。 */
         public Builder fromImage(String value) {
             fields.put("fromImage", PlatformHttp.required(value, "fromImage"));
+            return this;
+        }
+
+        /** 直接使用 fromImage 创建 MANAGED 模板时声明 Harness；官方枚举会自动填写。 */
+        public Builder harnessType(String value) {
+            fields.put("harnessType", validatedHarnessType(value));
             return this;
         }
 

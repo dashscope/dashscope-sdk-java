@@ -105,6 +105,18 @@ public final class TemplatesClient {
         if (image == null) {
             return fields;
         }
+        if (image.supportsAgent()) {
+            // FC 模板使用 dsh；托管 Agent API 的 deepseek-harness 协议保持不变。
+            String harnessType = image == OfficialImage.DEEPSEEK_HARNESS ? "dsh" : "openclaw";
+            if (fields.has("harnessType")
+                    && !harnessType.equals(fields.path("harnessType").asText())) {
+                throw new IllegalArgumentException("harnessType does not match the selected image");
+            }
+            fields.put("harnessType", harnessType);
+            fields.put("imageType", "MANAGED");
+        } else if (fields.has("harnessType")) {
+            throw new IllegalArgumentException("harnessType requires a Harness image");
+        }
         String exactUrl = fields.path("fromImage").asText(null);
         String route = "/images/" + image.imageName();
         if (exactUrl != null) {
