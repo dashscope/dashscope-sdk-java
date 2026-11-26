@@ -1,5 +1,6 @@
 package com.alibaba.dashscope.agentstudio.sandbox.template;
 
+import com.alibaba.dashscope.agentstudio.sandbox.agent.ModelConfig;
 import com.alibaba.dashscope.agentstudio.sandbox.internal.Java8;
 import com.alibaba.dashscope.agentstudio.sandbox.internal.PlatformHttp;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -295,6 +296,29 @@ public final class TemplateCreateRequest {
 
         public Builder mounts(List<FileMount> value) {
             fields.set("mntConfig", mountsJson(value));
+            return this;
+        }
+
+        /** 与管控台共用模型配置结构，凭据由平台转换为私有引用。 */
+        public Builder modelConfig(ModelConfig value) {
+            ObjectNode supplied = value.json();
+            if (supplied.isEmpty()) {
+                fields.remove("modelConfig");
+                return this;
+            }
+            ObjectNode model = PlatformHttp.JSON.createObjectNode();
+            if (supplied.has("model_id")) {
+                model.set("modelName", supplied.get("model_id"));
+            } else if (supplied.has("base_url")) {
+                model.put("modelName", "qwen3.7-plus");
+            }
+            if (supplied.has("base_url")) {
+                model.set("baseUrl", supplied.get("base_url"));
+            }
+            if (supplied.has("api_key")) {
+                model.set("apiKey", supplied.get("api_key"));
+            }
+            fields.set("modelConfig", model);
             return this;
         }
 

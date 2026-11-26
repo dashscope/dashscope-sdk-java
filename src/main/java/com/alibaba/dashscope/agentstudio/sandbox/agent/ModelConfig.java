@@ -29,7 +29,8 @@ public final class ModelConfig {
         return new Builder();
     }
 
-    ObjectNode json() {
+    /** 显式序列化请求配置；返回副本，包含填写的模型凭据。 */
+    public ObjectNode json() {
         return fields.deepCopy();
     }
 

@@ -151,8 +151,8 @@ public final class SandboxCreateRequest {
         }
 
         /** 实例生命周期序列化为秒，与 HTTP 超时及等待预算分开。 */
-        public Builder lifetime(Duration value) {
-            fields.put("timeout", PlatformHttp.wholeSeconds(value, "lifetime"));
+        public Builder timeout(Duration value) {
+            fields.put("timeout", PlatformHttp.wholeSeconds(value, "timeout"));
             return this;
         }
 

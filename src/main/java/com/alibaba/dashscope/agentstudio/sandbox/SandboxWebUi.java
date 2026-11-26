@@ -241,7 +241,7 @@ public final class SandboxWebUi implements AutoCloseable {
                 resources.sandbox = sandboxes.create(SandboxCreateRequest.builder()
                         .templateId(templateId)
                         .secure(true)
-                        .lifetime(Duration.ofHours(1))
+                        .timeout(Duration.ofHours(1))
                         .metadata(Collections.singletonMap("purpose", image.imageName() + "-native-web-preview"))
                         .build());
                 sandboxId = resources.sandbox.id();

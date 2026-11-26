@@ -99,21 +99,21 @@ public final class SandboxesClient {
 
     /** connect/resume 可选生命周期，按公开协议以秒发送。 */
     public static final class ConnectionOptions {
-        private final Duration lifetime;
+        private final Duration timeout;
 
-        public ConnectionOptions(Duration lifetime) {
-            if (lifetime != null) {
-                PlatformHttp.wholeSeconds(lifetime, "lifetime");
+        public ConnectionOptions(Duration timeout) {
+            if (timeout != null) {
+                PlatformHttp.wholeSeconds(timeout, "timeout");
             }
-            this.lifetime = lifetime;
+            this.timeout = timeout;
         }
 
         public ConnectionOptions() {
             this(null);
         }
 
-        public Duration lifetime() {
-            return lifetime;
+        public Duration timeout() {
+            return timeout;
         }
 
         @Override
@@ -125,23 +125,23 @@ public final class SandboxesClient {
                 return false;
             }
             ConnectionOptions that = (ConnectionOptions) other;
-            return Objects.equals(lifetime, that.lifetime);
+            return Objects.equals(timeout, that.timeout);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hashCode(lifetime);
+            return Objects.hashCode(timeout);
         }
 
         @Override
         public String toString() {
-            return "ConnectionOptions[lifetime=" + lifetime + "]";
+            return "ConnectionOptions[timeout=" + timeout + "]";
         }
 
         private ObjectNode json() {
             ObjectNode fields = PlatformHttp.JSON.createObjectNode();
-            if (lifetime != null) {
-                fields.put("timeout", lifetime.getSeconds());
+            if (timeout != null) {
+                fields.put("timeout", timeout.getSeconds());
             }
             return fields;
         }
