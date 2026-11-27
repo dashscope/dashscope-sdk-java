@@ -1,6 +1,7 @@
 package com.alibaba.dashscope.agentstudio.sandbox;
 
 import com.alibaba.dashscope.agentstudio.sandbox.agent.AgentsClient;
+import com.alibaba.dashscope.agentstudio.sandbox.agent.ModelConfig;
 import com.alibaba.dashscope.agentstudio.sandbox.internal.Java8;
 import com.alibaba.dashscope.agentstudio.sandbox.internal.PlatformHttp;
 import com.alibaba.dashscope.agentstudio.sandbox.internal.SdkThreads;
@@ -236,7 +237,10 @@ public final class SandboxWebUi implements AutoCloseable {
         try {
             if (create) {
                 if (templateId.isEmpty()) {
-                    templateId = createTemplate(resources, new AgentsClient(http), image, imageUrl);
+                    ModelConfig modelConfig = modelUrl.isEmpty() ? null : ModelConfig.builder()
+                            .baseUrl(modelUrl).modelId(model).apiKey(key).build();
+                    templateId = createTemplate(
+                            resources, new AgentsClient(http), image, imageUrl, modelConfig);
                 }
                 resources.sandbox = sandboxes.create(SandboxCreateRequest.builder()
                         .templateId(templateId)
@@ -276,7 +280,8 @@ public final class SandboxWebUi implements AutoCloseable {
     }
 
     private static String createTemplate(
-            Resources resources, AgentsClient agents, OfficialImage image, String imageUrl) {
+            Resources resources, AgentsClient agents, OfficialImage image, String imageUrl,
+            ModelConfig modelConfig) {
         JsonNode compute = agents.templateConfig().path("default_compute");
         TemplateCreateRequest.Builder request = TemplateCreateRequest.builder()
                 .name(image.imageName() + "-web-preview-" + UUID.randomUUID().toString().substring(0, 8))
@@ -285,6 +290,10 @@ public final class SandboxWebUi implements AutoCloseable {
                 .memoryMB(compute.path("memory_mib").asInt());
         if (!imageUrl.isEmpty()) {
             request.fromImage(imageUrl);
+        }
+        if (modelConfig != null) {
+            // 新模板保存同一份模型配置，使管控台展示与实例实际使用的模型一致。
+            request.modelConfig(modelConfig);
         }
         TemplateInfo template = resources.templates.create(request.build());
         resources.ownedTemplate = template.id();

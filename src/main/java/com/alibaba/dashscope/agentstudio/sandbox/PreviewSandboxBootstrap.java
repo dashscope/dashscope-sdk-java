@@ -175,8 +175,12 @@ final class PreviewSandboxBootstrap {
             command(Arrays.asList("/bin/sh", "-ec",
                     "umask 077; set -C; : > \"$1\"", "model-config", MODEL_PATCH));
         } else {
+            // 平台初始化可能已创建凭据文件；显式 Key 可更新该普通文件，预览配置仍只创建一次。
             command(Arrays.asList("/bin/sh", "-ec",
-                    "umask 077; set -C; : > \"$1\"; : > \"$2\"", "model-config", CREDENTIALS, MODEL_PATCH));
+                    "umask 077; set -C; : > \"$2\"; "
+                            + "if [ -e \"$1\" ]; then [ -f \"$1\" ]; [ ! -L \"$1\" ]; "
+                            + "else : > \"$1\"; fi; chmod 600 \"$1\"",
+                    "model-config", CREDENTIALS, MODEL_PATCH));
             ObjectNode credentials = PlatformHttp.JSON.createObjectNode().put("version", 1);
             credentials.putObject("refs").put("DASHSCOPE_API_KEY", key);
             putJson(CREDENTIALS, credentials);
