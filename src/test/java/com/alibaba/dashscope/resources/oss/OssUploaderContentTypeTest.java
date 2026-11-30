@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Content-type resolution for OSS uploads. The OS probe ({@code Files.probeContentType}) is
- * host-dependent: some MIME databases return the generic {@code application/octet-stream} for known
- * media extensions, which the multimodal-embedding service rejects with 400 "wrong content type".
- * The extension fallback table must therefore also apply when the probe returns the generic binary
- * type, not only when it returns null.
+ * host-dependent: Linux MIME databases return {@code audio/x-wav} for .wav and some return the
+ * generic {@code application/octet-stream} for known media extensions, which the
+ * multimodal-embedding service rejects with 400 "wrong content type". Known media extensions must
+ * therefore always resolve to the canonical extension-table type, whatever the probe says.
  */
 class OssUploaderContentTypeTest {
   @Test
@@ -47,8 +47,20 @@ class OssUploaderContentTypeTest {
   @Test
   void specificProbeResultIsKeptAsIs() {
     assertEquals("audio/wav", OssUploader.resolveContentType("audio/wav", "v.wav"));
-    // Non-generic probe values pass through untouched, even alternative spellings.
-    assertEquals("audio/x-wav", OssUploader.resolveContentType("audio/x-wav", "v.wav"));
+    // Extensions outside the media table trust the probe untouched.
     assertEquals("video/mp4", OssUploader.resolveContentType("video/mp4", "v.mp4"));
+    assertEquals("text/plain", OssUploader.resolveContentType("text/plain", "notes.txt"));
+  }
+
+  @Test
+  void hostProbeVariantsForKnownMediaExtensionsNormalizeToCanonicalTypes() {
+    // Regression for the Linux CI failure: the GIO MIME database probes .wav as audio/x-wav
+    // (and .flac as audio/x-flac), so a probe-first policy leaks OS-dependent types onto the
+    // wire. Known media extensions must always upload with the canonical table type.
+    assertEquals("audio/wav", OssUploader.resolveContentType("audio/x-wav", "v.wav"));
+    assertEquals("audio/wav", OssUploader.resolveContentType("audio/vnd.wave", "v.wav"));
+    assertEquals("audio/flac", OssUploader.resolveContentType("audio/x-flac", "v.flac"));
+    assertEquals("audio/mp3", OssUploader.resolveContentType("audio/mpeg", "v.mp3"));
+    assertEquals("image/png", OssUploader.resolveContentType("image/x-png", "v.png"));
   }
 }

@@ -122,7 +122,7 @@ public final class OssUploader {
     }
   }
 
-  /** Files.probeContentType with the 2.x extension fallback table. */
+  /** Canonical media-extension types first, {@code Files.probeContentType} for the rest. */
   private static String contentTypeOf(Path file) {
     String probed = null;
     try {
@@ -138,12 +138,10 @@ public final class OssUploader {
    * tests can supply probe results the host OS may never produce.
    */
   static String resolveContentType(String probed, String fileName) {
-    // Some OS MIME databases return the generic binary type for known media extensions; treat
-    // it like an unknown probe so e.g. .wav still uploads as audio/wav (the multimodal services
-    // reject application/octet-stream with 400 "wrong content type").
-    if (probed != null && !"application/octet-stream".equals(probed)) {
-      return probed;
-    }
+    // Known media extensions always use the canonical 2.x table type: OS probes are
+    // host-dependent (Linux MIME databases return audio/x-wav for .wav, some return the generic
+    // application/octet-stream), and the multimodal services reject non-canonical types with
+    // 400 "wrong content type". The wire form must be identical on every OS.
     String name = fileName.toLowerCase(java.util.Locale.ROOT);
     if (name.endsWith(".mp3")) {
       return "audio/mp3";
@@ -161,6 +159,10 @@ public final class OssUploader {
       if (name.endsWith(ext)) {
         return "image/" + ext.substring(1);
       }
+    }
+    // Unknown extension: trust the host probe when it has an answer.
+    if (probed != null) {
+      return probed;
     }
     return "application/octet-stream";
   }
