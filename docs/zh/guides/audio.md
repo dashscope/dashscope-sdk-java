@@ -5,6 +5,11 @@
 `client.tingwu()`。以下代码均改编自可运行的
 [audio 示例](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio)。
 
+!!! warning "开发中"
+    `client.audio()` 语音模块仍在开发中，接口可能在后续版本中发生变化（与
+    `com.alibaba.dashscope.audio` 包的 Javadoc 说明一致；`client.tingwu()` 不在此列）。
+    升级 SDK 时请留意本页涉及的 API 变更。
+
 ## 语音合成
 
 一次性 HTTP 合成返回完整音频字节（`format("pcm")` 时为原始 PCM）；长文本建议用流式变体：

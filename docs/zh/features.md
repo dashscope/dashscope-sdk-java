@@ -11,7 +11,7 @@
 | `client.embeddings()` | 文本向量化 | [向量化与重排](guides/embeddings-rerank.md) |
 | `client.rerank()` | 文档重排序 | [向量化与重排](guides/embeddings-rerank.md) |
 | `client.multimodal()` | 视觉语言理解 | [多模态](guides/multimodal.md) |
-| `client.audio()` | 语音合成、识别、实时语音 | [语音](guides/audio.md) |
+| `client.audio()` | 语音合成、识别、实时语音（开发中，接口可能变化） | [语音](guides/audio.md) |
 | `client.images()` | 图像生成 | [图像与视频](guides/images-videos.md) |
 | `client.videos()` | 视频生成 | [图像与视频](guides/images-videos.md) |
 | `client.files()` | 文件上传 / 管理 | [文件与微调](guides/files-finetunes.md) |

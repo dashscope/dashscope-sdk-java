@@ -6,6 +6,11 @@
 adapted from the runnable
 [audio examples](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio).
 
+!!! warning "Under development"
+    The `client.audio()` module is still under development; interfaces may change in future
+    releases (matching the Javadoc of the `com.alibaba.dashscope.audio` package; `client.tingwu()`
+    is not affected). Watch for API changes on this page when upgrading the SDK.
+
 ## Text-to-speech
 
 One-shot HTTP synthesis returns the whole audio as bytes (raw PCM when `format("pcm")`); prefer

@@ -12,7 +12,7 @@ connection pool; every capability hangs off it as a typed resource with typed re
 | `client.embeddings()` | Text embeddings | [Embeddings and Rerank](guides/embeddings-rerank.md) |
 | `client.rerank()` | Document reranking | [Embeddings and Rerank](guides/embeddings-rerank.md) |
 | `client.multimodal()` | Vision-language understanding | [Multimodal](guides/multimodal.md) |
-| `client.audio()` | Speech synthesis, recognition, realtime voice | [Audio](guides/audio.md) |
+| `client.audio()` | Speech synthesis, recognition, realtime voice (under development; interfaces may change) | [Audio](guides/audio.md) |
 | `client.images()` | Image generation | [Images and Videos](guides/images-videos.md) |
 | `client.videos()` | Video generation | [Images and Videos](guides/images-videos.md) |
 | `client.files()` | File upload / management | [Files and Fine-tuning](guides/files-finetunes.md) |
