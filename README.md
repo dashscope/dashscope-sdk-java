@@ -6,6 +6,9 @@
 
 English | [中文](README_zh.md)
 
+Documentation site: <https://dashscope.github.io/dashscope-sdk-java/> — bilingual guides,
+2.x migration notes and generated API docs.
+
 The Java SDK for [DashScope](https://dashscope.aliyuncs.com) models (Alibaba Cloud Model Studio).
 This repository is on the **3.0 generation**: a single `DashScopeClient` entry point with a typed
 resource tree, blocking SSE streaming, and an async mirror returning `CompletableFuture` /

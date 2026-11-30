@@ -1,0 +1,11 @@
+# MkDocs 2.0 removes the plugin system; Material requires 1.x
+mkdocs>=1.6,<2
+mkdocs-material==9.5.49
+# Multi-language site (English default + Chinese), FastAPI-style selector
+mkdocs-static-i18n==1.2.3
+# Exclude non-site files under docs/ (qa/, superpowers/, hooks.py, serve.sh, README.md)
+mkdocs-exclude==1.0.2
+# Chinese search segmentation for the Material search plugin
+jieba
+# Render {{ sdk_version }} (injected by docs/hooks.py) inside Markdown pages
+mkdocs-macros-plugin>=1.0,<2

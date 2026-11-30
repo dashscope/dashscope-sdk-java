@@ -6,6 +6,8 @@
 
 [English](README.md) | 中文
 
+文档站：<https://dashscope.github.io/dashscope-sdk-java/> —— 中英双语指南、2.x 迁移说明与自动生成的 API 文档。
+
 [DashScope](https://dashscope.aliyuncs.com)（阿里云百炼）模型的 Java SDK。
 本仓库为 **3.0 新代际**：统一的 `DashScopeClient` 入口 + 类型化资源树，支持阻塞式 SSE 流式，
 并提供返回 `CompletableFuture` / RxJava `Flowable` 的异步镜像客户端。运行期要求 **Java 8+**。
