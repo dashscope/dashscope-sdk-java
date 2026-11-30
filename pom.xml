@@ -407,6 +407,10 @@
                         <version>3.11.2</version>
                         <configuration>
                             <sourcepath>${project.build.directory}/generated-sources/delombok</sourcepath>
+                            <!-- Plugin 3.11.2 defaults javadoc:javadoc to target/reports/apidocs
+                                 and appends "apidocs" to outputDirectory; pin the path the docs
+                                 workflow and serve.sh copy from (target/apidocs). -->
+                            <outputDirectory>${project.build.directory}</outputDirectory>
                             <subpackages>com.alibaba.dashscope</subpackages>
                             <!-- Parse at 17: JDK 17 javadoc crashes on source level 8 module
                                  resolution, and frozen legacy code uses `var`. Document
@@ -416,7 +420,6 @@
                             <source>17</source>
                             <release>17</release>
                             <doclint>none</doclint>
-                            <failOnError>false</failOnError>
                             <quiet>true</quiet>
                             <windowtitle>DashScope Java SDK ${project.version} API</windowtitle>
                             <doctitle>DashScope Java SDK ${project.version} API</doctitle>

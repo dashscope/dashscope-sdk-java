@@ -53,8 +53,8 @@ There is a single `nav` in `mkdocs.yml` with English titles. Chinese titles come
 1. Add the page to `nav` (English title).
 2. Add the same English title → Chinese title mapping to `nav_translations`.
 
-Non-site files are kept out of the build by `mkdocs-exclude` (`qa/*`, `superpowers/*`,
-`README.md`, `serve.sh`, `hooks.py`, `main.py`, `javadoc/*`, `overrides/*`). `docs/api/` is
+Non-site files are kept out of the build by `mkdocs-exclude`
+(`README.md`, `serve.sh`, `hooks.py`, `main.py`, `javadoc/*`, `overrides/*`). `docs/api/` is
 **not** excluded: when present (after `docs/serve.sh`), MkDocs copies it verbatim so the
 Javadoc is reachable at `/api/` in local preview; CI attaches it to `site/api/` post-build.
 

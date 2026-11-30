@@ -107,8 +107,6 @@ plugins:
             Release Notes: 发行说明
   - exclude:
       glob:
-        - qa/*
-        - superpowers/*
         - README.md
         - serve.sh
         - hooks.py

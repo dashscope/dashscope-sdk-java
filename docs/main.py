@@ -80,7 +80,7 @@ def define_env(env):
     m = re.search(
         r"<artifactId>dashscope-sdk-java</artifactId>\s*<version>([^<]+)</version>", text
     )
-    env.variables["sdk_version"] = m.group(1) if m else "3.0.0"
+    env.variables["sdk_version"] = m.group(1) if m else "unknown"
 
 
 def on_pre_page_macros(env):

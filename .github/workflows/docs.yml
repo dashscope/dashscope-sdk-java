@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - 'docs/**'
+      - 'examples/**'
       - 'mkdocs.yml'
       - 'requirements-doc.txt'
       - 'src/main/java/**'
@@ -14,6 +15,7 @@ on:
     branches: [main, master]
     paths:
       - 'docs/**'
+      - 'examples/**'
       - 'mkdocs.yml'
       - 'requirements-doc.txt'
       - 'src/main/java/**'
@@ -63,6 +65,7 @@ jobs:
           mkdir -p site/api
           cp -R target/apidocs/. site/api/
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         with:
           path: site
 

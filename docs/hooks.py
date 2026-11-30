@@ -11,5 +11,5 @@ def on_config(config, **kwargs):
     m = re.search(
         r"<artifactId>dashscope-sdk-java</artifactId>\s*<version>([^<]+)</version>", text
     )
-    config.extra["sdk_version"] = m.group(1) if m else "3.0.0"
+    config.extra["sdk_version"] = m.group(1) if m else "unknown"
     return config
