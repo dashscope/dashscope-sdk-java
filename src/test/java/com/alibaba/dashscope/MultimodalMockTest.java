@@ -364,6 +364,56 @@ class MultimodalMockTest {
   }
 
   @Test
+  void localWavIsUploadedAsAudioWavForEmbeddings() throws Exception {
+    // Acceptance for the "wrong content type" report: a local .wav passed to
+    // multimodal-embedding-one-peace-v1 must be uploaded with audio/wav, never the generic
+    // application/octet-stream (the branch where the OS probe returns the generic type is
+    // covered by OssUploaderContentTypeTest; here we lock the wire form field itself).
+    Path wav = Files.createTempFile("mm-audio", ".wav");
+    Files.write(wav, new byte[] {1, 2, 3});
+    try {
+      String uploadHost = server.url("/").toString().replaceAll("/$", "");
+      server.enqueue(
+          okJson(
+              "{\"data\":{\"upload_host\":\""
+                  + uploadHost
+                  + "\",\"oss_access_key_id\":\"ak\","
+                  + "\"signature\":\"sig\",\"policy\":\"pol\",\"upload_dir\":\"dir/mm\","
+                  + "\"x_oss_object_acl\":\"private\",\"x_oss_forbid_overwrite\":\"true\"}}"));
+      server.enqueue(new MockResponse().setResponseCode(200).setBody(""));
+      server.enqueue(
+          okJson(
+              "{\"output\":{\"embedding\":[0.1,0.2,0.3]},"
+                  + "\"usage\":{\"total_usage\":3},\"request_id\":\"op-wav\"}"));
+
+      MultimodalEmbeddingResponse response =
+          client
+              .multimodal()
+              .embeddings()
+              .create(
+                  MultimodalEmbeddingCreateParams.builder()
+                      .model("multimodal-embedding-one-peace-v1")
+                      .contents(Arrays.asList(ContentPart.audio(wav.toAbsolutePath().toString())))
+                      .build());
+      assertEquals(1, response.getEmbeddings().size());
+
+      server.takeRequest(5, TimeUnit.SECONDS); // policy GET
+      RecordedRequest upload = server.takeRequest(5, TimeUnit.SECONDS);
+      String multipart = upload.getBody().readUtf8();
+      assertTrue(multipart.contains("name=\"x-oss-content-type\""));
+      assertTrue(multipart.contains("audio/wav"));
+      assertFalse(multipart.contains("application/octet-stream"));
+
+      RecordedRequest embedding = server.takeRequest(5, TimeUnit.SECONDS);
+      assertEquals("enable", embedding.getHeader("X-DashScope-OssResourceResolve"));
+      JsonNode content = bodyOf(embedding).get("input").get("contents").get(0);
+      assertTrue(content.get("audio").asText().startsWith("oss://dir/mm/mm-audio"));
+    } finally {
+      Files.deleteIfExists(wav);
+    }
+  }
+
+  @Test
   void missingLocalFileRaisesInvalidFile() {
     MultimodalChatCreateParams params =
         MultimodalChatCreateParams.builder()

@@ -124,15 +124,27 @@ public final class OssUploader {
 
   /** Files.probeContentType with the 2.x extension fallback table. */
   private static String contentTypeOf(Path file) {
+    String probed = null;
     try {
-      String probed = Files.probeContentType(file);
-      if (probed != null) {
-        return probed;
-      }
+      probed = Files.probeContentType(file);
     } catch (IOException e) {
       // fall through to the extension table
     }
-    String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+    return resolveContentType(probed, file.getFileName().toString());
+  }
+
+  /**
+   * Resolve the upload content type from the OS probe result and the file name. Package-private so
+   * tests can supply probe results the host OS may never produce.
+   */
+  static String resolveContentType(String probed, String fileName) {
+    // Some OS MIME databases return the generic binary type for known media extensions; treat
+    // it like an unknown probe so e.g. .wav still uploads as audio/wav (the multimodal services
+    // reject application/octet-stream with 400 "wrong content type").
+    if (probed != null && !"application/octet-stream".equals(probed)) {
+      return probed;
+    }
+    String name = fileName.toLowerCase(java.util.Locale.ROOT);
     if (name.endsWith(".mp3")) {
       return "audio/mp3";
     }
