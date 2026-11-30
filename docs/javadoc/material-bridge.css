@@ -1,0 +1,42 @@
+/* Material-bridge overlay for JDK 17 Javadoc (added via --add-stylesheet).
+   Keeps the default Javadoc layout; aligns colors and fonts with the
+   MkDocs Material indigo theme used by the guide pages. */
+:root {
+  --link-color: #3f51b5;
+  --link-color-hover: #5c6bc0;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
+}
+a:link,
+a:visited {
+  color: #3f51b5;
+}
+a:hover,
+a:focus {
+  color: #5c6bc0;
+}
+.header .title,
+h1,
+h2,
+h3 {
+  color: #283593;
+}
+.top-nav {
+  background-color: #3f51b5;
+}
+.sub-nav {
+  background-color: #e8eaf6;
+}
+.member-name-link,
+.element-name-link {
+  color: #3f51b5;
+}
+.block {
+  line-height: 1.6;
+}
+div.table-tabs > button.active-table-tab {
+  background: #3f51b5;
+}
