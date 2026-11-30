@@ -1,0 +1,100 @@
+name: 📚 Docs
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'docs/**'
+      - 'examples/**'
+      - 'mkdocs.yml'
+      - 'requirements-doc.txt'
+      - 'src/main/java/**'
+      - 'pom.xml'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'docs/**'
+      - 'examples/**'
+      - 'mkdocs.yml'
+      - 'requirements-doc.txt'
+      - 'src/main/java/**'
+      - 'pom.xml'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # On release events the dispatcher below re-runs this workflow on the default
+    # branch; a tag-ref build could not deploy to Pages anyway.
+    if: github.event_name != 'release'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install docs dependencies
+        run: pip install -r requirements-doc.txt
+      - name: Generate Javadoc (delombok, JDK 17)
+        run: mvn -Pdocs -DskipTests -Dgpg.skip=true generate-sources javadoc:javadoc
+      - name: Bridge Javadoc stylesheet toward Material
+        run: cat docs/javadoc/material-bridge.css >> target/apidocs/stylesheet.css
+      - name: Build site (strict)
+        run: python -m mkdocs build --strict
+        env:
+          # Lifts the anonymous GitHub API rate limit for the recent-releases
+          # table ({{ release_notes }}); the data itself is public.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Attach Javadoc under /api/
+        run: |
+          mkdir -p site/api
+          cp -R target/apidocs/. site/api/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.event_name != 'release' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # A published release should refresh the site from the default branch (the release
+  # event itself carries a tag ref, which the deploy job would skip).
+  dispatch-on-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - run: gh workflow run docs.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

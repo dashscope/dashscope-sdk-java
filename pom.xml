@@ -272,7 +272,13 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
-                <version>2.9.1</version>
+                <version>3.11.2</version>
+                <configuration>
+                    <!-- Frozen legacy_2x javadoc tags are not fixed; doclint stays off for both
+                         the Central javadoc jar and the docs-site HTML (docs profile). -->
+                    <doclint>none</doclint>
+                    <quiet>true</quiet>
+                </configuration>
                 <executions>
                     <execution>
                         <phase>package</phase>
@@ -358,6 +364,69 @@
                                     <version>1.18.42</version>
                                 </path>
                             </annotationProcessorPaths>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Docs site API reference: delombok so @Builder/@Getter members appear in Javadoc,
+             then generate modern HTML under target/apidocs. Run on JDK 17:
+             mvn -Pdocs -DskipTests -Dgpg.skip=true generate-sources javadoc:javadoc -->
+        <profile>
+            <id>docs</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.projectlombok</groupId>
+                        <artifactId>lombok-maven-plugin</artifactId>
+                        <version>1.18.20.0</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>1.18.42</version>
+                            </dependency>
+                        </dependencies>
+                        <executions>
+                            <execution>
+                                <phase>generate-sources</phase>
+                                <goals>
+                                    <goal>delombok</goal>
+                                </goals>
+                                <configuration>
+                                    <sourceDirectory>src/main/java</sourceDirectory>
+                                    <outputDirectory>${project.build.directory}/generated-sources/delombok</outputDirectory>
+                                    <addOutputDirectory>false</addOutputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <version>3.11.2</version>
+                        <configuration>
+                            <sourcepath>${project.build.directory}/generated-sources/delombok</sourcepath>
+                            <!-- Plugin 3.11.2 defaults javadoc:javadoc to target/reports/apidocs
+                                 and appends "apidocs" to outputDirectory; pin the path the docs
+                                 workflow and serve.sh copy from (target/apidocs). -->
+                            <outputDirectory>${project.build.directory}</outputDirectory>
+                            <subpackages>com.alibaba.dashscope</subpackages>
+                            <!-- Parse at 17: JDK 17 javadoc crashes on source level 8 module
+                                 resolution, and frozen legacy code uses `var`. Document
+                                 parsing level only; shipped bytecode stays release 8.
+                                 release wins over source, so override both (jdk9-plus sets
+                                 maven.compiler.release=8). -->
+                            <source>17</source>
+                            <release>17</release>
+                            <doclint>none</doclint>
+                            <quiet>true</quiet>
+                            <windowtitle>DashScope Java SDK ${project.version} API</windowtitle>
+                            <doctitle>DashScope Java SDK ${project.version} API</doctitle>
+                            <bottom>Copyright © Alibaba Group. Licensed under Apache-2.0.</bottom>
+                            <!-- Material-bridge CSS is appended to the generated stylesheet.css
+                                 by docs/serve.sh and the docs CI workflow (the plugin's
+                                 addStylesheets option is unreliable across JDK detections). -->
                         </configuration>
                     </plugin>
                 </plugins>
