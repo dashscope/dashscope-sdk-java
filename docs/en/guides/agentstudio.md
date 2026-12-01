@@ -15,6 +15,7 @@ unchecked exception family.
 |---|---|
 | `environments()` | Sandboxed execution environments |
 | `agents()` | Agent definitions (system prompt, model, tools) |
+| `dynamicWorkflows()` | Published JavaScript Workflow definitions and fixed versions |
 | `sessions()` | Conversation sessions; `sessions().events()` sends/streams events |
 | `deployments()` / `deploymentRuns()` | Scheduled agent deployments and their runs |
 | `memoryStores()` | Persistent memory: `memories()`, `memoryVersions()` |
@@ -124,6 +125,40 @@ studio.memoryStores().delete(store.getId());
 ??? example "Full runnable example: AgentStudioMemoryStores.java (auto-synced)"
     ```java
     --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioMemoryStores.java"
+    ```
+
+## Dynamic Workflows
+
+`studio.dynamicWorkflows()` exposes `create`, `retrieve`, `update`, `list`,
+`archive`, `listVersions` and `retrieveVersion`. Each operation has an
+`Async` counterpart returning `CompletableFuture`. Creation publishes version 1;
+updates publish a new immutable version. An empty update leaves the version unchanged.
+
+Updates preserve omitted fields. Set `clearDescription(true)` to send
+`description: null`, or `clearInputSchema(true)` to send `input_schema: null`.
+An empty `JsonObject` also clears input constraints. Do not combine a clear flag
+with a value for the same field.
+
+`list` accepts `limit`, `page` and `includeArchived`; `listVersions` accepts
+`limit` and `page`. Both return `CursorPage<DynamicWorkflow>`: iteration fetches
+subsequent pages and `getNext()` returns a future. List items include the script
+and input schema. Archiving preserves the published status and version; details
+and fixed versions remain readable, while updates are rejected.
+
+On Agent creation or update, `multiagent.workflows` controls inline creation
+(`inline_agents` and `predefined_agents`), while `multiagent.reuse_workflows`
+controls reuse of the bound Workflow IDs and fixed versions. The two permission
+switches are independent. Agent Workflow tools initiate execution; the management
+resource does not run Workflows. Send the complete nested configuration you intend
+to retain on Agent update, and use the returned Agent version for new Sessions.
+
+The example requires `DASHSCOPE_API_KEY` and a configured workspace, for example
+`DASHSCOPE_WORKSPACE`. It demonstrates all seven operations, explicit nulls and
+Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
+
+??? example "Full runnable example: AgentStudioDynamicWorkflows.java (auto-synced)"
+    ```java
+    --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDynamicWorkflows.java"
     ```
 
 ## More examples

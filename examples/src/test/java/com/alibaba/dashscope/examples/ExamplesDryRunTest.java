@@ -229,6 +229,10 @@ class ExamplesDryRunTest {
         "AgentStudioDeploymentsManage",
         PKG + "recipes.agentstudio.AgentStudioDeploymentsManage");
     add(tests, "AgentStudioMemoryStores", PKG + "recipes.agentstudio.AgentStudioMemoryStores");
+    add(
+        tests,
+        "AgentStudioDynamicWorkflows",
+        PKG + "recipes.agentstudio.AgentStudioDynamicWorkflows");
     // 04 real-world scenarios (default offline harness modes).
     add(
         tests,
