@@ -123,6 +123,7 @@ mvn -f examples/pom.xml clean test
 | AgentStudio 快速开始 | `agentstudio.AgentStudioQuickStart` | `client.agentStudio()`：environments/agents/sessions/events.stream(SSE)/archive |
 | AgentStudio 定时部署 | `agentstudio.AgentStudioDeploymentsManage` | `deployments().create/run/listRuns`（`DASHSCOPE_AGENT_ID`） |
 | AgentStudio 记忆库 | `agentstudio.AgentStudioMemoryStores` | `memoryStores()`：store/memory 全流程、版本、redact |
+| AgentStudio Dynamic Workflow | `agentstudio.AgentStudioDynamicWorkflows` | 定义管理、发布版本、显式空值、Agent 绑定和归档清理 |
 
 AgentStudio 为两代共用业务包，位于 `com.alibaba.dashscope.applications.agentstudio`；
 `applications` 仅作包分组，入口仍为 `client.agentStudio()`。3.0 的 `baseUrl` 不作用于它，

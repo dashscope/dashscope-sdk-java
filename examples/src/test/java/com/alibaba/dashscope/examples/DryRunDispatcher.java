@@ -302,6 +302,35 @@ public final class DryRunDispatcher extends Dispatcher {
   }
 
   private MockResponse agentStudio(String method, String resource) {
+    if (resource.equals("dynamic_workflows")
+        || resource.startsWith("dynamic_workflows/")
+        || resource.startsWith("dynamic_workflows?")) {
+      ObjectNode workflow = MAPPER.createObjectNode();
+      workflow.put("id", "wf-dry");
+      workflow.put("type", "dynamic_workflow");
+      workflow.put("name", "echo-workflow");
+      workflow.put("version", 1);
+      workflow.put("status", "published");
+      workflow.put("archived", resource.endsWith("/archive"));
+      workflow.put("script", "return {value:args.value};");
+      workflow.putObject("input_schema");
+      workflow.put("request_id", "r-w1");
+      if ("GET".equals(method)
+          && (resource.matches("dynamic_workflows(?:\\?.*)?")
+              || resource.matches("dynamic_workflows/[^/]+/versions(?:\\?.*)?"))) {
+        ObjectNode page = MAPPER.createObjectNode();
+        page.putArray("data").add(workflow);
+        page.putNull("next_page");
+        page.put("request_id", "r-w2");
+        return json(200, page.toString());
+      }
+      return json(200, workflow.toString());
+    }
+    if (resource.matches("agents/[^/]+/archive") && "POST".equals(method)) {
+      return json(
+          200,
+          "{\"id\":\"agent-dry\",\"archived_at\":\"2026-01-01T00:00:00Z\",\"request_id\":\"r-a2\"}");
+    }
     if (resource.equals("environments") && "POST".equals(method)) {
       return json(
           200,

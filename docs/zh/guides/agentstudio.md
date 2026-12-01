@@ -13,6 +13,7 @@ AgentStudio 是托管智能体平台：环境、智能体、会话、事件、�
 |---|---|
 | `environments()` | 沙箱执行环境 |
 | `agents()` | 智能体定义（系统提示词、模型、工具） |
+| `dynamicWorkflows()` | 已发布的 JavaScript Workflow 定义及固定版本 |
 | `sessions()` | 会话；`sessions().events()` 发送/流式读取事件 |
 | `deployments()` / `deploymentRuns()` | 定时智能体部署及其运行 |
 | `memoryStores()` | 持久记忆：`memories()`、`memoryVersions()` |
@@ -119,6 +120,35 @@ studio.memoryStores().delete(store.getId());
 ??? example "完整可运行示例：AgentStudioMemoryStores.java（自动同步）"
     ```java
     --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioMemoryStores.java"
+    ```
+
+## Dynamic Workflow
+
+`studio.dynamicWorkflows()` 提供 `create`、`retrieve`、`update`、`list`、
+`archive`、`listVersions` 和 `retrieveVersion`。每个操作都有返回
+`CompletableFuture` 的 `Async` 方法。创建即发布版本 1，更新产生新的不可变版本；
+空更新不增加版本。
+
+更新时省略字段表示保留原值。`clearDescription(true)` 发送 `description: null`，
+`clearInputSchema(true)` 发送 `input_schema: null`；空 `JsonObject` 也可清空输入约束。
+同一字段不能同时设置清空标志和具体值。
+
+`list` 支持 `limit`、`page`、`includeArchived`，`listVersions` 支持 `limit`、`page`。
+两者返回 `CursorPage<DynamicWorkflow>`，遍历会自动翻页，`getNext()` 返回下一页的
+future。列表项包含完整脚本和输入约束。归档不改变发布状态和版本；归档后仍可读取详情
+和固定版本，更新会被拒绝。
+
+创建或更新 Agent 时，`multiagent.workflows` 控制内联创建权限（`inline_agents` 和
+`predefined_agents`），`multiagent.reuse_workflows` 控制已绑定 Workflow ID 及固定版本的
+复用权限，两个开关相互独立。实际执行由 Agent 的 Workflow 工具发起。更新 Agent 时需
+完整发送要保留的嵌套配置，并在新 Session 中使用返回的 Agent 版本。
+
+示例需要 `DASHSCOPE_API_KEY` 和已配置的工作空间，例如 `DASHSCOPE_WORKSPACE`。
+示例覆盖七个管理操作、显式空值和 Agent 绑定，并在 `finally` 中归档专用 Agent 与 Workflow。
+
+??? example "完整可运行示例：AgentStudioDynamicWorkflows.java（自动同步）"
+    ```java
+    --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDynamicWorkflows.java"
     ```
 
 ## 更多示例
