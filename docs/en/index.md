@@ -12,6 +12,7 @@ speech synthesis & recognition, realtime voice, fine-tuning, and managed agents 
 
 <div class="hero-cta" markdown>
 [Quickstart](quickstart.md){ .md-button .md-button--primary }
+[Explore examples](examples.md){ .md-button }
 [Get an API key](https://bailian.console.aliyun.com/){ .md-button }
 </div>
 
@@ -36,8 +37,8 @@ Migrating existing 2.x code? See [Migrating from 2.x](migrating.md).
 
     ---
 
-    `DashScopeAsyncClient` mirrors the sync surface: `CompletableFuture` for
-    unary calls, RxJava `Flowable` for streaming.
+    `DashScopeAsyncClient` uses `CompletableFuture` for supported unary calls
+    and RxJava `Flowable` for streams. See [async limits](guides/async.md).
 
 -   :material-waveform:{ .lg .middle } **Text-like streaming**
 
@@ -63,8 +64,7 @@ Migrating existing 2.x code? See [Migrating from 2.x](migrating.md).
 
     ---
 
-    The complete 2.x surface still works from
-    `com.alibaba.dashscope.legacy_2x`.
+    Frozen 2.x APIs remain available in 3.x; classes moved to `legacy_2x` require updated imports.
 
 </div>
 
@@ -163,16 +163,19 @@ try (ResponseStream<ChatCompletionChunk> stream =
 See [Quickstart](quickstart.md) for the complete walkthrough and [Features](features.md) for the
 full capability map.
 
+## Protocols and transport { #protocols }
+
+The Java SDK's `chat().completions()` uses the **native Model Studio API**: HTTP/JSON for regular calls and SSE for streamed responses. Duplex realtime [audio APIs](guides/audio.md) use WebSocket.
+
+Unlike the Python SDK, the Java client has no `protocol=` option for switching among native, OpenAI-compatible, and Anthropic-compatible chat protocols. `baseUrl(...)` and `wsBaseUrl(...)` configure endpoints, not the request protocol. See [protocols and transport](reference/protocols.md).
+
 ## Errors and diagnosis
 
-Failures throw typed `DashScopeException` subclasses carrying `code`, `request_id` and the response
-body; the client retries idempotent transport failures with backoff by default. See
-[Errors and Diagnosis](guides/errors.md) and [Configuration](guides/configuration.md).
+Failures raise typed `DashScopeException` subclasses with `code`, `request_id`, and the response body by default. Non-streaming HTTP calls are retried according to the failure and request settings, not the operation's idempotency. SSE bypasses that retry policy. See [Errors and Diagnosis](guides/errors.md) and [Configuration](guides/configuration.md).
 
 ## Legacy 2.x
 
-The complete 2.x surface still works from its historical package paths under
-`com.alibaba.dashscope.legacy_2x`, implemented by frozen facades. See [Legacy 2.x](legacy.md).
+When upgrading from 2.x to 3.x, update imports for frozen APIs moved to `com.alibaba.dashscope.legacy_2x`; the old package names are not preserved for those classes. AgentStudio and `shared` are outside the frozen layer. See [Legacy 2.x](legacy.md) and [Migration](migrating.md).
 
 ## Dependencies
 

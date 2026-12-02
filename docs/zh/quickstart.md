@@ -1,4 +1,4 @@
-# 快速上手
+# 快速开始
 
 几分钟内从零跑通一个流式对话响应。
 
@@ -80,24 +80,35 @@ public class QuickStart {
 ## 5. 流式
 
 `createStreaming` 返回 `ResponseStream<ChatCompletionChunk>` —— 可遍历且 `AutoCloseable`。
-SDK 默认向服务端请求增量帧，因此每个 chunk 的 delta 就是内容增量：
+SDK 默认向服务端请求增量帧，因此每个 chunk 的 delta 就是内容增量。将以下完整示例保存为 `QuickStartStreaming.java`：
 
 ```java
+import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.types.common.ResponseStream;
 import com.alibaba.dashscope.types.completions.ChatCompletionChunk;
+import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
 import com.alibaba.dashscope.types.completions.Delta;
+import com.alibaba.dashscope.types.messages.Message;
+import java.util.Collections;
 
-try (ResponseStream<ChatCompletionChunk> stream =
-    client.chat().completions().createStreaming(
-        ChatCompletionCreateParams.builder()
-            .model("qwen-plus")
-            .messages(messages)
-            .build())) {
-  for (ChatCompletionChunk chunk : stream) {
-    Delta delta = chunk.delta();
-    if (delta != null && delta.getContent() != null) {
-      System.out.print(delta.getContent());
-      System.out.flush();
+public class QuickStartStreaming {
+  public static void main(String[] args) {
+    ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+        .model("qwen-plus")
+        .messages(Collections.singletonList(Message.user("请用一句话介绍杭州")))
+        .build();
+
+    try (DashScopeClient client = DashScopeClient.builder().build();
+        ResponseStream<ChatCompletionChunk> stream =
+            client.chat().completions().createStreaming(params)) {
+      for (ChatCompletionChunk chunk : stream) {
+        Delta delta = chunk.delta();
+        if (delta != null && delta.getContent() != null) {
+          System.out.print(delta.getContent());
+          System.out.flush();
+        }
+      }
+      System.out.println();
     }
   }
 }
@@ -105,27 +116,41 @@ try (ResponseStream<ChatCompletionChunk> stream =
 
 ## 6. 异步
 
-`DashScopeAsyncClient` 完整镜像同步资源树：一元调用返回 `CompletableFuture`，流式调用返回
-RxJava `Flowable`。任务运行在客户端持有的守护线程池上：
+`DashScopeAsyncClient` 的一元接口返回 `CompletableFuture`，流式接口返回 RxJava `Flowable`。
+支持的资源范围和语音限制见[异步客户端](guides/async.md)。将以下完整示例保存为 `QuickStartAsync.java`：
 
 ```java
 import com.alibaba.dashscope.DashScopeAsyncClient;
+import com.alibaba.dashscope.types.completions.ChatCompletion;
+import com.alibaba.dashscope.types.completions.ChatCompletionChunk;
+import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
+import com.alibaba.dashscope.types.completions.Delta;
+import com.alibaba.dashscope.types.messages.Message;
 import io.reactivex.Flowable;
+import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
 
-try (DashScopeAsyncClient client = DashScopeAsyncClient.builder().build()) {
-  // 一元调用：在 future 上组合。
-  CompletableFuture<ChatCompletion> future = client.chat().completions().create(params);
-  future.thenAccept(resp -> System.out.println(resp.outputText())).join();
+public class QuickStartAsync {
+  public static void main(String[] args) {
+    ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+        .model("qwen-plus")
+        .messages(Collections.singletonList(Message.user("请用一句话介绍杭州")))
+        .build();
 
-  // 流式：chunk 以 Flowable 形式到达。
-  Flowable<ChatCompletionChunk> stream = client.chat().completions().createStreaming(params);
-  stream.blockingForEach(chunk -> {
-    Delta delta = chunk.delta();
-    if (delta != null && delta.getContent() != null) {
-      System.out.print(delta.getContent());
+    try (DashScopeAsyncClient client = DashScopeAsyncClient.builder().build()) {
+      CompletableFuture<ChatCompletion> future = client.chat().completions().create(params);
+      future.thenAccept(resp -> System.out.println(resp.outputText())).join();
+
+      Flowable<ChatCompletionChunk> stream = client.chat().completions().createStreaming(params);
+      stream.blockingForEach(chunk -> {
+        Delta delta = chunk.delta();
+        if (delta != null && delta.getContent() != null) {
+          System.out.print(delta.getContent());
+        }
+      });
+      System.out.println();
     }
-  });
+  }
 }
 ```
 
@@ -139,12 +164,16 @@ try (DashScopeAsyncClient client = DashScopeAsyncClient.builder().build()) {
     --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/ChatCompletionsCreateAsync.java"
     ```
 
+## 错误处理
+
+请求失败默认抛出 `DashScopeException` 的类型化子类。异步一元调用可从 `CompletionException` 获取 cause。排查时记录请求 ID 和错误码；加重试前先看[错误与诊断](guides/errors.md)。
+
 ## 下一步
 
 - [特性](features.md) —— 能力全景。
+- [能力速查示例](guides/recipes.md) —— 按能力找最小调用和可运行类。
 - 「指南」分区 —— 对话与工具调用、多模态、向量化、语音、图像/视频、文件与微调、AgentStudio、
   分词器、配置、错误、本地 Mock 调试。
-- 「API 参考」分区 —— 为每个公共类型自动生成的 Javadoc。
-- 「迁移」分区 —— 2.x 代码迁移到 3.0。
-- 可运行示例位于仓库 `examples/` 目录，按四层组织（原子能力 → 高级工程 → 智能体配方 →
-  真实场景），并由离线 dry-run 套件验证。
+- [API 总览](reference.md) —— 按能力查找生成的 Javadoc。
+- [迁移指南](migrating.md) —— 将 2.x 代码迁移到 3.0。
+- [示例中心](examples.md) —— 按能力找代码，先跑离线 Mock，再试真实调用或完整应用。

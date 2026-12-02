@@ -64,8 +64,7 @@ try (ResponseStream<ChatCompletionChunk> stream =
 }
 ```
 
-流式**永不自动重试**（失败的流无法安全重放）；流内错误帧以最后一个携带错误的 chunk 呈现。见
-[错误与诊断](errors.md)。
+SDK 的重试策略不会自动重试或重放对话 SSE。流内错误帧默认在迭代时抛出类型化 `DashScopeException`；使用 `raiseOnError(false)` 时，对话流会返回一个最终的错误 chunk，可用 `isError()` 检查。见[错误与诊断](errors.md)。
 
 ## 工具调用（agent 循环）
 

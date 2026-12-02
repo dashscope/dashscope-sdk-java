@@ -1,8 +1,9 @@
 # 异步客户端
 
-`DashScopeAsyncClient` 完整镜像同步资源树 —— 相同的访问器、相同的参数 builder —— 但一元调用
-返回 `CompletableFuture<T>`，流式调用返回 RxJava `Flowable<T>`（与 2.x 对齐）。底层异步服务在
-executor 上委托同步实现，因此行为（重试、错误、配置链）完全一致。
+`DashScopeAsyncClient` 为大部分资源提供异步接口。受支持的一元调用返回 `CompletableFuture<T>`，
+流式调用返回 RxJava `Flowable<T>`。异步服务在 executor 上委托同步实现，共用重试、错误和配置行为。
+
+异步 `audio()` 只提供批量 ASR；双工 WebSocket 会话使用同步[语音 API](../reference/audio.md)。
 
 改编自可运行的
 [ChatCompletionsCreateAsync](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/ChatCompletionsCreateAsync.java)。

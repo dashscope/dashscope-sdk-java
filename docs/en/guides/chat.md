@@ -66,9 +66,7 @@ try (ResponseStream<ChatCompletionChunk> stream =
 }
 ```
 
-Streams are **never retried** automatically (a failed stream cannot be safely replayed);
-in-stream error frames surface as a final error-carrying chunk. See
-[Errors and Diagnosis](errors.md).
+The SDK retry policy does not automatically retry or replay chat SSE requests. An in-stream error frame raises a typed `DashScopeException` during iteration by default. With `raiseOnError(false)`, a chat stream returns a final error chunk; check it with `isError()`. See [Errors and Diagnosis](errors.md).
 
 ## Tool calling (agent loop)
 

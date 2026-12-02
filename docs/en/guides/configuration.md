@@ -39,7 +39,7 @@ try (DashScopeClient client = DashScopeClient.builder()
 ```
 
 Each setting also has a JVM system property (e.g. `-Ddashscope.api.key=sk-...`,
-`-Ddashscope.base.url=http://127.0.0.1:8000`, `-Ddashscope.timeout=60`), which sits between the
+`-Ddashscope.base.url=http://127.0.0.1:8000/api/v1`, `-Ddashscope.timeout=60`), which sits between the
 builder and the environment variable in the chain.
 
 ## Config file
@@ -50,13 +50,14 @@ Its path defaults to `~/.dashscope/config.toml` and can be overridden with `DASH
 ```toml
 # ~/.dashscope/config.toml
 api_key = "sk-..."
-base_url = "https://dashscope.aliyuncs.com"
 workspace = "llm-xxxx"
 region = "cn-beijing"
 timeout = 300          # seconds
 max_retries = 2
 ws_ping_interval = 0   # seconds, 0 = off
 ```
+
+Without `base_url`, the SDK resolves the endpoint from the region and workspace. To override the native HTTP endpoint, provide the full API root (for example, `https://dashscope.aliyuncs.com/api/v1`); the SDK does not append `/api/v1` to an explicit URL.
 
 ## Per-request overrides
 
@@ -108,7 +109,7 @@ try (DashScopeClient client = DashScopeClient.builder().httpClient(http).build()
 ## Logging & telemetry
 
 - **Wire logging** (environment variable only): `DASHSCOPE_NETWORK_LOGGING_LEVEL` = `BASIC`,
-  `HEADERS`, or `BODY` (default `NONE`). Credential headers are always redacted.
+  `HEADERS`, or `BODY` (default `NONE`). The built-in logger masks only predefined headers, not custom credential headers. `BODY` can log request and response content. See [Errors and Diagnosis](errors.md#wire-logging).
 - **Telemetry opt-out**: `DASHSCOPE_DISABLE_SDK_HEADERS=1` (or `true`) drops the
   `x-dashscope-sdk-client` / `x-dashscope-sdk-session-id` tracking headers; `User-Agent` and
   caller-set headers are unaffected.

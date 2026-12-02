@@ -166,4 +166,4 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 - [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
   — scheduled deployments.
 - Javadoc:
-  [applications.agentstudio](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/applications/agentstudio/package-summary.html).
+  [AgentStudio API](../reference/agentstudio.md).

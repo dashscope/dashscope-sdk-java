@@ -1,7 +1,8 @@
 # 图像与视频
 
-`client.images()`（wanx 系列）与 `client.videos()`（wan 系列）是**异步任务** API：生成请求提交
-任务，结果按 task id 轮询。两个资源都提供一步式 `generate`（提交 + 等待）与手动 `jobs()` 流程。
+`client.images()` 和 `client.videos()` 都提供一步式 `generate()` 和手动 `jobs()` 流程。只需要最终结果时用 `generate()`；需要保存 `task_id`、稍后查询或交给另一进程等待时，显式用 `jobs().create()`。
+
+`images().generate()` 的行为取决于模型：走任务协议的模型会提交并轮询；走多模态同步协议的模型在一次 HTTP 请求里返回结果，SDK 仍包装成 `Job`，但不产生可轮询的任务 ID。
 
 !!! note "计费"
     生成任务会产生费用。以下代码改编自可运行的
@@ -26,7 +27,7 @@
 import com.alibaba.dashscope.resources.jobs.Job;
 import com.alibaba.dashscope.types.images.ImageGenerateParams;
 
-// 一步式 generate：提交任务并等待结果。
+// 此示例模型使用任务协议：提交并等待结果。
 Job job = client.images().generate(
     ImageGenerateParams.builder()
         .model("wanx2.1-t2i-turbo")
@@ -83,5 +84,5 @@ if (job.isSucceeded()) {
 
 - `Job.isSucceeded()` / `isFinished()` / `getTaskStatus()` 报告任务状态；失败时 `getOutput()`
   携带服务端详情。
-- `generate` = 一次调用完成 `jobs().create` + `jobs().wait`。
+- 手动提交任务后，立即保存 `getTaskId()`。同步返回的图像 `Job` 没有可用于 `fetch` 或 `wait` 的 ID，请直接读取结果。
 - 2.x 的 `ImageSynthesis` / `VideoSynthesis` 入口映射到这里 —— 见[从 2.x 迁移](../migrating.md)。

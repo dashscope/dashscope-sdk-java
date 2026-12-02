@@ -156,4 +156,4 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 - [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
   —— 定时部署。
 - Javadoc：
-  [applications.agentstudio](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/applications/agentstudio/package-summary.html)。
+  [AgentStudio API](../reference/agentstudio.md)。

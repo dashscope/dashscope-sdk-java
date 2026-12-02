@@ -9,6 +9,7 @@ modern JDKs).
 
 - Source: [github.com/dashscope/dashscope-sdk-java](https://github.com/dashscope/dashscope-sdk-java)
 - Artifact: [`com.alibaba:dashscope-sdk-java`](https://central.sonatype.com/artifact/com.alibaba/dashscope-sdk-java) on Maven Central
+- Service docs: [Model Studio](https://www.alibabacloud.com/help/en/model-studio/)
 - API docs: the [API Reference](reference.md) page links the generated Javadoc under `/api/`.
 
 ## License
@@ -16,6 +17,18 @@ modern JDKs).
 Apache License 2.0 — see
 [LICENSE](https://github.com/dashscope/dashscope-sdk-java/blob/main/LICENSE) and
 [NOTICE](https://github.com/dashscope/dashscope-sdk-java/blob/main/NOTICE).
+
+## Compatibility and versioning
+
+- 3.x is the resource-client line for Java 8+.
+- The frozen 2.x API requires `com.alibaba.dashscope.legacy_2x.*` imports on the 3.x artifact. It is deprecated and planned for removal in 4.0; see [migration](migrating.md).
+- Documentation source version: **{{ sdk_version }}**. See [release notes](release-notes.md) for published releases.
+
+## Getting help
+
+- Report bugs and request features via [GitHub Issues](https://github.com/dashscope/dashscope-sdk-java/issues).
+- Start with [Quickstart](quickstart.md), find runnable code in [Examples](examples.md), or see [Errors and diagnosis](guides/errors.md) for failing requests.
+- To contribute, follow the [developer guide](develop.md).
 
 ## Runtime dependencies
 
@@ -35,16 +48,3 @@ Versions as declared in the root
 | `org.slf4j:slf4j-api` | 2.0.7 | Logging facade (bring your own binding) |
 | `com.github.victools:jsonschema-generator` | 4.31.1 | Tool/function-call JSON schema generation |
 | `org.projectlombok:lombok` | 1.18.42 | **Compile-time only** (`provided`) — builders, not a runtime dependency |
-
-## Contributing
-
-- Report bugs and request features via
-  [GitHub Issues](https://github.com/dashscope/dashscope-sdk-java/issues).
-- Pull requests are welcome; the CI gates are `build-and-test` (JDK 8), the linter
-  (google-java-format), and the offline example suite
-  (`mvn -f examples/pom.xml clean test`).
-- Runnable starting points live in
-  [`examples/`](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples) — atomic
-  capabilities, engineering recipes, agent recipes and real-world scenarios.
-- Documentation lives in `docs/` (this site); see the repository's `docs/README.md` for the
-  maintenance guide (bilingual layout, local build, CI publishing).

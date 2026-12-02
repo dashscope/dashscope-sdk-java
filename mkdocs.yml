@@ -80,11 +80,13 @@ plugins:
           name: 简体中文
           build: true
           nav_translations:
+            Home: 首页
             Features: 特性
             Learn: 学习
             Quickstart: 快速开始
-            Migrating from 2.x: 从 2.x 迁移
+            Migration: 迁移指南
             Guides: 专题指南
+            Capability recipes: 能力速查示例
             Chat and Streaming: 对话与流式
             Async Client: 异步客户端
             Multimodal: 多模态
@@ -92,16 +94,26 @@ plugins:
             Images and Videos: 图像与视频
             Audio (TTS/ASR/Realtime): 语音
             Files and Fine-tuning: 文件与微调
-            AgentStudio: AgentStudio
+            AgentStudio Guide: AgentStudio
             Tokenization: 分词器
             Local Mock Debugging: 本地 Mock 调试
             Errors and Diagnosis: 错误与诊断
             Configuration: 配置
-            Legacy 2.x: 旧版 2.x
+            Legacy API: 旧版 API
             Reference: 参考
-            API Reference: API 参考
+            API Overview: API 总览
+            Client & Configuration: 客户端与配置
+            Chat: 对话（Chat）
+            Audio: 语音（Audio）
+            Protocols and transport: 协议与传输
+            Client Resources: 客户端资源
+            AgentStudio: 托管智能体（AgentStudio）
+            Types: 类型（Types）
+            Errors: 错误（Errors）
+            Devkit: 开发工具
             Resources: 资源
-            Examples (GitHub): 示例（GitHub）
+            Examples: 示例中心
+            Developer Guide: 开发者指南
             Help & Issues: 帮助与问题反馈
             About: 关于
             Release Notes: 发行说明
@@ -145,12 +157,13 @@ markdown_extensions:
       alternate_style: true
 
 nav:
-  - DashScope Java SDK: index.md
+  - Home: index.md
   - Features: features.md
   - Learn:
       - Quickstart: quickstart.md
-      - Migrating from 2.x: migrating.md
+      - Migration: migrating.md
       - Guides:
+          - Capability recipes: guides/recipes.md
           - Chat and Streaming: guides/chat.md
           - Async Client: guides/async.md
           - Multimodal: guides/multimodal.md
@@ -158,16 +171,26 @@ nav:
           - Images and Videos: guides/images-videos.md
           - Audio (TTS/ASR/Realtime): guides/audio.md
           - Files and Fine-tuning: guides/files-finetunes.md
-          - AgentStudio: guides/agentstudio.md
+          - AgentStudio Guide: guides/agentstudio.md
           - Tokenization: guides/tokenization.md
           - Local Mock Debugging: guides/local-mock.md
           - Errors and Diagnosis: guides/errors.md
           - Configuration: guides/configuration.md
-      - Legacy 2.x: legacy.md
   - Reference:
-      - API Reference: reference.md
+      - API Overview: reference.md
+      - Client & Configuration: reference/client.md
+      - Chat: reference/chat.md
+      - Audio: reference/audio.md
+      - Protocols and transport: reference/protocols.md
+      - Client Resources: reference/resources.md
+      - AgentStudio: reference/agentstudio.md
+      - Types: reference/types.md
+      - Errors: reference/errors.md
+      - Devkit: reference/devkit.md
+      - Legacy API: legacy.md
   - Resources:
-      - Examples (GitHub): https://github.com/dashscope/dashscope-sdk-java/tree/main/examples
+      - Examples: examples.md
+      - Developer Guide: develop.md
       - Help & Issues: https://github.com/dashscope/dashscope-sdk-java/issues
   - About: about.md
   - Release Notes: release-notes.md
