@@ -37,7 +37,7 @@ public final class SandboxWebUi implements AutoCloseable {
     private static final ProcessBuilder.Redirect DISCARD_OUTPUT =
             ProcessBuilder.Redirect.to(new File(File.separatorChar == '\\' ? "NUL" : "/dev/null"));
 
-    /** sandboxId 选择已有实例，readyTemplateId 选择或核对模板。模型字段用于新实例。 */
+    /** sandboxId 选择已有实例，readyTemplateId 选择或核对模板。模型字段用于新实例。OpenClaw 默认自动配对。 */
     public static final class Options {
         private final String sandboxId;
         private final String readyTemplateId;
@@ -70,7 +70,7 @@ public final class SandboxWebUi implements AutoCloseable {
         public Options(
                 String sandboxId, String readyTemplateId, String imageUrl, String modelBaseUrl,
                 String modelId, String modelApiKey, String openClawModelApi) {
-            this(sandboxId, readyTemplateId, imageUrl, modelBaseUrl, modelId, modelApiKey, openClawModelApi, false);
+            this(sandboxId, readyTemplateId, imageUrl, modelBaseUrl, modelId, modelApiKey, openClawModelApi, true);
         }
 
         public Options(
