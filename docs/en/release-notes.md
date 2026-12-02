@@ -2,28 +2,27 @@
 
 The authoritative, per-release changelog is published on
 [GitHub Releases](https://github.com/dashscope/dashscope-sdk-java/releases).
-Current SDK version: **{{ sdk_version }}**.
+Documentation source version: **{{ sdk_version }}**. Published versions are listed below.
 
 {{ release_notes }}
 
-## {{ sdk_version }} — the 3.0 generation
+## 3.0 highlights
 
-The first 3.0 release. The SDK is rebuilt around a single typed, resource-style client while the
-complete 2.x API is preserved (frozen) under `com.alibaba.dashscope.legacy_2x`.
+The first 3.0 release rebuilds the SDK around a typed, resource-style client. Legacy calls remain available through frozen facades moved under `com.alibaba.dashscope.legacy_2x`. AgentStudio and `shared` are outside that frozen layer.
 
 | Area | What's new |
 |---|---|
 | Resource-style client | One `DashScopeClient` entry point with 16 typed resources (`chat()`, `embeddings()`, `audio()`, `agentStudio()`, …), Lombok-builder request params and typed responses. See [Features](features.md). |
-| Async mirror | `DashScopeAsyncClient` mirrors the sync surface: `CompletableFuture<T>` for unary calls, RxJava `Flowable<T>` for streaming, on a client-owned daemon executor. See [Async Client](guides/async.md). |
+| Async client | Supported unary calls return `CompletableFuture<T>` and streams use RxJava `Flowable<T>`. The async audio accessor exposes batch ASR, not duplex sessions. See [Async Client](guides/async.md). |
 | Text-like streaming | `createStreaming` returns `ResponseStream<T>` (`Iterable` + `AutoCloseable`) with incremental deltas by default. See [Chat and Streaming](guides/chat.md). |
 | Typed errors | Unchecked `DashScopeException` family (`AuthenticationException`, `RateLimitException`, `ContentFilterException`, `ApiTimeoutException`, …) carrying `code`, HTTP status and `request_id`. See [Errors and Diagnosis](guides/errors.md). |
-| Automatic retries | Idempotent transport failures retried with exponential backoff and jitter; honors `Retry-After` / `Retry-After-ms` / `X-Should-Retry`; per-request overrides via `RequestOptions`. |
+| Automatic retries | Non-streaming HTTP retries use the request settings and failure type, not operation idempotency. Supports backoff and `Retry-After` / `Retry-After-ms` / `X-Should-Retry`, with per-request overrides via `RequestOptions`. See [Errors and Diagnosis](guides/errors.md). |
 | Config chain | Builder > system property > environment variable > `~/.dashscope/config.toml` > defaults; per-request `RequestOptions`. See [Configuration](guides/configuration.md). |
 | Encrypted channel | Opt-in RSA envelope encryption (`RequestOptions.enableEncryption(true)`) with automatic gateway public-key fetch and caching. |
 | AgentStudio | Managed-agent resources (agents, sessions, events, memory stores, vaults, …) decoupled from `legacy_2x`, with its own endpoint (`DASHSCOPE_AGENTSTUDIO_URL`) and single-pass SSE streams. See [AgentStudio](guides/agentstudio.md). |
-| Local tokenizer | Offline Qwen BPE token counting (`TokenizerFactory.qwen()`) with cached vocab, plus remote `tokenization().count`. See [Tokenization](guides/tokenization.md). |
-| Frozen 2.x facade | All 2.x classes moved to `com.alibaba.dashscope.legacy_2x.*`, deprecated for removal in 4.0. See [Migrating from 2.x](migrating.md). |
-| Engineering | JDK 8+ bytecode, ErrorProne zero-silent-error gate, and an offline example suite — every example in `examples/` runs against a mock gateway in CI. |
+| Local tokenizer | `TokenizerFactory.qwen()` counts offline when the vocabulary is available; it may download the vocabulary if missing. Remote counting is available via `tokenization().count`. See [Tokenization](guides/tokenization.md). |
+| Frozen 2.x facade | APIs moved to `legacy_2x` are deprecated for removal in 4.0. AgentStudio and `shared` are not covered by that removal. See [Migrating from 2.x](migrating.md). |
+| Engineering | JDK 8+ bytecode, ErrorProne checks, and CI mock dry-runs. Microphone recognition and batch transcription requiring HTTPS result downloads are excluded; archived legacy examples are not built. See [Examples](examples.md). |
 
 ## 2.x line
 
@@ -32,10 +31,6 @@ per-capability entry classes — `new Generation()`, `new MultiModalConversation
 `new ImageSynthesis()`, … — with checked `ApiException` / `NoApiKeyException` /
 `InputRequiredException` and `ResultCallback` / `Flowable` streaming.
 
-The complete 2.x API is preserved for backward compatibility under
-`com.alibaba.dashscope.legacy_2x` in the 3.0 artifact, so existing code keeps compiling
-after an import update. It is **frozen**: new capabilities land only in the 3.0 client,
-and the facades are deprecated for removal in 4.0. See [Legacy 2.x](legacy.md) for the
-package mapping and [Migrating from 2.x](migrating.md) for the entry-point table.
+To keep using APIs moved to `com.alibaba.dashscope.legacy_2x` with the 3.x artifact, update imports and recompile. That layer is **frozen** and deprecated for removal in 4.0. See [Legacy 2.x](legacy.md) for the package mapping and [Migrating from 2.x](migrating.md) for the entry-point table.
 Per-release 2.x changelogs remain available on
 [GitHub Releases](https://github.com/dashscope/dashscope-sdk-java/releases).

@@ -1,79 +1,65 @@
+---
+description: "Java SDK 特性总览：资源入口、调用方式、协议、配置、调试与兼容策略。"
+---
 # 特性
 
-3.0 SDK 是类型化、资源风格的客户端。一个 `DashScopeClient` 持有共享的 OkHttp 连接池；每项能力
-以类型化资源的形式挂载其上，配有类型化请求参数（Lombok builder）与类型化响应。
+DashScope Java SDK 是阿里云百炼的类型化、资源式客户端。主要 HTTP 资源复用 `DashScopeClient` 的 OkHttp 连接池；通过请求 builder 构造参数，通过类型化响应读取结果。
 
-## 资源一览
+## 资源一览 { #resource-map }
 
-| 访问器 | 能力 | 指南 |
-|---|---|---|
-| `client.chat()` | 对话补全、流式、工具调用 | [对话与流式](guides/chat.md) |
-| `client.embeddings()` | 文本向量化 | [向量化与重排](guides/embeddings-rerank.md) |
-| `client.rerank()` | 文档重排序 | [向量化与重排](guides/embeddings-rerank.md) |
-| `client.multimodal()` | 视觉语言理解 | [多模态](guides/multimodal.md) |
-| `client.audio()` | 语音合成、识别、实时语音（开发中，接口可能变化） | [语音](guides/audio.md) |
-| `client.images()` | 图像生成 | [图像与视频](guides/images-videos.md) |
-| `client.videos()` | 视频生成 | [图像与视频](guides/images-videos.md) |
-| `client.files()` | 文件上传 / 管理 | [文件与微调](guides/files-finetunes.md) |
-| `client.models()` | 模型列表 | [文件与微调](guides/files-finetunes.md) |
-| `client.fineTunes()` | 微调任务 | [文件与微调](guides/files-finetunes.md) |
-| `client.deployments()` | 模型部署管理 | [文件与微调](guides/files-finetunes.md) |
-| `client.apps()` | 应用调用 | [API 参考](reference.md) |
-| `client.decision()` | 决策模型 | [API 参考](reference.md) |
-| `client.tingwu()` | 听悟会议转写 | [语音](guides/audio.md) |
-| `client.tokenization()` | Token 计数（远程 + 本地 BPE） | [分词器](guides/tokenization.md) |
-| `client.agentStudio()` | 托管智能体：会话、线程、事件、记忆库、凭据库 | [AgentStudio](guides/agentstudio.md) |
+| 能力 | 客户端入口 | 指南 |
+| --- | --- | --- |
+| 对话与工具调用 | `client.chat()` | [对话与流式](guides/chat.md) |
+| 多模态理解 | `client.multimodal()` | [多模态](guides/multimodal.md) |
+| 向量化与重排 | `client.embeddings()`、`client.rerank()` | [向量化与重排](guides/embeddings-rerank.md) |
+| 图像与视频生成 | `client.images()`、`client.videos()` | [图像与视频](guides/images-videos.md) |
+| 语音与会议 | `client.audio()`、`client.tingwu()` | [语音](guides/audio.md) |
+| 文件、模型与微调 | `client.files()`、`client.models()`、`client.fineTunes()`、`client.deployments()` | [文件与微调](guides/files-finetunes.md) |
+| 托管智能体与 Workflow | `client.agentStudio()` | [AgentStudio](guides/agentstudio.md) |
+| Token 计数 | `client.tokenization()` | [分词器](guides/tokenization.md) |
+| 应用与决策 | `client.apps()`、`client.decision()` | [客户端资源](reference/resources.md) |
 
-## 同步与异步
+查最小调用写法见[能力速查示例](guides/recipes.md)；找源码与运行命令见[示例中心](examples.md)。
 
-`DashScopeAsyncClient` 完整镜像同步表面：
+## 同步与异步 { #sync-async }
 
-- 一元调用返回 `CompletableFuture<T>`；
-- 流式调用返回 RxJava `Flowable<T>`；
-- 任务运行在客户端持有的守护线程池上（可通过 `ClientOptions.executor` 自定义）；
-- try-with-resources 关闭线程池。
+- `DashScopeClient` 用于同步调用；`DashScopeAsyncClient` 的一元接口返回 `CompletableFuture<T>`，流式接口返回 RxJava `Flowable<T>`。用 `try-with-resources` 管理生命周期。
+- 异步 `audio()` 仅支持批量 ASR，双工 WebSocket 会话使用同步客户端。语音模块仍在开发，升级时请留意接口变化。
 
-## 类文本流式
+见[异步客户端](guides/async.md)。
 
-同步流式返回 `ResponseStream<T>` —— `Iterable` + `AutoCloseable`。SDK 默认请求增量帧，每个
-chunk 的 delta 就是内容增量；像遍历普通集合一样边遍历边输出。流遍历结束或关闭时连接随之释放。
+## 流式输出 { #streaming }
 
-## 类型化错误与诊断
+对话流式响应通过 SSE 返回增量。同步 `createStreaming()` 返回可迭代、可关闭的 `ResponseStream<T>`，逐块读取 delta；提前退出时也应关闭流。断流后不会自动续传。
 
-失败抛出 unchecked 的 `DashScopeException` 子类（`AuthenticationException`、
-`RateLimitException`、`ContentFilterException`、`ApiTimeoutException`……），携带 `code` 与
-`request_id`。幂等的传输失败按退避策略重试（`maxRetries`）；`RequestOptions` 提供逐请求覆盖。
-参见[错误与诊断](guides/errors.md)。
+见[对话与流式](guides/chat.md)。
 
-## 配置链与逐请求选项
+## 协议与传输 { #protocols }
 
-凭据与端点按 系统属性 → 环境变量 → 配置文件 解析，builder 显式设置优先级最高。`ClientOptions`
-覆盖 base URL、WebSocket base URL、region、workspace、超时、重试、自定义 `OkHttpClient`
-（代理）与 executor；`RequestOptions` 逐调用覆盖超时、重试、API key、workspace、请求头与加密。
-参见[配置](guides/configuration.md)。
+- **对话：** `chat().completions()` 使用百炼原生 API，普通请求走 HTTP/JSON、流式响应走 SSE。Java 没有可切换为 OpenAI 或 Anthropic 兼容对话协议的 `protocol` 选项。见[协议与传输](reference/protocols.md)。
+- **双工语音：** 合成、识别和实时会话中需要双向传输的接口使用 WebSocket；按任务选择 [HTTP 或 WebSocket 语音接口](guides/audio.md)。
 
-## 加密通道
+## 配置与请求选项 { #configuration }
 
-可选的 RSA 信封加密（`RequestOptions.enableEncryption(true)`）端到端保护敏感载荷；SDK 自动
-获取并缓存网关公钥。
+客户端配置按「builder 显式参数 → JVM 系统属性 → 环境变量 → `~/.dashscope/config.toml` → 默认值」解析，API Key 还可回退到本地密钥文件。`ClientOptions` 可设置端点、地域、工作空间、超时、重试、自定义 OkHttp client 和 executor；`RequestOptions` 可逐请求覆盖超时、重试、凭据及额外请求头。
 
-## 本地 Mock 调试
+见[配置指南](guides/configuration.md)。
 
-把 `baseUrl` 指向提供固定响应信封的本地 HTTP 服务器，即可在零外网调用（仅 loopback）、零 token
-成本下演练成功与错误路径。参见[本地 Mock 调试](guides/local-mock.md)。
+## 错误与诊断 { #errors }
 
-## 本地分词器
+失败默认抛出类型化 `DashScopeException`，可读取错误码、HTTP 状态和请求 ID。非流式 HTTP 调用按策略重试可重试的失败。排查鉴权、限流或网络问题时，把请求 ID 和错误码一起记录。
 
-`TokenizerFactory` / `QwenTokenizer` 提供离线 BPE token 计数，词表带缓存 —— token 预算无需
-网络往返。参见[分词器](guides/tokenization.md)。
+见[错误与诊断](guides/errors.md)。
 
-## 冻结的 2.x facade
+## 本地开发 { #local-development }
 
-完整 2.x API 仍保留在 `com.alibaba.dashscope.legacy_2x` 下供既有代码使用；该表面已冻结，
-新开发请使用 3.0 资源。参见[从 2.x 迁移](migrating.md)。
+- **Mock 调试：** 将 `baseUrl` 指向回环地址的 Mock 网关，离线演练成功与失败，无需真实 API Key。见[本地 Mock 调试](guides/local-mock.md)。也可用示例工程的 Maven dry-run 套件验证支持离线运行的用例。
+- **分词：** `client.tokenization().count()` 请求服务端计数；`TokenizerFactory.qwen()` 用已有词表在本地估算 Token 预算。首次没有可用词表时可能下载。见[分词器](guides/tokenization.md)。
 
-## 工程质量
+## SDK 专属能力 { #sdk-specific }
 
-- JDK 8+ 字节码（现代 JDK 上以 `release 8` 交叉校验）。
-- 零静默错误：ErrorProne 门禁拒绝 3.0 包中的空 catch 与「打印堆栈后继续」式处理。
-- 离线示例验证：`examples/` 中每个示例都在 CI 里对 mock 网关运行。
+- **请求信封加密：** 在 `RequestOptions` 中为单次 HTTP 请求启用 `enableEncryption(true)`。SDK 自动获取并缓存网关公钥。见[加密通道](guides/configuration.md)。
+
+## 旧版兼容 { #legacy }
+
+3.x 新开发使用资源式客户端。冻结的 2.x API 保留在 `com.alibaba.dashscope.legacy_2x.*`；从旧版制品升级需要更改 import，该层计划在 4.0 移除。见[迁移指南](migrating.md)。

@@ -38,7 +38,7 @@ try (DashScopeClient client = DashScopeClient.builder()
 ```
 
 每项设置也有对应的 JVM 系统属性（如 `-Ddashscope.api.key=sk-...`、
-`-Ddashscope.base.url=http://127.0.0.1:8000`、`-Ddashscope.timeout=60`），在配置链中位于
+`-Ddashscope.base.url=http://127.0.0.1:8000/api/v1`、`-Ddashscope.timeout=60`），在配置链中位于
 builder 与环境变量之间。
 
 ## 配置文件
@@ -49,13 +49,14 @@ builder 与环境变量之间。
 ```toml
 # ~/.dashscope/config.toml
 api_key = "sk-..."
-base_url = "https://dashscope.aliyuncs.com"
 workspace = "llm-xxxx"
 region = "cn-beijing"
 timeout = 300          # 秒
 max_retries = 2
 ws_ping_interval = 0   # 秒，0 = 关闭
 ```
+
+未设置 `base_url` 时，SDK 根据地域和工作空间解析端点。必须覆盖原生 HTTP 端点时，填写完整 API 根地址（例如 `https://dashscope.aliyuncs.com/api/v1`）；SDK 不会为显式地址追加 `/api/v1`。
 
 ## 逐请求覆盖
 
@@ -105,7 +106,7 @@ try (DashScopeClient client = DashScopeClient.builder().httpClient(http).build()
 ## 日志与遥测
 
 - **Wire 日志**（仅环境变量）：`DASHSCOPE_NETWORK_LOGGING_LEVEL` = `BASIC`、`HEADERS` 或
-  `BODY`（默认 `NONE`）。凭据请求头始终脱敏。
+  `BODY`（默认 `NONE`）。内置日志只屏蔽预先登记的请求头，自定义凭据头不自动脱敏；`BODY` 可能记录请求和响应正文。见[错误与诊断](errors.md#wire-logging)。
 - **遥测退出**：`DASHSCOPE_DISABLE_SDK_HEADERS=1`（或 `true`）可去掉
   `x-dashscope-sdk-client` / `x-dashscope-sdk-session-id` 跟踪头；`User-Agent` 与调用方自设的
   请求头不受影响。

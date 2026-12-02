@@ -44,7 +44,7 @@ resp = client.tokenization().count(
 
 ## 本地 BPE 分词器（离线）
 
-`TokenizerFactory.qwen()` **不需要 API key，也没有网络调用**：
+`TokenizerFactory.qwen()` **不需要百炼 API Key**。本地已有词表时可离线分词；找不到词表时，首次使用可能下载。要全程离线，请预先准备词表并设置 `DASHSCOPE_QWEN_VOCAB`：
 
 ```java
 import com.alibaba.dashscope.tokenization.Tokenizer;

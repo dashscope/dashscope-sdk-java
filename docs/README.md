@@ -4,13 +4,16 @@ This directory builds the documentation site at
 <https://dashscope.github.io/dashscope-sdk-java/> (MkDocs Material, bilingual, with generated
 Javadoc mounted under `/api/`). This file is **excluded from the site** — it is for maintainers.
 
+Shared Python/Java site structure: [documentation template](../DOCS_TEMPLATE.md).
+
 ## Layout & bilingual convention
 
 ```
 docs/
 ├── en/            # English — the canonical source of every page
 │   ├── index.md quickstart.md features.md migrating.md legacy.md reference.md
-│   ├── release-notes.md about.md
+│   ├── examples.md develop.md release-notes.md about.md
+│   ├── reference/ # task-oriented index pages for generated Javadoc
 │   └── guides/    # chat, async, multimodal, embeddings-rerank, images-videos, audio,
 │                  # files-finetunes, agentstudio, tokenization, local-mock, errors, configuration
 ├── zh/            # Simplified Chinese — same file names, translated prose

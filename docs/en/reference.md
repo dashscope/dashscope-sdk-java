@@ -1,48 +1,44 @@
-# API Reference
+# API overview
 
 The API reference is **generated automatically from source Javadoc** on every docs build
 (`maven-javadoc-plugin` + Lombok delombok, so builder and getter members are included). It covers
 every public package shipped in the jar — the 3.0 resources, types, transport, errors, config,
 tokenization, AgentStudio, and the frozen `legacy_2x` facades.
 
-[Open the full Javadoc](https://dashscope.github.io/dashscope-sdk-java/api/){ .md-button .md-button--primary }
+{{ javadoc("Open the full Javadoc") }}
 
 !!! note "Local preview"
     Run `bash docs/serve.sh` to generate the Javadoc bundle and serve the site locally; the
     reference is then available at `/api/` on the preview server too.
 
+## API by capability
+
+The links below group Java's generated Javadoc by the same tasks as the learning guides. For runnable code, start in the [examples hub](examples.md).
+
+| Category | Start here |
+| --- | --- |
+| [Client & configuration](reference/client.md) | Client entry points, options and configuration |
+| [Chat](reference/chat.md) | Completions and streaming |
+| [Audio](reference/audio.md) | Speech services and session APIs |
+| [Protocols and transport](reference/protocols.md) | Native chat, HTTP/SSE, and WebSocket |
+| [Client resources](reference/resources.md) | Retrieval, generation, files and other services |
+| [AgentStudio](reference/agentstudio.md) | Hosted agents, workflows and events |
+| [Types](reference/types.md) | Messages, results and shared types |
+| [Errors](reference/errors.md) and [devkit](reference/devkit.md) | Typed errors, mock debugging and engineering utilities |
+| [Legacy API](legacy.md) | Frozen 2.x surface and migration paths |
+
 ## Entry points
 
-| Class | Role |
-|---|---|
-| [DashScopeClient](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/DashScopeClient.html) | Sync client; 16 typed resource accessors (`chat()`, `audio()`, `agentStudio()`, …) |
-| [DashScopeAsyncClient](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/DashScopeAsyncClient.html) | Async mirror: `CompletableFuture` + RxJava `Flowable` |
-| [ClientOptions](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/ClientOptions.html) | Client-level configuration (endpoints, timeouts, retries, executor, HTTP client) |
-| [RequestOptions](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/RequestOptions.html) | Per-request overrides (timeout, retries, headers, encryption) |
+Start with {{ javadoc("DashScopeClient", "DashScopeClient.html") }} or {{ javadoc("DashScopeAsyncClient", "DashScopeAsyncClient.html") }}. See [client & configuration](reference/client.md) for options.
 
 ## Requests & responses
 
-| Package | Contents |
-|---|---|
-| [types.completions](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/types/completions/package-summary.html) | `ChatCompletionCreateParams`, `ChatCompletion`, `ChatCompletionChunk`, `Delta` |
-| [types.messages](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/types/messages/package-summary.html) | `Message` (user/system/assistant/tool factories), `ToolCall` |
-| [types.common](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/types/common/package-summary.html) | `ResponseStream`, shared response bases |
-| `types.*` | Per-capability params and results (audio, images, videos, embeddings, rerank, files, finetunes, …) |
+See [types](reference/types.md) for request builders, response models and shared streams.
 
 ## Errors
 
-| Class | Role |
-|---|---|
-| [DashScopeException](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/errors/DashScopeException.html) | Root of the unchecked error family; carries `code` and `request_id` |
-| [errors package](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/errors/package-summary.html) | `AuthenticationException`, `RateLimitException`, `ContentFilterException`, `ApiTimeoutException`, … |
+See [errors](reference/errors.md) for the unchecked exception hierarchy.
 
 ## Resources & infrastructure
 
-| Package | Contents |
-|---|---|
-| [resources](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/resources/package-summary.html) | Service implementations behind each client accessor |
-| [applications.agentstudio](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/applications/agentstudio/package-summary.html) | Managed agents: sessions, threads, events, files, memory stores, vaults |
-| [transport](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/transport/package-summary.html) | HTTP/SSE/WebSocket transport, retry and encryption internals |
-| [config](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/config/package-summary.html) | Config chain resolution |
-| [tokenization](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/tokenization/package-summary.html) | Local BPE tokenizer |
-| [legacy_2x](https://dashscope.github.io/dashscope-sdk-java/api/overview-summary.html) | Frozen 2.x facades (see the Migration section) |
+See [client resources](reference/resources.md) for service entry points. The generated {{ javadoc("transport package", "transport/package-summary.html") }} and {{ javadoc("local tokenizer", "tokenization/package-summary.html") }} cover lower-level APIs.

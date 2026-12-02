@@ -1,8 +1,8 @@
 # Images and Videos
 
-`client.images()` (wanx series) and `client.videos()` (wan series) are **async-task** APIs:
-a generation request submits a task, and the result is polled by task id. Both resources offer
-a one-call `generate` (submit + wait) and the manual `jobs()` flow.
+`client.images()` and `client.videos()` offer both `generate()` and a manual `jobs()` flow. Use `generate()` when you only need the final result. Explicitly call `jobs().create()` when you need a `task_id` to query later or hand to another process.
+
+`images().generate()` depends on the model: task-protocol models submit and poll, while models using the synchronous multimodal protocol return in one HTTP request. The SDK wraps either result as a `Job`, but the synchronous result has no task ID to poll.
 
 !!! note "Billing"
     Generation tasks incur charges. The snippets below are adapted from the runnable
@@ -27,7 +27,7 @@ a one-call `generate` (submit + wait) and the manual `jobs()` flow.
 import com.alibaba.dashscope.resources.jobs.Job;
 import com.alibaba.dashscope.types.images.ImageGenerateParams;
 
-// One-call generate: submits the task and waits for the result.
+// This example model uses the task protocol: submit and wait.
 Job job = client.images().generate(
     ImageGenerateParams.builder()
         .model("wanx2.1-t2i-turbo")
@@ -85,6 +85,6 @@ if (job.isSucceeded()) {
 
 - `Job.isSucceeded()` / `isFinished()` / `getTaskStatus()` report task state; on failure
   `getOutput()` carries the server-side detail.
-- `generate` = `jobs().create` + `jobs().wait` in one call.
+- After submitting a job explicitly, save `getTaskId()` immediately. A synchronous image result has no ID for `fetch` or `wait`; read its output directly.
 - The 2.x `ImageSynthesis` / `VideoSynthesis` entry points map here — see
   [Migrating from 2.x](../migrating.md).

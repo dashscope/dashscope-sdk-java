@@ -10,6 +10,11 @@
     `com.alibaba.dashscope.audio` 包的 Javadoc 说明一致；`client.tingwu()` 不在此列）。
     升级 SDK 时请留意本页涉及的 API 变更。
 
+!!! note "Qwen Live 是独立接口"
+    下文 3.x `realtime()` 示例使用 Omni 或 Qwen-Audio，不是 Qwen Live 协议。
+    3.x 制品的专用 `QwenLiveConversation` 仍在 `legacy_2x.audio.live`。
+    归档示例使用 2.x 的旧 import，复用前先看[迁移指南](../migrating.md)。
+
 ## 语音合成
 
 一次性 HTTP 合成返回完整音频字节（`format("pcm")` 时为原始 PCM）；长文本建议用流式变体：

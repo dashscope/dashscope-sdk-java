@@ -83,24 +83,35 @@ client and reuse it — every capability hangs off it as a typed resource.
 
 `createStreaming` returns a `ResponseStream<ChatCompletionChunk>` — iterable and `AutoCloseable`.
 The SDK asks the server for incremental frames by default, so each chunk's delta is a content
-increment:
+increment. Save this complete example as `QuickStartStreaming.java`:
 
 ```java
+import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.types.common.ResponseStream;
 import com.alibaba.dashscope.types.completions.ChatCompletionChunk;
+import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
 import com.alibaba.dashscope.types.completions.Delta;
+import com.alibaba.dashscope.types.messages.Message;
+import java.util.Collections;
 
-try (ResponseStream<ChatCompletionChunk> stream =
-    client.chat().completions().createStreaming(
-        ChatCompletionCreateParams.builder()
-            .model("qwen-plus")
-            .messages(messages)
-            .build())) {
-  for (ChatCompletionChunk chunk : stream) {
-    Delta delta = chunk.delta();
-    if (delta != null && delta.getContent() != null) {
-      System.out.print(delta.getContent());
-      System.out.flush();
+public class QuickStartStreaming {
+  public static void main(String[] args) {
+    ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+        .model("qwen-plus")
+        .messages(Collections.singletonList(Message.user("Describe Hangzhou in one sentence")))
+        .build();
+
+    try (DashScopeClient client = DashScopeClient.builder().build();
+        ResponseStream<ChatCompletionChunk> stream =
+            client.chat().completions().createStreaming(params)) {
+      for (ChatCompletionChunk chunk : stream) {
+        Delta delta = chunk.delta();
+        if (delta != null && delta.getContent() != null) {
+          System.out.print(delta.getContent());
+          System.out.flush();
+        }
+      }
+      System.out.println();
     }
   }
 }
@@ -108,27 +119,41 @@ try (ResponseStream<ChatCompletionChunk> stream =
 
 ## 6. Async
 
-`DashScopeAsyncClient` mirrors the sync resource tree: unary calls return `CompletableFuture`,
-streaming calls return RxJava `Flowable`. Work runs on a daemon executor owned by the client:
+`DashScopeAsyncClient` uses `CompletableFuture` for supported unary calls and RxJava `Flowable` for
+streaming. See the [async guide](guides/async.md) for coverage, including audio limits. Save this complete example as `QuickStartAsync.java`:
 
 ```java
 import com.alibaba.dashscope.DashScopeAsyncClient;
+import com.alibaba.dashscope.types.completions.ChatCompletion;
+import com.alibaba.dashscope.types.completions.ChatCompletionChunk;
+import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
+import com.alibaba.dashscope.types.completions.Delta;
+import com.alibaba.dashscope.types.messages.Message;
 import io.reactivex.Flowable;
+import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
 
-try (DashScopeAsyncClient client = DashScopeAsyncClient.builder().build()) {
-  // Unary: compose on the future.
-  CompletableFuture<ChatCompletion> future = client.chat().completions().create(params);
-  future.thenAccept(resp -> System.out.println(resp.outputText())).join();
+public class QuickStartAsync {
+  public static void main(String[] args) {
+    ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+        .model("qwen-plus")
+        .messages(Collections.singletonList(Message.user("Describe Hangzhou in one sentence")))
+        .build();
 
-  // Streaming: chunks surface as a Flowable.
-  Flowable<ChatCompletionChunk> stream = client.chat().completions().createStreaming(params);
-  stream.blockingForEach(chunk -> {
-    Delta delta = chunk.delta();
-    if (delta != null && delta.getContent() != null) {
-      System.out.print(delta.getContent());
+    try (DashScopeAsyncClient client = DashScopeAsyncClient.builder().build()) {
+      CompletableFuture<ChatCompletion> future = client.chat().completions().create(params);
+      future.thenAccept(resp -> System.out.println(resp.outputText())).join();
+
+      Flowable<ChatCompletionChunk> stream = client.chat().completions().createStreaming(params);
+      stream.blockingForEach(chunk -> {
+        Delta delta = chunk.delta();
+        if (delta != null && delta.getContent() != null) {
+          System.out.print(delta.getContent());
+        }
+      });
+      System.out.println();
     }
-  });
+  }
 }
 ```
 
@@ -142,13 +167,16 @@ try (DashScopeAsyncClient client = DashScopeAsyncClient.builder().build()) {
     --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/ChatCompletionsCreateAsync.java"
     ```
 
+## Error handling
+
+Failed requests raise typed `DashScopeException` subclasses by default. For async unary calls, unwrap `CompletionException` to inspect its cause. Capture the request ID and error code for diagnosis; see [errors and diagnosis](guides/errors.md) before adding retries.
+
 ## Next steps
 
 - [Features](features.md) — the full capability map.
+- [Capability recipes](guides/recipes.md) — short calls and runnable classes by task.
 - The Guides section — chat & tool calls, multimodal, embeddings, audio, images/video,
   files & fine-tuning, AgentStudio, tokenization, configuration, errors, local mock debugging.
-- The API Reference section — auto-generated Javadoc for every public type.
-- The Migration section — moving 2.x code to 3.0.
-- Runnable examples live in the repository's `examples/` folder, organized in four layers
-  (atomic capabilities → advanced engineering → agent recipes → real-world scenarios) and verified
-  by an offline dry-run suite.
+- [API overview](reference.md) — browse generated Javadoc by capability.
+- [Migration](migrating.md) — move 2.x code to 3.0.
+- [Examples](examples.md) — pick a capability, run a mock or a cloud example, and explore complete applications.

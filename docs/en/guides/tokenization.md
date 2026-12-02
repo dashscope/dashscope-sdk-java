@@ -44,7 +44,7 @@ resp = client.tokenization().count(
 
 ## Local BPE tokenizer (offline)
 
-`TokenizerFactory.qwen()` needs **no API key and no network call**:
+`TokenizerFactory.qwen()` needs **no Model Studio API key**. Tokenization runs offline with a local vocabulary; first use may download the vocabulary if it is missing. To stay offline, provision it in advance and set `DASHSCOPE_QWEN_VOCAB`:
 
 ```java
 import com.alibaba.dashscope.tokenization.Tokenizer;

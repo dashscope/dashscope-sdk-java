@@ -7,9 +7,7 @@
 
 ## What moved where
 
-To keep existing 2.x code compiling on the 3.0 artifact, the complete 2.x surface was preserved
-as frozen facades under `com.alibaba.dashscope.legacy_2x.*`. Update imports by inserting the
-`legacy_2x` segment:
+To keep using frozen APIs moved to `com.alibaba.dashscope.legacy_2x.*` with the 3.x artifact, insert the `legacy_2x` segment in imports and recompile. This rewrite does not apply to AgentStudio or `shared`:
 
 ```java
 // 2.x (on the 2.x artifact)
@@ -42,7 +40,7 @@ the details and the suggested 3.0 replacement.
 ## Reference & samples
 
 - Javadoc for the frozen facades:
-  [legacy_2x packages](https://dashscope.github.io/dashscope-sdk-java/api/overview-summary.html)
+  {{ javadoc("legacy_2x packages in Javadoc") }}
   (included in the auto-generated [API Reference](reference.md)).
 - Archived runnable 2.x samples:
   [examples/legacy_2x/](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples/legacy_2x).

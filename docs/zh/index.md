@@ -11,6 +11,7 @@ DashScope Java SDK 是**阿里云百炼（Model Studio）**的官方 Java 客户
 
 <div class="hero-cta" markdown>
 [快速开始](quickstart.md){ .md-button .md-button--primary }
+[浏览示例](examples.md){ .md-button }
 [获取 API Key](https://bailian.console.aliyun.com/){ .md-button }
 </div>
 
@@ -35,8 +36,8 @@ SDK 采用类型化、资源风格的客户端 —— `DashScopeClient.builder()
 
     ---
 
-    `DashScopeAsyncClient` 完整镜像同步表面：一元调用返回
-    `CompletableFuture`，流式调用返回 RxJava `Flowable`。
+    `DashScopeAsyncClient` 的一元接口返回 `CompletableFuture`，流式接口返回
+    RxJava `Flowable`。能力边界见[异步客户端](guides/async.md)。
 
 -   :material-waveform:{ .lg .middle } **类文本流式**
 
@@ -62,7 +63,7 @@ SDK 采用类型化、资源风格的客户端 —— `DashScopeClient.builder()
 
     ---
 
-    完整 2.x 表面仍可从 `com.alibaba.dashscope.legacy_2x` 使用。
+    3.x 保留冻结的 2.x 接口；升级时，迁入 `legacy_2x` 的类需要更改 import。
 
 </div>
 
@@ -160,15 +161,19 @@ try (ResponseStream<ChatCompletionChunk> stream =
 
 完整流程见[快速开始](quickstart.md)，能力全景见[特性](features.md)。
 
+## 协议与传输 { #protocols }
+
+Java SDK 的 `chat().completions()` 使用**百炼原生 API**：普通请求走 HTTP/JSON，流式响应走 SSE。需要双工实时语音时，相关[语音接口](guides/audio.md)使用 WebSocket。
+
+Java 客户端没有 Python SDK 的 `protocol=` 选项，不能在原生、OpenAI 兼容和 Anthropic 兼容的对话协议之间切换。`baseUrl(...)` 和 `wsBaseUrl(...)` 只配置端点，不改变请求协议；见[协议与传输](reference/protocols.md)。
+
 ## 错误与诊断
 
-失败抛出类型化的 `DashScopeException` 子类，携带 `code`、`request_id` 与响应体；客户端默认对
-幂等的传输失败做退避重试。参见[错误与诊断](guides/errors.md)与[配置](guides/configuration.md)。
+失败默认抛出类型化 `DashScopeException`，携带 `code`、`request_id` 与响应体。非流式 HTTP 调用按失败类型和请求配置重试，SDK 不判断操作是否幂等；SSE 不走该重试策略。参见[错误与诊断](guides/errors.md)与[配置](guides/configuration.md)。
 
 ## 旧版 2.x
 
-完整 2.x 表面仍以冻结 facade 的形式保留在 `com.alibaba.dashscope.legacy_2x` 历史包路径下。
-参见[旧版 2.x](legacy.md)。
+从 2.x 升级到 3.x 时，继续使用冻结接口需要把迁入 `com.alibaba.dashscope.legacy_2x` 的类改用新 import；旧包名不再兼容。AgentStudio 和 `shared` 不属于冻结层。参见[旧版 2.x](legacy.md)与[迁移指南](migrating.md)。
 
 ## 依赖
 

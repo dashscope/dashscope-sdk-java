@@ -11,6 +11,11 @@ adapted from the runnable
     releases (matching the Javadoc of the `com.alibaba.dashscope.audio` package; `client.tingwu()`
     is not affected). Watch for API changes on this page when upgrading the SDK.
 
+!!! note "Qwen Live is a separate API"
+    The 3.x `realtime()` examples below use Omni or Qwen-Audio, not the Qwen Live protocol.
+    The dedicated `QwenLiveConversation` API is in `legacy_2x.audio.live` on the 3.x artifact.
+    The archived Qwen Live examples use the old 2.x imports; see [migration](../migrating.md) before reusing them.
+
 ## Text-to-speech
 
 One-shot HTTP synthesis returns the whole audio as bytes (raw PCM when `format("pcm")`); prefer

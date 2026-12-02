@@ -1,7 +1,7 @@
 # 错误与诊断
 
 3.0 抛出以
-[DashScopeException](https://dashscope.github.io/dashscope-sdk-java/api/com/alibaba/dashscope/errors/DashScopeException.html)
+{{ javadoc("DashScopeException", "errors/DashScopeException.html") }}
 为根的 **unchecked** 异常（`RuntimeException`）—— 不再有 checked 的 `ApiException` /
 `NoApiKeyException` / `InputRequiredException`。每个异常都携带 `code`、`statusCode`、
 `requestId`、`body` 与响应 `headers`。
@@ -40,7 +40,7 @@ import com.alibaba.dashscope.errors.RateLimitException;
 try {
   ChatCompletion resp = client.chat().completions().create(params);
 } catch (RateLimitException e) {
-  // 退避后稍后重试（SDK 已按 maxRetries 重试过）
+  // SDK 可能已重试；按应用的退避和重试预算决定下一步
 } catch (AuthenticationException e) {
   // 检查 DASHSCOPE_API_KEY / workspace
 } catch (DashScopeException e) {
@@ -64,14 +64,15 @@ try {
 
 ## 自动重试
 
-传输层会在异常到达你之前重试**可重试的失败**：
+SDK 重试策略按请求的重试设置和失败类型判断，不检查操作是否幂等：
 
 - 可重试 HTTP 状态：**408、409、429、500、502、503、504**，以及连接级 IO 失败。
 - 遵循 `Retry-After` / `Retry-After-ms` / `X-Should-Retry` 响应头。
 - 指数退避 **500 ms → 8 s**，±25% 抖动；默认 `maxRetries = 2`
   （客户端级 `maxRetries(...)`，逐请求 `RequestOptions.maxRetries(...)`）。
-- **流式永不重试**（SSE / WebSocket）：失败的流无法安全重放（重复计费 / 重复结果）。流内错误帧
-  以最后一个携带错误的 chunk 呈现。
+- **SSE 请求与 WebSocket 握手不走 SDK 的自动重试策略。** 不要自动重放已经开始输出的流。
+
+提交生成或训练任务等有副作用的操作，不要假定 SDK 会因为请求非幂等而跳过重试。要关闭该请求的 SDK 重试，可传入 `RequestOptions.builder().maxRetries(0).build()`；已取得任务 ID 时，优先查询原任务。
 
 应用级策略（熔断、重试预算）参见工程示例
 [CircuitBreakerRetry](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/02_advanced_engineering/com/alibaba/dashscope/examples/engineering/resilience/CircuitBreakerRetry.java)。
@@ -96,13 +97,12 @@ try (DashScopeClient client = DashScopeClient.builder()
 }
 ```
 
-此时调用正常返回，由 `isError()`（配合 `getCode()` / `getMessage()`）报告业务失败；流内错误帧
-以最后一个携带错误的 chunk 到达，而不是抛出异常。
+可表示为结果的非流式错误通过 `isError()`（配合 `getCode()` / `getMessage()`）读取。流内错误默认抛出异常；设为 `false` 时，对话这类能够表示错误的流返回一个最终的错误 chunk。无法用结果承载错误的流（例如原始音频字节）仍抛出异常，建流时的非成功 HTTP 响应也仍会抛出异常。
 
-## Wire 日志
+## Wire 日志 { #wire-logging }
 
 将 `DASHSCOPE_NETWORK_LOGGING_LEVEL` 设为 `BASIC`、`HEADERS` 或 `BODY`（默认 `NONE`），即可通过
-SLF4J 输出 HTTP 流量日志。凭据请求头始终脱敏。
+SLF4J 输出 HTTP 流量日志。内置日志屏蔽 `Authorization`、`Proxy-Authorization`、`Cookie`、`Set-Cookie` 和 `X-DashScope-EncryptionKey`，不自动屏蔽自定义凭据头。`BODY` 可能记录含敏感信息的请求和响应正文；启用前确认数据适合记录，分享日志前先检查并脱敏。
 
 要零 token、无 API key 地离线复现失败，把 `baseUrl` 指向本地 mock 服务器 —— 参见
 [LocalMockDebugging 示例](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/02_advanced_engineering/com/alibaba/dashscope/examples/engineering/testing/LocalMockDebugging.java)。

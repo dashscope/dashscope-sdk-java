@@ -1,9 +1,10 @@
 # Async Client
 
-`DashScopeAsyncClient` mirrors the sync resource tree exactly — same accessors, same params
-builders — but unary calls return `CompletableFuture<T>` and streaming calls return RxJava
-`Flowable<T>` (2.x parity). Under the hood the async services delegate to the sync
-implementations on an executor, so behavior (retries, errors, config chain) is identical.
+`DashScopeAsyncClient` provides async counterparts for most resources. Supported unary calls return
+`CompletableFuture<T>`; streaming calls return RxJava `Flowable<T>`. These services delegate to sync
+implementations on an executor and share the retry, error, and configuration behavior.
+
+The async `audio()` accessor only exposes batch ASR. Use the synchronous [audio API](../reference/audio.md) for duplex WebSocket sessions.
 
 Adapted from the runnable
 [ChatCompletionsCreateAsync](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/ChatCompletionsCreateAsync.java).

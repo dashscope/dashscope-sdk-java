@@ -6,8 +6,10 @@
 """
 import json
 import os
+import posixpath
 import re
 import urllib.request
+from html import escape
 from pathlib import Path
 
 _RELEASES_URL = (
@@ -81,6 +83,16 @@ def define_env(env):
         r"<artifactId>dashscope-sdk-java</artifactId>\s*<version>([^<]+)</version>", text
     )
     env.variables["sdk_version"] = m.group(1) if m else "unknown"
+
+    @env.macro
+    def javadoc(label, path=""):
+        """Link to generated Javadoc on the same site, including in preview."""
+        page_url = env.page.url
+        page_dir = page_url if page_url.endswith("/") else posixpath.dirname(page_url)
+        target = f"api/com/alibaba/dashscope/{path}" if path else "api/index.html"
+        href = posixpath.relpath(target, page_dir or ".")
+        # HTML avoids Markdown link resolution: CI mounts Javadoc after MkDocs.
+        return f'<a href="{escape(href, quote=True)}">{escape(label)}</a>'
 
 
 def on_pre_page_macros(env):

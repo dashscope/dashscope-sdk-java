@@ -6,8 +6,7 @@
 
 ## 什么移到了哪里
 
-为了让既有 2.x 代码在 3.0 artifact 上继续编译，完整 2.x 表面以冻结 facade 的形式保留在
-`com.alibaba.dashscope.legacy_2x.*` 下。只需在 import 中插入 `legacy_2x` 段：
+在 3.x 制品继续使用迁入 `com.alibaba.dashscope.legacy_2x.*` 的冻结接口，需要在 import 中插入 `legacy_2x` 段并重新编译。AgentStudio 和 `shared` 不适用此改法：
 
 ```java
 // 2.x（2.x artifact 上）
@@ -38,7 +37,7 @@ facade 保留历史行为：checked 的 `ApiException` / `NoApiKeyException` / `
 ## 参考与示例
 
 - 冻结 facade 的 Javadoc：
-  [legacy_2x 各包](https://dashscope.github.io/dashscope-sdk-java/api/overview-summary.html)
+  {{ javadoc("Javadoc 中的 legacy_2x 各包") }}
   （包含在自动生成的 [API 参考](reference.md)中）。
 - 归档的可运行 2.x 示例：
   [examples/legacy_2x/](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples/legacy_2x)。
