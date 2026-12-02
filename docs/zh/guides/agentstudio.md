@@ -1,0 +1,159 @@
+# AgentStudio
+
+AgentStudio 是托管智能体平台：环境、智能体、会话、事件、文件、记忆库、凭据库、技能、Webhook
+与定时部署。它由 **2.x 与 3.0 两代 SDK 共享**，不在废弃之列。
+
+`client.agentStudio()` 惰性挂载一个共享的 `AgentStudioClient` —— workspace 与 region 从客户端
+配置转发，但 3.0 的 `baseUrl` **不**作用于它；用 `DASHSCOPE_AGENTSTUDIO_URL` 覆盖其端点。该子区
+自行分配 HTTP client；错误使用 3.0 unchecked 异常族。
+
+## 资源
+
+| 访问器（`studio.*`） | 管理内容 |
+|---|---|
+| `environments()` | 沙箱执行环境 |
+| `agents()` | 智能体定义（系统提示词、模型、工具） |
+| `dynamicWorkflows()` | 已发布的 JavaScript Workflow 定义及固定版本 |
+| `sessions()` | 会话；`sessions().events()` 发送/流式读取事件 |
+| `deployments()` / `deploymentRuns()` | 定时智能体部署及其运行 |
+| `memoryStores()` | 持久记忆：`memories()`、`memoryVersions()` |
+| `files()` | 会话/智能体文件 |
+| `vaults()` | 凭据库 |
+| `skills()` | 可复用技能 |
+| `webhookEndpoints()` | Webhook 订阅 |
+| `security()` / `usage()` | 安全设置与用量报告 |
+
+## 端到端快速上手
+
+创建环境 → 创建智能体 → 创建会话 → 发送消息 → 流式读取事件 → 归档。改编自
+[AgentStudioQuickStart](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioQuickStart.java)：
+
+```java
+import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
+import com.alibaba.dashscope.applications.agentstudio.message.ClientEvents;
+import com.alibaba.dashscope.applications.agentstudio.model.Agent;
+import com.alibaba.dashscope.applications.agentstudio.model.Environment;
+import com.alibaba.dashscope.applications.agentstudio.model.Session;
+import com.alibaba.dashscope.applications.agentstudio.param.AgentCreateParam;
+import com.alibaba.dashscope.applications.agentstudio.param.EnvironmentCreateParam;
+import com.alibaba.dashscope.applications.agentstudio.param.SessionCreateParam;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioEventStream;
+
+try (DashScopeClient client = DashScopeClient.builder()
+    .workspace("trial")    // DASHSCOPE_WORKSPACE 选择 AgentStudio 工作空间
+    .build()) {
+  AgentStudioClient studio = client.agentStudio();
+
+  Environment env = studio.environments().create(
+      EnvironmentCreateParam.builder().name("quickstart-env").config(config).build());
+  Agent agent = studio.agents().create(
+      AgentCreateParam.builder()
+          .name("quickstart-agent")
+          .systemPrompt("You are a friendly demo agent. Reply briefly.")
+          .model("qwen3.8-max")
+          .tools(tools)
+          .build());
+  Session session = studio.sessions().create(
+      SessionCreateParam.builder()
+          .agent(agent.getId()).environmentId(env.getId()).title("quickstart").build());
+
+  studio.sessions().events().send(session.getId(),
+      Collections.singletonList(ClientEvents.userMessage("Tell me a fun fact about Hangzhou.")));
+
+  try (AgentStudioEventStream stream = studio.sessions().events().stream(session.getId())) {
+    for (String text : stream.textStream()) {
+      System.out.print(text);
+    }
+  }
+}
+```
+
+??? example "完整可运行示例：AgentStudioQuickStart.java（自动同步）"
+    ```java
+    --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioQuickStart.java"
+    ```
+
+## SSE 流语义
+
+`AgentStudioEventStream` 是 `Iterable<Message>` + `Closeable`，带有刻意的约束：
+
+- **单次消费**：队列只排入一个读取者；第二次 `iterator()` 抛 `IllegalStateException`。要重读
+  事件请另开一个流。
+- `textStream()` 产出终态全文；`textDeltas()` 只有在打开流时启用了 `event_deltas` 才产出增量
+  —— `events().stream(sessionId, Arrays.asList("message"))`（也接受 `"reasoning"`）。
+- 空闲间隔超过流超时抛 `ApiTimeoutException`（与真正的流结束区分）。
+
+## 记忆库
+
+智能体可读取的持久化、带版本的记忆。改编自
+[AgentStudioMemoryStores](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioMemoryStores.java)：
+
+```java
+MemoryStore store = studio.memoryStores().create(
+    MemoryStoreCreateParam.builder()
+        .name("demo-preferences")
+        .description("Per-user preferences and project context.")  // 供智能体阅读
+        .build());
+
+Memory memory = studio.memoryStores().memories().create(store.getId(),
+    MemoryCreateParam.builder()
+        .path("/formatting_standards.md")
+        .content("All reports use GAAP formatting.")
+        .build());
+
+// view=full 返回内容（默认 basic 只有元数据）；遍历自动翻页。
+CursorPage<Memory> page = studio.memoryStores().memories()
+    .list(store.getId(), MemoryListParam.builder().view("full").build());
+
+// 乐观锁更新：传入读到的 contentSha256。
+Memory updated = studio.memoryStores().memories().update(store.getId(), memory.getId(),
+    MemoryUpdateParam.builder()
+        .content("All reports use GAAP formatting. ISO-8601 dates.")
+        .contentSha256(memory.getContentSha256())
+        .build());
+
+// 每次变更都会产生版本快照；版本可被修订（redact）。
+studio.memoryStores().memoryVersions().list(store.getId(), MemoryVersionListParam.builder().build());
+studio.memoryStores().delete(store.getId());
+```
+
+??? example "完整可运行示例：AgentStudioMemoryStores.java（自动同步）"
+    ```java
+    --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioMemoryStores.java"
+    ```
+
+## Dynamic Workflow
+
+`studio.dynamicWorkflows()` 提供 `create`、`retrieve`、`update`、`list`、
+`archive`、`listVersions` 和 `retrieveVersion`。每个操作都有返回
+`CompletableFuture` 的 `Async` 方法。创建即发布版本 1，更新产生新的不可变版本；
+空更新不增加版本。
+
+更新时省略字段表示保留原值。`clearDescription(true)` 发送 `description: null`，
+`clearInputSchema(true)` 发送 `input_schema: null`；空 `JsonObject` 也可清空输入约束。
+同一字段不能同时设置清空标志和具体值。
+
+`list` 支持 `limit`、`page`、`includeArchived`，`listVersions` 支持 `limit`、`page`。
+两者返回 `CursorPage<DynamicWorkflow>`，遍历会自动翻页，`getNext()` 返回下一页的
+future。列表项包含完整脚本和输入约束。归档不改变发布状态和版本；归档后仍可读取详情
+和固定版本，更新会被拒绝。
+
+创建或更新 Agent 时，`multiagent.workflows` 控制内联创建权限（`inline_agents` 和
+`predefined_agents`），`multiagent.reuse_workflows` 控制已绑定 Workflow ID 及固定版本的
+复用权限，两个开关相互独立。实际执行由 Agent 的 Workflow 工具发起。更新 Agent 时需
+完整发送要保留的嵌套配置，并在新 Session 中使用返回的 Agent 版本。
+
+示例需要 `DASHSCOPE_API_KEY` 和已配置的工作空间，例如 `DASHSCOPE_WORKSPACE`。
+示例覆盖七个管理操作、显式空值和 Agent 绑定，并在 `finally` 中归档专用 Agent 与 Workflow。
+
+??? example "完整可运行示例：AgentStudioDynamicWorkflows.java（自动同步）"
+    ```java
+    --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDynamicWorkflows.java"
+    ```
+
+## 更多示例
+
+- [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
+  —— 定时部署。
+- Javadoc：
+  [AgentStudio API](../reference/agentstudio.md)。
