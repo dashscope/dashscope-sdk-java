@@ -2,9 +2,14 @@
 package com.alibaba.dashscope.examples;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.alibaba.dashscope.examples.recipes.agentstudio.SandboxWebUiOpen;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,18 +20,22 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * Dry-runs every example {@code main} against a canned {@link MockWebServer} backend (design §8:
- * "compile and dry-run all examples with MockWebServer in CI"). Each example runs in a child JVM
- * (so its {@code System.exit} error paths stay isolated) with the config chain pointed at the mock:
+ * Dry-runs supported example {@code main} methods against a canned {@link MockWebServer} backend
+ * (design §8: "compile and dry-run all examples with MockWebServer in CI"). Each example runs in a
+ * child JVM (so its {@code System.exit} error paths stay isolated) with the config chain pointed at
+ * the mock:
  *
  * <ul>
  *   <li>{@code -Ddashscope.api.key=dry-run}
@@ -37,8 +46,9 @@ import org.junit.jupiter.api.TestFactory;
  *
  * <p>Skipped: {@code AsrMicrophoneRecognize} (needs microphone hardware) and {@code
  * AsrJobsTranscribe} (enforces https:// download URLs, which a plain-http mock cannot serve).
- * {@code TokenizationLocalCount} runs offline against a synthetic {@code qwen.tiktoken} vocab
- * injected via {@code DASHSCOPE_QWEN_VOCAB}, so the dry-run never downloads from ModelScope.
+ * {@code SandboxWebUiOpen} needs Node and a real Sandbox; its wait/close collaboration is tested
+ * separately. {@code TokenizationLocalCount} runs offline against a synthetic {@code qwen.tiktoken}
+ * vocab injected via {@code DASHSCOPE_QWEN_VOCAB}, so the dry-run never downloads from ModelScope.
  *
  * <p>{@code examples/} is a standalone Maven project (the root pom declares no {@code <module>} for
  * it); the CI test job installs the current SDK first, then runs this suite via {@code mvn -f
@@ -233,6 +243,9 @@ class ExamplesDryRunTest {
         tests,
         "AgentStudioDynamicWorkflows",
         PKG + "recipes.agentstudio.AgentStudioDynamicWorkflows");
+    add(tests, "SandboxCreate", PKG + "recipes.agentstudio.SandboxCreate");
+    add(tests, "SandboxAgentChat", PKG + "recipes.agentstudio.SandboxAgentChat");
+    // Native Web UI needs Node and a real Sandbox; its wait/close collaboration is tested below.
     // 04 real-world scenarios (default offline harness modes).
     add(
         tests,
@@ -270,6 +283,10 @@ class ExamplesDryRunTest {
     env.put("DASHSCOPE_APP_ID", "app-dry");
     env.put("DASHSCOPE_AGENT_ID", "agent-dry");
     env.put("DASHSCOPE_AGENTSTUDIO_URL", server.url("/api/v1/agentstudio/").toString());
+    if (name.equals("SandboxAgentChat")) {
+      env.put("DASHSCOPE_MODEL_BASE_URL", "https://model.example/v1");
+      env.put("DASHSCOPE_MODEL_API_KEY", "dry-model-key");
+    }
     // Offline tokenizer vocab for TokenizationLocalCount; ignored by every other example.
     env.put("DASHSCOPE_QWEN_VOCAB", qwenVocab);
 
@@ -287,6 +304,55 @@ class ExamplesDryRunTest {
     assertTrue(finished, name + " timed out after " + CHILD_TIMEOUT_SECONDS + "s\n" + output);
     assertEquals(
         0, process.exitValue(), () -> name + " exit=" + process.exitValue() + "\n" + output);
+    if (name.equals("SandboxCreate") || name.equals("SandboxAgentChat")) {
+      List<String> requests = new ArrayList<>();
+      RecordedRequest request;
+      while ((request = server.takeRequest(100, TimeUnit.MILLISECONDS)) != null) {
+        requests.add(request.getMethod() + " " + request.getPath());
+      }
+      String template = name.equals("SandboxCreate") ? "tpl-sandbox-dry" : "tpl-agent-dry";
+      String resource =
+          name.equals("SandboxCreate")
+              ? "/sandbox/sandboxes/sbx-sandbox-dry"
+              : "/agent-runtime/instances/ai-sandbox-dry";
+      assertTrue(requests.contains("DELETE /api/v1/agentstudio" + resource), requests.toString());
+      String templateDelete = "DELETE /api/v1/agentstudio/sandbox/templates/" + template;
+      if (name.equals("SandboxCreate")) {
+        assertTrue(requests.contains(templateDelete), requests.toString());
+      } else {
+        assertFalse(
+            requests.contains(templateDelete), "Managed Agent must preserve its reusable template");
+      }
+      assertTrue(output.contains(name.equals("SandboxCreate") ? "state=running" : "56"), output);
+    }
+  }
+
+  @Test
+  void nativePreviewClosesOnInputAndReadFailureWithoutClosingCallerInput() throws Exception {
+    AtomicInteger previewCloses = new AtomicInteger();
+    AtomicInteger inputCloses = new AtomicInteger();
+    InputStream input =
+        new ByteArrayInputStream(new byte[] {'\n'}) {
+          @Override
+          public void close() {
+            inputCloses.incrementAndGet();
+          }
+        };
+    SandboxWebUiOpen.waitForExit(previewCloses::incrementAndGet, input);
+    assertEquals(1, previewCloses.get());
+    assertEquals(0, inputCloses.get());
+    assertThrows(
+        IOException.class,
+        () ->
+            SandboxWebUiOpen.waitForExit(
+                previewCloses::incrementAndGet,
+                new InputStream() {
+                  @Override
+                  public int read() throws IOException {
+                    throw new IOException("input failed");
+                  }
+                }));
+    assertEquals(2, previewCloses.get());
   }
 
   private static Thread pump(java.io.InputStream stream, StringBuilder target, String prefix) {
