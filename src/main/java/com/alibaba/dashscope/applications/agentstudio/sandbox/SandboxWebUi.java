@@ -499,14 +499,28 @@ public final class SandboxWebUi implements AutoCloseable {
         proxy.destroyForcibly();
         proxy = null;
       }
+      // 各清理步骤相互独立：释放实例失败时仍要删除新建模板，避免资源泄漏。
+      RuntimeException failure = null;
       try {
-        if (sandbox != null) {
-          sandbox.release();
-          sandbox = null;
+        try {
+          if (sandbox != null) {
+            sandbox.release();
+            sandbox = null;
+          }
+        } catch (RuntimeException release) {
+          failure = release;
         }
-        if (ownedTemplate != null) {
-          templates.delete(ownedTemplate);
-          ownedTemplate = null;
+        try {
+          if (ownedTemplate != null) {
+            templates.delete(ownedTemplate);
+            ownedTemplate = null;
+          }
+        } catch (RuntimeException delete) {
+          if (failure == null) {
+            failure = delete;
+          } else {
+            failure.addSuppressed(delete);
+          }
         }
       } finally {
         if (script != null) {
@@ -517,6 +531,9 @@ public final class SandboxWebUi implements AutoCloseable {
             // 该文件仅包含代理源码，连接凭据从未写入。
           }
         }
+      }
+      if (failure != null) {
+        throw failure;
       }
     }
   }
