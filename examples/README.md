@@ -65,15 +65,16 @@ mvn -f examples/pom.xml clean test
 > Formatting checks remain separate: the `./*/src/.*java` filters in `lint.sh` and `linter.yml`
 > match the three files under `examples/src/test/java/` (`ExamplesDryRunTest`,
 > `DryRunDispatcher`, and `MockWs`), which must comply with google-java-format (100-column limit).
-> The other 109 files (43 active four-layer files: 41 runnable examples plus the two shared support
+> The other 113 files (47 active four-layer files: 45 runnable examples plus the two shared support
 > classes `ExampleSupport`/`AudioCommon`, and 66 archived `legacy_2x/` examples) are outside this
 > formatting gate; the archived examples are not compiled.
 
 `ExamplesDryRunTest` uses MockWebServer to emulate every HTTP/SSE/WebSocket endpoint and runs each
 example's `main` method in a child JVM, with apiKey/baseUrl/wsBaseUrl pointing to the mock via `-D`.
-It asserts a zero exit code. Two examples require a real environment and are excluded from dry
+It asserts a zero exit code. Three examples require a real environment and are excluded from dry
 runs: `AsrMicrophoneRecognize` (microphone hardware) and `AsrJobsTranscribe` (requires an https://
-result download URL). `TokenizationLocalCount` runs offline; its dry run injects a synthetic vocab
+result download URL), and `SandboxWebUiOpen` (Node and a native Sandbox UI; its wait/close branches
+are tested locally). `TokenizationLocalCount` runs offline; its dry run injects a synthetic vocab
 through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
 
 ## 01 Atomic Capabilities: Text, Multimodal, and Embeddings
@@ -133,8 +134,17 @@ through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
 | AgentStudio scheduled deployments | `agentstudio.AgentStudioDeploymentsManage` | `deployments().create/run/listRuns` (`DASHSCOPE_AGENT_ID`) |
 | AgentStudio memory stores | `agentstudio.AgentStudioMemoryStores` | `memoryStores()`: store/memory lifecycle, versions, redact |
 | AgentStudio Dynamic Workflows | `agentstudio.AgentStudioDynamicWorkflows` | Published definitions, versions, explicit nulls, Agent bindings and archive cleanup |
+| Sandbox lifecycle | `agentstudio.SandboxCreate` | Official image enum → template/build/instance → release and template cleanup |
+| Sandbox Agent chat | `agentstudio.SandboxAgentChat` | Managed Harness chat and instance release; keep the template (optional: `OPENCLAW`) |
+| Native Sandbox Web UI | `agentstudio.SandboxWebUiOpen` | Open local UI and close on Enter (optional argument: `OPENCLAW`) |
 
-AgentStudio is a business package shared by both generations and resides under
+Sandbox examples require `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY`. Model settings are independent: optional
+`DASHSCOPE_MODEL_BASE_URL`, `DASHSCOPE_MODEL_API_KEY`, and `DASHSCOPE_MODEL`; configure a working model for chat.
+For Web UI, optionally set `DASHSCOPE_SANDBOX_ID` to reuse an instance or `DASHSCOPE_SANDBOX_TEMPLATE_ID` to create
+an instance from a template. Closing preserves borrowed resources. Native UI requires Node and a real Sandbox;
+CI verifies its waiting/cleanup branches, while the other two examples run against MockWebServer.
+
+The other AgentStudio recipes use the shared business package under
 `com.alibaba.dashscope.applications.agentstudio`. The `applications` package is only a grouping;
 the entry point remains `client.agentStudio()`. The 3.0 `baseUrl` does not apply to AgentStudio.
 Region and workspace follow the client configuration, and `DASHSCOPE_AGENTSTUDIO_URL` can specify

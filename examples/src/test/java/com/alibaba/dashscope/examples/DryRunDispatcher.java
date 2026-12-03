@@ -70,6 +70,13 @@ public final class DryRunDispatcher extends Dispatcher {
       return MockWs.upgrade(
           new MockWs.RealtimeSocket(url == null ? null : url.queryParameter("model")));
     }
+    if (path.startsWith("/api/v1/agentstudio/sandbox/")) {
+      return sandbox(method, path.substring("/api/v1/agentstudio/sandbox".length()), body);
+    }
+    if (path.startsWith("/api/v1/agentstudio/agent-runtime/")) {
+      return sandboxAgent(
+          method, path.substring("/api/v1/agentstudio/agent-runtime".length()), body);
+    }
     // AgentStudio (2.x shared service) lives under its own base URL.
     if (path.startsWith("/api/v1/agentstudio/")) {
       return agentStudio(method, path.substring("/api/v1/agentstudio/".length()));
@@ -299,6 +306,84 @@ public final class DryRunDispatcher extends Dispatcher {
         return json(
             400, "{\"code\":\"InvalidParameter\",\"message\":\"unknown action " + action + "\"}");
     }
+  }
+
+  private MockResponse sandbox(String method, String path, String body) throws Exception {
+    if ("DELETE".equals(method)) return new MockResponse().setResponseCode(204);
+    if (path.equals("/images/code-interpreter-v1")) {
+      return json(
+          200,
+          "{\"imageName\":\"code-interpreter-v1\","
+              + "\"imageUrl\":\"registry.example/code-interpreter:current\"}");
+    }
+    if (path.equals("/v3/templates") && "POST".equals(method)) {
+      JsonNode request = MAPPER.readTree(body);
+      if (!"code-interpreter-v1".equals(request.path("imageName").asText())
+          || !"registry.example/code-interpreter:current"
+              .equals(request.path("fromImage").asText())) {
+        return json(400, "{\"message\":\"expected catalog-selected image\"}");
+      }
+      return json(202, "{\"templateID\":\"tpl-sandbox-dry\",\"buildID\":\"build-sandbox-dry\"}");
+    }
+    if (path.equals("/templates/tpl-sandbox-dry/builds/build-sandbox-dry/status")) {
+      return json(
+          200,
+          "{\"templateID\":\"tpl-sandbox-dry\",\"buildID\":\"build-sandbox-dry\",\"status\":\"ready\"}");
+    }
+    if (path.equals("/sandboxes") && "POST".equals(method)) {
+      JsonNode request = MAPPER.readTree(body);
+      if (!"tpl-sandbox-dry".equals(request.path("templateID").asText())
+          || request.path("timeout").asInt() != 600) {
+        return json(400, "{\"message\":\"expected template and timeout\"}");
+      }
+    } else if (!path.equals("/sandboxes/sbx-sandbox-dry")) {
+      return json(404, "{\"message\":\"unknown Sandbox dry-run route\"}");
+    }
+    return json(
+        200,
+        "{\"sandboxID\":\"sbx-sandbox-dry\",\"templateID\":\"tpl-sandbox-dry\",\"state\":\"running\"}");
+  }
+
+  private MockResponse sandboxAgent(String method, String path, String body) throws Exception {
+    if (path.equals("/instances") && "POST".equals(method)) {
+      JsonNode request = MAPPER.readTree(body);
+      if (!"deepseek-harness".equals(request.path("image_name").asText())
+          || !"dry-model-key".equals(request.at("/model_config/api_key").asText())
+          || !"https://model.example/v1".equals(request.at("/model_config/base_url").asText())) {
+        return json(400, "{\"message\":\"expected independent model configuration\"}");
+      }
+      return json(
+          202, "{\"data\":{\"instance_id\":\"ai-sandbox-dry\",\"operation_id\":\"op-start-dry\"}}");
+    }
+    if (path.startsWith("/operations/")) {
+      return json(
+          200,
+          "{\"data\":{\"operation_id\":\""
+              + path.substring("/operations/".length())
+              + "\",\"status\":\"SUCCEEDED\"}}");
+    }
+    if (path.equals("/instances/ai-sandbox-dry") && "DELETE".equals(method)) {
+      return json(202, "{\"data\":{\"operation_id\":\"op-release-dry\"}}");
+    }
+    if (path.equals("/instances/ai-sandbox-dry")) {
+      return json(
+          200,
+          "{\"data\":{\"instance_id\":\"ai-sandbox-dry\",\"state\":\"READY\","
+              + "\"default_session_id\":\"as-sandbox-dry\",\"template_id\":\"tpl-agent-dry\"}}");
+    }
+    if (path.equals("/sessions/as-sandbox-dry/turns") && "POST".equals(method)) {
+      if (!"只计算7乘8并返回结果。".equals(MAPPER.readTree(body).at("/input/0/text").asText())) {
+        return json(400, "{\"message\":\"expected Chinese question\"}");
+      }
+      return json(202, "{\"data\":{\"turn_id\":\"ar-sandbox-dry\"}}");
+    }
+    if (path.equals("/turns/ar-sandbox-dry")) {
+      return json(
+          200,
+          "{\"data\":{\"turn_id\":\"ar-sandbox-dry\",\"status\":\"SUCCEEDED\","
+              + "\"output\":[{\"type\":\"text\",\"text\":\"56\"}]}}");
+    }
+    return json(404, "{\"message\":\"unknown Agent dry-run route\"}");
   }
 
   private MockResponse agentStudio(String method, String resource) {
