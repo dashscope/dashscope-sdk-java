@@ -2,7 +2,8 @@
 package com.alibaba.dashscope.applications.agentstudio.pagination;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -14,17 +15,17 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class CursorPage<T> extends FlattenResultBase implements Iterable<T> {
-  @SerializedName("data")
+  @JsonProperty("data")
   private List<T> data;
 
-  @SerializedName("next_page")
+  @JsonProperty("next_page")
   private String nextPage;
 
   /** Directory prefixes of a tree-style listing (memory listings only, null elsewhere). */
-  @SerializedName("prefixes")
+  @JsonProperty("prefixes")
   private List<String> prefixes;
 
-  @EqualsAndHashCode.Exclude
+  @EqualsAndHashCode.Exclude @JsonIgnore
   private transient Function<String, CompletableFuture<CursorPage<T>>> fetchNext;
 
   public boolean hasNext() {

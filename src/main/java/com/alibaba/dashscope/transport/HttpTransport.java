@@ -394,6 +394,111 @@ public final class HttpTransport implements AutoCloseable {
     return new JobEventStream(response);
   }
 
+  /**
+   * GET an SSE endpoint with the plain {@code data:}-frame shape (agentstudio session streams):
+   * unlike {@link #executeStream} (POST-only), the stream opens over GET. Repeated query keys (e.g.
+   * {@code event_deltas[]=message&event_deltas[]=reasoning}) are pre-encoded into {@code path} by
+   * the caller; single-valued params may use {@code query}. The initial HTTP layer always raises on
+   * failure; in-stream framing follows {@link SseStream}.
+   */
+  public SseStream executeGetStream(
+      String path, Map<String, String> query, String module, RequestOptions options) {
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
+    if (apiKey == null || apiKey.isEmpty()) {
+      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
+    }
+    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
+    HttpUrl.Builder urlBuilder = HttpUrl.get(config.getBaseUrl() + path).newBuilder();
+    if (query != null) {
+      for (Map.Entry<String, String> e : query.entrySet()) {
+        urlBuilder.addQueryParameter(e.getKey(), e.getValue());
+      }
+    }
+    Request.Builder builder =
+        new Request.Builder()
+            .url(urlBuilder.build())
+            .get()
+            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
+            .tag(
+                RequestTags.MaxRetries.class,
+                new RequestTags.MaxRetries(
+                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
+            .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
+            .header("Accept", "text/event-stream")
+            .header("Cache-Control", "no-cache")
+            .header("X-Accel-Buffering", "no");
+    if (module != null && !module.isEmpty()) {
+      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
+    }
+    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
+      builder.header(e.getKey(), e.getValue());
+    }
+    Response response = send(builder.build(), opts, true);
+    if (!response.isSuccessful()) {
+      String text = readBodyText(response);
+      response.close();
+      JsonNode errorBody = JsonSupport.parseErrorBody(text);
+      throw Errors.fromStatus(
+          response.code(),
+          JsonSupport.errorCode(errorBody),
+          messageOr(errorBody, text),
+          JsonSupport.requestId(errorBody, headersOf(response)),
+          JsonSupport.toPlainValue(errorBody),
+          headersOf(response));
+    }
+    return new SseStream(response);
+  }
+
+  /**
+   * GET returning the raw response body bytes (file downloads). No whole-call timeout: the read
+   * timeout bounds the gap between packets so large bodies are not cut off mid-transfer. The
+   * initial HTTP layer always raises on failure. No {@code Accept} header is set — the response
+   * content type is whatever the endpoint returns.
+   */
+  public byte[] executeGetBytes(String path, String module, RequestOptions options) {
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
+    if (apiKey == null || apiKey.isEmpty()) {
+      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
+    }
+    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
+    Request.Builder builder =
+        new Request.Builder()
+            .url(config.getBaseUrl() + path)
+            .get()
+            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
+            .tag(
+                RequestTags.MaxRetries.class,
+                new RequestTags.MaxRetries(
+                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
+            .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE);
+    if (module != null && !module.isEmpty()) {
+      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
+    }
+    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
+      builder.header(e.getKey(), e.getValue());
+    }
+    Response response = send(builder.build(), opts, true);
+    if (!response.isSuccessful()) {
+      String text = readBodyText(response);
+      response.close();
+      JsonNode errorBody = JsonSupport.parseErrorBody(text);
+      throw Errors.fromStatus(
+          response.code(),
+          JsonSupport.errorCode(errorBody),
+          messageOr(errorBody, text),
+          JsonSupport.requestId(errorBody, headersOf(response)),
+          JsonSupport.toPlainValue(errorBody),
+          headersOf(response));
+    }
+    try (ResponseBody body = response.body()) {
+      return body == null ? new byte[0] : body.bytes();
+    } catch (IOException e) {
+      throw toException(e);
+    }
+  }
+
   private Request buildRequest(
       String path,
       JsonNode body,

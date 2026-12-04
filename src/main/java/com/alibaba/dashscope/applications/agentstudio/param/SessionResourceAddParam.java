@@ -2,7 +2,8 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.Builder.Default;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -18,12 +19,12 @@ public class SessionResourceAddParam extends FlattenHalfDuplexParamBase {
   @Default private String mountPath = null;
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
-    body.addProperty("type", type);
-    body.addProperty("file_id", fileId);
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    body.put("type", type);
+    body.put("file_id", fileId);
     if (mountPath != null) {
-      body.addProperty("mount_path", mountPath);
+      body.put("mount_path", mountPath);
     }
     addExtraBody(body);
     return body;

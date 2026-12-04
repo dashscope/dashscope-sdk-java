@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -10,18 +10,18 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class WebhookEvent extends FlattenResultBase {
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("data")
+  @JsonProperty("data")
   private WebhookEventData data;
 
-  @SerializedName("delivery")
+  @JsonProperty("delivery")
   private WebhookDelivery delivery;
 }

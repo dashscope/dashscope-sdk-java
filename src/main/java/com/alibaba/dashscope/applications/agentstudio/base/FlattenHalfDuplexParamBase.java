@@ -2,10 +2,9 @@
 package com.alibaba.dashscope.applications.agentstudio.base;
 
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
@@ -76,26 +75,22 @@ public abstract class FlattenHalfDuplexParamBase extends HalfDuplexParamBase {
     headers.put(key, value);
   }
 
-  protected void addExtraBody(JsonObject requestObject) {
+  /**
+   * Merge the {@code parameters} map into the request body. A null value maps to an explicit JSON
+   * null only when {@link #shouldSerializeExplicitNulls()} is set (the fork's Gson-era rule:
+   * null-omitting serialization otherwise).
+   */
+  protected void addExtraBody(ObjectNode requestObject) {
     if (parameters != null && !parameters.isEmpty()) {
       for (Entry<String, Object> item : parameters.entrySet()) {
-        JsonElement element = JsonUtils.toJsonElement(item.getValue());
-        if (element.isJsonPrimitive()) {
-          JsonPrimitive jsonPrimitive = (JsonPrimitive) element;
-          if (jsonPrimitive.isString()) {
-            requestObject.addProperty(item.getKey(), jsonPrimitive.getAsString());
-          } else if (jsonPrimitive.isNumber()) {
-            requestObject.addProperty(item.getKey(), jsonPrimitive.getAsNumber());
-          } else if (jsonPrimitive.isBoolean()) {
-            requestObject.addProperty(item.getKey(), jsonPrimitive.getAsBoolean());
+        if (item.getValue() == null) {
+          if (shouldSerializeExplicitNulls()) {
+            requestObject.putNull(item.getKey());
           }
-        } else if (element.isJsonNull()) {
-          requestObject.add(item.getKey(), element.getAsJsonNull());
-        } else if (element.isJsonArray()) {
-          requestObject.add(item.getKey(), JsonUtils.toJsonArray(item.getValue()));
-        } else {
-          requestObject.add(item.getKey(), JsonUtils.toJsonObject(item.getValue()));
+          continue;
         }
+        JsonNode node = AgentStudioJson.mapper().valueToTree(item.getValue());
+        requestObject.set(item.getKey(), node);
       }
     }
   }

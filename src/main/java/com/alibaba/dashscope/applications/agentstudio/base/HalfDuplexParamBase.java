@@ -2,8 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.base;
 
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
-import com.alibaba.dashscope.applications.agentstudio.utils.GsonExclude;
-import com.google.gson.JsonObject;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import lombok.Builder;
@@ -19,15 +18,15 @@ public abstract class HalfDuplexParamBase {
   private String apiKey;
 
   /** Open security check */
-  @GsonExclude @Builder.Default private boolean securityCheck = false;
+  @Builder.Default private boolean securityCheck = false;
 
   /** workspace */
-  @GsonExclude private String workspace;
+  private String workspace;
 
-  @GsonExclude @Builder.Default private Boolean enableEncrypt = false;
+  @Builder.Default private Boolean enableEncrypt = false;
 
   /** The extra parameters. */
-  @GsonExclude @Singular protected Map<String, Object> parameters;
+  @Singular protected Map<String, Object> parameters;
 
   public abstract String getModel();
 
@@ -39,7 +38,7 @@ public abstract class HalfDuplexParamBase {
   public abstract Map<String, Object> getParameters();
 
   /** The custom http header. */
-  @GsonExclude @Singular protected Map<String, Object> headers;
+  @Singular protected Map<String, Object> headers;
 
   /**
    * The custom http header.
@@ -54,7 +53,7 @@ public abstract class HalfDuplexParamBase {
    *
    * @return The http request body
    */
-  public abstract JsonObject getHttpBody();
+  public abstract ObjectNode getHttpBody();
 
   /**
    * Whether explicitly added JSON null values should be preserved when serializing the HTTP body.

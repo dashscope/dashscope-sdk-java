@@ -2,34 +2,34 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AgentStudioFile extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("filename")
+  @JsonProperty("filename")
   private String filename;
 
-  @SerializedName("downloadable")
+  @JsonProperty("downloadable")
   private Boolean downloadable;
 
-  @SerializedName("mime_type")
+  @JsonProperty("mime_type")
   private String mimeType;
 
-  @SerializedName("size_bytes")
+  @JsonProperty("size_bytes")
   private Long sizeBytes;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 }

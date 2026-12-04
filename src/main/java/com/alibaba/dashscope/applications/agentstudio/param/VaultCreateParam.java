@@ -2,8 +2,8 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Map;
 import lombok.Builder.Default;
 import lombok.Data;
@@ -19,11 +19,11 @@ public class VaultCreateParam extends FlattenHalfDuplexParamBase {
   @Default private Map<String, Object> metadata = null;
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
-    body.addProperty("display_name", displayName);
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    body.put("display_name", displayName);
     if (metadata != null && !metadata.isEmpty()) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.set("metadata", AgentStudioJson.mapper().valueToTree(metadata));
     }
     addExtraBody(body);
     return body;

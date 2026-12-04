@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
-import com.alibaba.dashscope.applications.agentstudio.TestUtils;
 import com.alibaba.dashscope.applications.agentstudio.model.Agent;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.MultiAgentConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ReuseWorkflowsConfig;
@@ -23,23 +22,43 @@ import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowCreat
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowVersionListParam;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonNull;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
-/** Wire-contract tests through the shared AgentStudio HTTP transport. */
-public class TestAgentStudioDynamicWorkflows {
+/** Wire-contract tests for the dynamic workflow resource through the shared HTTP transport. */
+@ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
+@ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_API_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_AGENTSTUDIO_URL")
+@ClearEnvironmentVariable(key = "AGENTSTUDIO_URL")
+@SetEnvironmentVariable(key = "DASHSCOPE_CONFIG", value = "/nonexistent/dashscope-config.toml")
+@Execution(ExecutionMode.SAME_THREAD)
+class AgentStudioDynamicWorkflowsMockTest {
+  private MockWebServer server;
+  private AgentStudioClient client;
+
   @BeforeEach
   public void before() throws Exception {
     server = new MockWebServer();
@@ -58,6 +77,7 @@ public class TestAgentStudioDynamicWorkflows {
   @Test
   public void createSerializesSchemaAndParsesPublishedResponse() throws Exception {
     enqueue(workflow(1, false));
+    String schemaJson = "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}";
     DynamicWorkflow created =
         client
             .dynamicWorkflows()
@@ -66,18 +86,19 @@ public class TestAgentStudioDynamicWorkflows {
                     .name("echo")
                     .description("Echo a value")
                     .script("return {value:args.value};")
-                    .inputSchema(
-                        JsonUtils.parse(
-                            "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}"))
+                    .inputSchema(JsonParser.parseString(schemaJson).getAsJsonObject())
                     .build());
     RecordedRequest request = takeRequest();
     assertEquals("POST", request.getMethod());
     assertEquals("/api/v1/agentstudio/dynamic_workflows", request.getPath());
     assertEquals(
-        JsonUtils.parse(
-            "{\"name\":\"echo\",\"description\":\"Echo a value\",\"script\":\"return"
-                + " {value:args.value};\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}}"),
-        JsonUtils.parse(request.getBody().readUtf8()));
+        AgentStudioJson.mapper()
+            .readTree(
+                "{\"name\":\"echo\",\"description\":\"Echo a value\",\"script\":\"return"
+                    + " {value:args.value};\",\"input_schema\":"
+                    + schemaJson
+                    + "}"),
+        AgentStudioJson.mapper().readTree(request.getBody().readUtf8()));
     assertEquals("wf_test", created.getId());
     assertEquals(DynamicWorkflow.Type.DYNAMIC_WORKFLOW, created.getType());
     assertEquals(DynamicWorkflow.Status.PUBLISHED, created.getStatus());
@@ -99,8 +120,8 @@ public class TestAgentStudioDynamicWorkflows {
             .get(5, TimeUnit.SECONDS);
     assertEquals("wf_test", created.getId());
     assertEquals(
-        JsonUtils.parse("{\"name\":\"echo\",\"script\":\"return {};\"}"),
-        JsonUtils.parse(takeRequest().getBody().readUtf8()));
+        AgentStudioJson.mapper().readTree("{\"name\":\"echo\",\"script\":\"return {};\"}"),
+        AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8()));
   }
 
   @Test
@@ -113,8 +134,8 @@ public class TestAgentStudioDynamicWorkflows {
     assertEquals("POST", partial.getMethod());
     assertEquals("/api/v1/agentstudio/dynamic_workflows/wf_test", partial.getPath());
     assertEquals(
-        JsonUtils.parse("{\"description\":\"updated\"}"),
-        JsonUtils.parse(partial.getBody().readUtf8()));
+        AgentStudioJson.mapper().readTree("{\"description\":\"updated\"}"),
+        AgentStudioJson.mapper().readTree(partial.getBody().readUtf8()));
 
     enqueue(workflow(3, false));
     client
@@ -126,26 +147,27 @@ public class TestAgentStudioDynamicWorkflows {
                 .clearInputSchema(true)
                 .build())
         .get(5, TimeUnit.SECONDS);
-    JsonObject cleared = JsonUtils.parse(takeRequest().getBody().readUtf8());
+    ObjectNode cleared =
+        (ObjectNode) AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8());
     assertEquals(2, cleared.size());
-    assertTrue(cleared.get("description").isJsonNull());
-    assertTrue(cleared.get("input_schema").isJsonNull());
+    assertTrue(cleared.get("description").isNull());
+    assertTrue(cleared.get("input_schema").isNull());
 
-    enqueue(workflow(4, false));
+    enqueue(workflow(5, false));
     client
         .dynamicWorkflows()
         .update("wf_test", DynamicWorkflowUpdateParam.builder().clearDescription(true).build());
     assertEquals(
-        JsonUtils.parse("{\"description\":null}"),
-        JsonUtils.parse(takeRequest().getBody().readUtf8()));
+        AgentStudioJson.mapper().readTree("{\"description\":null}"),
+        AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8()));
 
     enqueue(workflow(5, false));
     client
         .dynamicWorkflows()
         .update("wf_test", DynamicWorkflowUpdateParam.builder().clearInputSchema(true).build());
     assertEquals(
-        JsonUtils.parse("{\"input_schema\":null}"),
-        JsonUtils.parse(takeRequest().getBody().readUtf8()));
+        AgentStudioJson.mapper().readTree("{\"input_schema\":null}"),
+        AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8()));
 
     enqueue(workflow(4, false));
     client
@@ -157,12 +179,14 @@ public class TestAgentStudioDynamicWorkflows {
                 .inputSchema(new JsonObject())
                 .build());
     assertEquals(
-        JsonUtils.parse("{\"description\":\"\",\"input_schema\":{}}"),
-        JsonUtils.parse(takeRequest().getBody().readUtf8()));
+        AgentStudioJson.mapper().readTree("{\"description\":\"\",\"input_schema\":{}}"),
+        AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8()));
 
     enqueue(workflow(4, false));
     client.dynamicWorkflows().update("wf_test", DynamicWorkflowUpdateParam.builder().build());
-    assertEquals(new JsonObject(), JsonUtils.parse(takeRequest().getBody().readUtf8()));
+    assertEquals(
+        AgentStudioJson.mapper().createObjectNode(),
+        AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8()));
   }
 
   @Test
@@ -254,7 +278,9 @@ public class TestAgentStudioDynamicWorkflows {
     RecordedRequest request = takeRequest();
     assertEquals("POST", request.getMethod());
     assertEquals("/api/v1/agentstudio/dynamic_workflows/wf_test/archive", request.getPath());
-    assertEquals(new JsonObject(), JsonUtils.parse(request.getBody().readUtf8()));
+    assertEquals(
+        AgentStudioJson.mapper().createObjectNode(),
+        AgentStudioJson.mapper().readTree(request.getBody().readUtf8()));
     assertTrue(archived.getArchived());
     assertEquals(DynamicWorkflow.Status.PUBLISHED, archived.getStatus());
     assertEquals(Integer.valueOf(2), archived.getVersion());
@@ -262,12 +288,19 @@ public class TestAgentStudioDynamicWorkflows {
 
   @Test
   public void agentWorkflowConfigurationUsesSnakeCaseAndHydratesTypedBindings() throws Exception {
-    JsonObject expected =
-        JsonUtils.parse(
-            "{\"type\":\"coordinator\",\"agents\":[],\"workflows\":{\"type\":\"enabled\",\"inline_agents\":{\"type\":\"disabled\"}},\"reuse_workflows\":{\"type\":\"enabled\",\"workflows\":[{\"id\":\"wf_test\",\"version\":1}]}}");
-    JsonObject response =
-        JsonUtils.parse("{\"id\":\"agent_test\",\"version\":1,\"model\":{\"id\":\"qwen-plus\"}}");
-    response.add("multiagent", expected);
+    ObjectNode expected =
+        (ObjectNode)
+            AgentStudioJson.mapper()
+                .readTree(
+                    "{\"type\":\"coordinator\",\"agents\":[],\"workflows\":{\"type\":\"enabled\","
+                        + "\"inline_agents\":{\"type\":\"disabled\"}},\"reuse_workflows\":"
+                        + "{\"type\":\"enabled\",\"workflows\":[{\"id\":\"wf_test\","
+                        + "\"version\":1}]}}");
+    ObjectNode response =
+        (ObjectNode)
+            AgentStudioJson.mapper()
+                .readTree("{\"id\":\"agent_test\",\"version\":1,\"model\":{\"id\":\"qwen-plus\"}}");
+    response.set("multiagent", expected);
     enqueue(response);
     MultiAgentConfig config = new MultiAgentConfig();
     config.setType("coordinator");
@@ -296,7 +329,7 @@ public class TestAgentStudioDynamicWorkflows {
                     .build());
     assertEquals(
         expected,
-        JsonUtils.parse(takeRequest().getBody().readUtf8()).getAsJsonObject("multiagent"));
+        AgentStudioJson.mapper().readTree(takeRequest().getBody().readUtf8()).get("multiagent"));
     assertEquals(
         WorkflowPermissionType.DISABLED,
         agent.getMultiagent().getWorkflows().getInlineAgents().getType());
@@ -307,19 +340,21 @@ public class TestAgentStudioDynamicWorkflows {
         agent.getMultiagent().getReuseWorkflows().getWorkflows().get(0).getVersion());
   }
 
-  private void enqueue(JsonObject body) {
-    server.enqueue(TestUtils.createMockResponse(JsonUtils.toJson(body), 200));
+  private void enqueue(ObjectNode body) throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "application/json")
+            .setBody(AgentStudioJson.mapper().writeValueAsString(body)));
   }
 
-  private void enqueuePage(int version, String nextPage) {
-    JsonObject page = new JsonObject();
-    JsonArray data = new JsonArray();
+  private void enqueuePage(int version, String nextPage) throws Exception {
+    ObjectNode page = AgentStudioJson.mapper().createObjectNode();
+    ArrayNode data = AgentStudioJson.mapper().createArrayNode();
     data.add(workflow(version, false));
-    page.add("data", data);
-    page.add(
-        "next_page",
-        nextPage == null ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(nextPage));
-    page.addProperty("request_id", "req-page");
+    page.set("data", data);
+    page.set("next_page", nextPage == null ? NullNode.getInstance() : TextNode.valueOf(nextPage));
+    page.put("request_id", "req-page");
     enqueue(page);
   }
 
@@ -329,17 +364,18 @@ public class TestAgentStudioDynamicWorkflows {
     return request;
   }
 
-  private JsonObject workflow(int version, boolean archived) {
-    JsonObject response =
-        JsonUtils.parse(
-            "{\"id\":\"wf_test\",\"type\":\"dynamic_workflow\",\"name\":\"echo\",\"description\":\"Echo"
-                + " a value\",\"status\":\"published\",\"script\":\"return"
-                + " {value:args.value};\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}},\"request_id\":\"req-workflow\"}");
-    response.addProperty("version", version);
-    response.addProperty("archived", archived);
+  private ObjectNode workflow(int version, boolean archived) throws Exception {
+    ObjectNode response =
+        (ObjectNode)
+            AgentStudioJson.mapper()
+                .readTree(
+                    "{\"id\":\"wf_test\",\"type\":\"dynamic_workflow\",\"name\":\"echo\","
+                        + "\"description\":\"Echo a value\",\"status\":\"published\",\"script\":"
+                        + "\"return {value:args.value};\",\"input_schema\":{\"type\":\"object\","
+                        + "\"properties\":{\"value\":{\"type\":\"string\"}}},"
+                        + "\"request_id\":\"req-workflow\"}");
+    response.put("version", version);
+    response.put("archived", archived);
     return response;
   }
-
-  private MockWebServer server;
-  private AgentStudioClient client;
 }

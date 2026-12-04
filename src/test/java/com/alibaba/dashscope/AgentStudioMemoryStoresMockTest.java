@@ -1,3 +1,4 @@
+// Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
-import com.alibaba.dashscope.applications.agentstudio.TestUtils;
 import com.alibaba.dashscope.applications.agentstudio.model.AgentStudioDeletionStatus;
 import com.alibaba.dashscope.applications.agentstudio.model.Memory;
 import com.alibaba.dashscope.applications.agentstudio.model.MemoryStore;
@@ -21,14 +21,15 @@ import com.alibaba.dashscope.applications.agentstudio.param.MemoryStoreListParam
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryStoreUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryVersionListParam;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.alibaba.dashscope.errors.ApiStatusException;
-import com.google.gson.JsonObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Collections;
+import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
@@ -36,11 +37,22 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
+/** Wire-contract tests for the memory store / memory / memory version resources. */
+@ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
+@ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_API_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_AGENTSTUDIO_URL")
+@ClearEnvironmentVariable(key = "AGENTSTUDIO_URL")
+@SetEnvironmentVariable(key = "DASHSCOPE_CONFIG", value = "/nonexistent/dashscope-config.toml")
 @Execution(ExecutionMode.SAME_THREAD)
-public class TestAgentStudioMemoryStores {
+class AgentStudioMemoryStoresMockTest {
   private static MockWebServer mockServer;
-  private static JsonObject fixtures;
+  private static JsonNode fixtures;
   private static String baseUrl;
   private static AgentStudioClient client;
 
@@ -50,7 +62,7 @@ public class TestAgentStudioMemoryStores {
     mockServer.start();
     baseUrl = mockServer.url("/api/v1/agentstudio/").toString();
     byte[] content = Files.readAllBytes(Paths.get("./src/test/resources/agentstudio.json"));
-    fixtures = JsonUtils.parse(new String(content, StandardCharsets.UTF_8));
+    fixtures = AgentStudioJson.mapper().readTree(new String(content, StandardCharsets.UTF_8));
     client = new AgentStudioClient("test-key", baseUrl, "ws_01", null, null);
   }
 
@@ -59,9 +71,13 @@ public class TestAgentStudioMemoryStores {
     mockServer.close();
   }
 
-  private void enqueue(String fixtureKey) {
-    JsonObject response = fixtures.get(fixtureKey).getAsJsonObject();
-    mockServer.enqueue(TestUtils.createMockResponse(JsonUtils.toJson(response), 200));
+  private void enqueue(String fixtureKey) throws Exception {
+    JsonNode response = fixtures.get(fixtureKey);
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "application/json")
+            .setBody(AgentStudioJson.mapper().writeValueAsString(response)));
   }
 
   @Test
@@ -77,12 +93,12 @@ public class TestAgentStudioMemoryStores {
                     .metadata(Collections.singletonMap("owner", "demo"))
                     .build());
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(request.getPath().endsWith("/memory_stores"));
-    assertEquals("User Preferences", body.get("name").getAsString());
-    assertEquals("Per-user preferences.", body.get("description").getAsString());
-    assertEquals("demo", body.getAsJsonObject("metadata").get("owner").getAsString());
+    assertEquals("User Preferences", body.get("name").asText());
+    assertEquals("Per-user preferences.", body.get("description").asText());
+    assertEquals("demo", body.get("metadata").get("owner").asText());
     assertEquals("memstore_01Hx", store.getId());
     assertEquals("memory_store", store.getType());
     assertNull(store.getArchivedAt());
@@ -95,11 +111,11 @@ public class TestAgentStudioMemoryStores {
         .memoryStores()
         .update("memstore_01Hx", MemoryStoreUpdateParam.builder().name("Renamed").build());
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(request.getPath().endsWith("/memory_stores/memstore_01Hx"));
     assertEquals(1, body.size());
-    assertEquals("Renamed", body.get("name").getAsString());
+    assertEquals("Renamed", body.get("name").asText());
   }
 
   @Test
@@ -113,10 +129,10 @@ public class TestAgentStudioMemoryStores {
             "memstore_01Hx",
             MemoryStoreUpdateParam.builder().metadata(Collections.emptyMap()).build());
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(body.has("metadata"));
-    assertEquals(0, body.getAsJsonObject("metadata").size());
+    assertEquals(0, body.get("metadata").size());
   }
 
   @Test
@@ -165,11 +181,11 @@ public class TestAgentStudioMemoryStores {
                     .content("Use GAAP formatting.")
                     .build());
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(request.getPath().endsWith("/memory_stores/memstore_01Hx/memories"));
-    assertEquals("/formatting.md", body.get("path").getAsString());
-    assertEquals("Use GAAP formatting.", body.get("content").getAsString());
+    assertEquals("/formatting.md", body.get("path").asText());
+    assertEquals("Use GAAP formatting.", body.get("content").asText());
     assertEquals("mem_01Hy", memory.getId());
     assertEquals("memstore_01Hx", memory.getMemoryStoreId());
     // Create responses never include content (probe-verified wire shape).
@@ -195,11 +211,11 @@ public class TestAgentStudioMemoryStores {
             "mem_01Hy",
             MemoryUpdateParam.builder().content("CORRECTED").contentSha256("abc123").build());
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(request.getPath().endsWith("/memory_stores/memstore_01Hx/memories/mem_01Hy"));
-    assertEquals("CORRECTED", body.get("content").getAsString());
-    assertEquals("abc123", body.get("content_sha256").getAsString());
+    assertEquals("CORRECTED", body.get("content").asText());
+    assertEquals("abc123", body.get("content_sha256").asText());
   }
 
   @Test
@@ -220,7 +236,7 @@ public class TestAgentStudioMemoryStores {
     assertTrue(path.contains("path_prefix=%2F"));
     assertTrue(path.contains("depth=1"));
     assertTrue(path.contains("view=basic"));
-    // Native depth=1: gson fills prefixes from the envelope.
+    // Native depth=1: the service fills prefixes from the envelope.
     assertEquals(Collections.singletonList("/notes/"), page.getPrefixes());
 
     // Iterating drains the queued second page; the fetchNext closure must
@@ -277,12 +293,16 @@ public class TestAgentStudioMemoryStores {
 
   @Test
   public void testMemoryErrorPathParsesNestedErrorBody() throws Exception {
-    // Live-wire shape: nested error envelope on a 409. OkHttpHttpClient's
+    // Live-wire shape: nested error envelope on a 409. The transport's
     // parseFailedJson fallback must surface code/message to the user.
     String body =
         "{\"type\":\"error\",\"error\":{\"code\":\"memory_path_conflict_error\","
             + "\"message\":\"Memory path already exists.\"},\"request_id\":\"req-e1\"}";
-    mockServer.enqueue(TestUtils.createMockResponse(body, 409));
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(409)
+            .setHeader("Content-Type", "application/json")
+            .setBody(body));
     ApiStatusException ex =
         assertThrows(
             ApiStatusException.class,

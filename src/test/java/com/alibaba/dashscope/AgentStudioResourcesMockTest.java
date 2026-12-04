@@ -1,16 +1,15 @@
+// Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
-import com.alibaba.dashscope.applications.agentstudio.TestUtils;
 import com.alibaba.dashscope.applications.agentstudio.message.ClientEvents;
 import com.alibaba.dashscope.applications.agentstudio.message.ContentBlock;
 import com.alibaba.dashscope.applications.agentstudio.message.Message;
@@ -48,21 +47,26 @@ import com.alibaba.dashscope.applications.agentstudio.param.VaultUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.alibaba.dashscope.applications.agentstudio.resource.Agents;
 import com.alibaba.dashscope.applications.agentstudio.resource.Environments;
+import com.alibaba.dashscope.applications.agentstudio.resource.FileContent;
+import com.alibaba.dashscope.applications.agentstudio.resource.Files;
 import com.alibaba.dashscope.applications.agentstudio.resource.Sessions;
 import com.alibaba.dashscope.applications.agentstudio.resource.Skills;
 import com.alibaba.dashscope.applications.agentstudio.resource.Vaults;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonElement;
+import com.alibaba.dashscope.errors.BadRequestException;
+import com.alibaba.dashscope.errors.InternalServerException;
+import com.alibaba.dashscope.errors.NotFoundException;
+import com.alibaba.dashscope.errors.PermissionDeniedException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.gson.JsonObject;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -73,21 +77,38 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
+/**
+ * Wire-contract tests for the AgentStudio resources over MockWebServer: agents, sessions (incl.
+ * event send/list), environments, skills (with file-upload dependency), vaults/credentials, files
+ * (multipart upload, byte-exact download, 403 error path), plus query encoding, the error matrix
+ * and async variants. SSE {@code stream()} coverage lives in {@link AgentStudioHeadersTest}.
+ */
+@ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
+@ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_API_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_AGENTSTUDIO_URL")
+@ClearEnvironmentVariable(key = "AGENTSTUDIO_URL")
+@SetEnvironmentVariable(key = "DASHSCOPE_CONFIG", value = "/nonexistent/dashscope-config.toml")
 @Execution(ExecutionMode.SAME_THREAD)
-public class TestAgentStudio {
+class AgentStudioResourcesMockTest {
   private static MockWebServer mockServer;
-  private static JsonObject fixtures;
+  private static JsonNode fixtures;
   private static String mockBaseUrl;
   private static final String MOCK_API_KEY = "test-key";
 
   @BeforeAll
-  public static void before() throws IOException {
+  public static void before() throws Exception {
     mockServer = new MockWebServer();
     mockServer.start();
     mockBaseUrl = String.format("http://127.0.0.1:%s/api/v1/", mockServer.getPort());
-    byte[] content = Files.readAllBytes(Paths.get("./src/test/resources/agentstudio.json"));
-    fixtures = JsonUtils.parse(new String(content, StandardCharsets.UTF_8));
+    byte[] content =
+        java.nio.file.Files.readAllBytes(Paths.get("./src/test/resources/agentstudio.json"));
+    fixtures = AgentStudioJson.mapper().readTree(new String(content, StandardCharsets.UTF_8));
   }
 
   @AfterAll
@@ -95,9 +116,24 @@ public class TestAgentStudio {
     mockServer.close();
   }
 
-  private void enqueue(String fixtureKey) {
-    JsonObject rsp = fixtures.get(fixtureKey).getAsJsonObject();
-    mockServer.enqueue(TestUtils.createMockResponse(JsonUtils.toJson(rsp), 200));
+  private static void enqueue(String fixtureKey) throws Exception {
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "application/json")
+            .setBody(AgentStudioJson.mapper().writeValueAsString(fixtures.get(fixtureKey))));
+  }
+
+  private static JsonNode recordedBody(RecordedRequest request) throws Exception {
+    return AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
+  }
+
+  private static Agents agents() {
+    return new Agents(mockBaseUrl, null, MOCK_API_KEY);
+  }
+
+  private static Sessions sessions() {
+    return new Sessions(mockBaseUrl, null, MOCK_API_KEY);
   }
 
   // ======================== Agents ========================
@@ -106,8 +142,7 @@ public class TestAgentStudio {
   public void testAgentCreate() throws Exception {
     enqueue("agent_response");
     Agent agent =
-        new Agents(mockBaseUrl, null, MOCK_API_KEY)
-            .create(AgentCreateParam.builder().name("test-agent").model("qwen-max").build());
+        agents().create(AgentCreateParam.builder().name("test-agent").model("qwen-max").build());
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().endsWith("/agents"));
@@ -119,223 +154,41 @@ public class TestAgentStudio {
   }
 
   @Test
-  public void testAgentCreateHttpBody() {
-    JsonObject body =
-        AgentCreateParam.builder()
-            .name("my-agent")
-            .model("qwen-plus")
-            .description("desc")
-            .systemPrompt("be helpful")
-            .build()
-            .getHttpBody();
-    assertEquals("my-agent", body.get("name").getAsString());
-    assertEquals("qwen-plus", body.getAsJsonObject("model").get("id").getAsString());
-    assertEquals("desc", body.get("description").getAsString());
-    assertEquals("be helpful", body.get("system").getAsString());
+  public void testAgentRetrieve() throws Exception {
+    enqueue("agent_response");
+    Agent agent = agents().retrieve("agent_xyz");
+    RecordedRequest req = mockServer.takeRequest();
+    assertEquals("GET", req.getMethod());
+    assertTrue(req.getPath().contains("/agents/agent_xyz"));
+    assertEquals("A test agent", agent.getDescription());
+    assertEquals("ws_001", agent.getWorkspaceId());
   }
 
   @Test
-  public void testAgentCreateMultiagentHttpBody() {
-    Configs.MultiAgentConfig.RosterEntry self = new Configs.MultiAgentConfig.RosterEntry();
-    self.setType("self");
-    Configs.MultiAgentConfig.RosterEntry worker = new Configs.MultiAgentConfig.RosterEntry();
-    worker.setType("agent");
-    worker.setId("agent_worker");
-    worker.setVersion(1);
-    Configs.MultiAgentConfig roster = new Configs.MultiAgentConfig();
-    roster.setType("coordinator");
-    roster.setAgents(Arrays.asList(self, worker));
-
-    JsonObject body =
-        AgentCreateParam.builder()
-            .name("coordinator")
-            .model("qwen-max")
-            .multiagent(roster)
-            .build()
-            .getHttpBody();
-    JsonObject ma = body.getAsJsonObject("multiagent");
-    assertEquals("coordinator", ma.get("type").getAsString());
-    assertEquals(2, ma.getAsJsonArray("agents").size());
-    assertEquals(
-        "self", ma.getAsJsonArray("agents").get(0).getAsJsonObject().get("type").getAsString());
-    JsonObject w = ma.getAsJsonArray("agents").get(1).getAsJsonObject();
-    assertEquals("agent", w.get("type").getAsString());
-    assertEquals("agent_worker", w.get("id").getAsString());
-    assertEquals(1, w.get("version").getAsInt());
-
-    // omitted -> not emitted
-    JsonObject plain =
-        AgentCreateParam.builder().name("plain").model("qwen-max").build().getHttpBody();
-    assertFalse(plain.has("multiagent"));
-  }
-
-  private static JsonObject modelBody(Configs.ModelConfig model) {
-    return AgentCreateParam.builder()
-        .name("a")
-        .model(model)
-        .build()
-        .getHttpBody()
-        .getAsJsonObject("model");
-  }
-
-  @Test
-  public void testAgentCreateModelCarriesInferenceParameters() {
-    JsonObject model =
-        modelBody(
-            Configs.ModelConfig.builder()
-                .id("qwen3-max")
-                .temperature(0.7)
-                .maxTokens(1024)
-                .enableThinking(true)
-                .thinkingBudget(2048)
-                .build());
-    assertEquals("qwen3-max", model.get("id").getAsString());
-    assertEquals(0.7, model.get("temperature").getAsDouble(), 1e-9);
-    assertEquals(1024, model.get("max_tokens").getAsInt());
-    assertTrue(model.get("enable_thinking").getAsBoolean());
-    assertEquals(2048, model.get("thinking_budget").getAsInt());
-    // Field order follows the API reference; unset parameters are omitted, not sent as null.
-    assertEquals(
-        "{\"id\":\"qwen3-max\",\"temperature\":0.7,\"max_tokens\":1024,"
-            + "\"enable_thinking\":true,\"thinking_budget\":2048}",
-        JsonUtils.toJson(model));
-  }
-
-  @Test
-  public void testAgentCreateModelShorthandOmitsParameters() {
-    JsonObject model =
-        AgentCreateParam.builder()
-            .name("a")
-            .model("qwen-max")
-            .build()
-            .getHttpBody()
-            .getAsJsonObject("model");
-    assertEquals("qwen-max", model.get("id").getAsString());
-    assertFalse(model.has("temperature"));
-    assertFalse(model.has("max_tokens"));
-    assertFalse(model.has("enable_thinking"));
-    assertFalse(model.has("thinking_budget"));
-  }
-
-  @Test
-  public void testAgentCreateModelKeepsFalsyParameters() {
-    JsonObject model =
-        modelBody(
-            Configs.ModelConfig.builder()
-                .id("qwen3-max")
-                .temperature(0.0)
-                .enableThinking(false)
-                .build());
-    assertEquals(0.0, model.get("temperature").getAsDouble(), 1e-9);
-    assertFalse(model.get("enable_thinking").getAsBoolean());
-  }
-
-  @Test
-  public void testAgentUpdateModelOverwritesAndOmits() {
-    JsonObject withModel =
-        AgentUpdateParam.builder()
-            .version(4)
-            .model(Configs.ModelConfig.builder().id("qwen-plus").temperature(0.2).build())
-            .build()
-            .getHttpBody();
-    assertEquals(0.2, withModel.getAsJsonObject("model").get("temperature").getAsDouble(), 1e-9);
-    // Only what the object holds is sent; the server replaces the whole config with it.
-    assertFalse(withModel.getAsJsonObject("model").has("max_tokens"));
-    assertFalse(
-        AgentUpdateParam.builder().version(4).name("renamed").build().getHttpBody().has("model"));
-  }
-
-  @Test
-  public void testAgentModelConfigRoundTripsAndCarriesSiblings() {
-    // The public API returns the id plus the four parameters; name is console-only.
+  public void testAgentUpdate() throws Exception {
+    enqueue("agent_response");
     Agent agent =
-        JsonUtils.fromJson(
-            "{\"id\":\"agent_1\",\"model\":{\"id\":\"qwen3-max\","
-                + "\"temperature\":0.3,\"max_tokens\":2048,\"enable_thinking\":true,"
-                + "\"thinking_budget\":1024}}",
-            Agent.class);
-    Configs.ModelConfig read = agent.getModel();
-    assertEquals("qwen3-max", read.getId());
-    assertNull(read.getName());
-    assertEquals(0.3, read.getTemperature(), 1e-9);
-    assertEquals(Integer.valueOf(2048), read.getMaxTokens());
-    assertTrue(read.getEnableThinking());
-    assertEquals(Integer.valueOf(1024), read.getThinkingBudget());
-
-    Configs.ModelConfig tuned = read.toBuilder().temperature(0.9).build();
-    assertEquals("qwen3-max", tuned.getId());
-    assertEquals(Integer.valueOf(1024), tuned.getThinkingBudget());
-    assertEquals(0.9, tuned.getTemperature(), 1e-9);
+        agents()
+            .update(
+                "agent_xyz", AgentUpdateParam.builder().version(2).name("updated-agent").build());
+    RecordedRequest req = mockServer.takeRequest();
+    assertEquals("POST", req.getMethod());
+    assertTrue(req.getPath().contains("/agents/agent_xyz"));
+    assertEquals("agent_xyz", agent.getId());
   }
 
   @Test
-  public void testAgentParamGetModelReturnsTheId() {
-    assertEquals(
-        "qwen-max", AgentCreateParam.builder().name("a").model("qwen-max").build().getModel());
-    assertEquals(
-        "qwen-max",
-        AgentUpdateParam.builder()
-            .version(1)
-            .model(Configs.ModelConfig.of("qwen-max"))
-            .build()
-            .getModel());
-    assertNull(AgentUpdateParam.builder().version(1).build().getModel());
-  }
-
-  @Test
-  public void testAgentParamEqualsAndHashCodeCoverTheWholeModelConfig() {
-    AgentUpdateParam temperature =
-        AgentUpdateParam.builder()
-            .version(1)
-            .model(Configs.ModelConfig.builder().id("qwen-max").temperature(0.7).build())
-            .build();
-    AgentUpdateParam same =
-        AgentUpdateParam.builder()
-            .version(1)
-            .model(Configs.ModelConfig.builder().id("qwen-max").temperature(0.7).build())
-            .build();
-    AgentUpdateParam other =
-        AgentUpdateParam.builder()
-            .version(1)
-            .model(Configs.ModelConfig.builder().id("qwen-max").temperature(0.1).build())
-            .build();
-    assertEquals(temperature, same);
-    assertEquals(temperature.hashCode(), same.hashCode());
-    assertNotEquals(temperature, other);
-    assertTrue(temperature.toString().contains("temperature=0.7"), temperature.toString());
-    assertFalse(other.toString().contains("temperature=0.7"), other.toString());
-  }
-
-  @Test
-  public void testAgentModelStringNullStaysUnset() {
-    // null keeps the "don't touch the model" meaning instead of an empty config object.
-    AgentUpdateParam update = AgentUpdateParam.builder().version(1).model((String) null).build();
-    assertFalse(update.getHttpBody().has("model"));
-    assertNull(update.getModel());
+  public void testAgentUpdateRequiresVersion() {
     assertThrows(
-        NullPointerException.class,
-        () -> AgentCreateParam.builder().name("a").model((String) null).build());
+        IllegalArgumentException.class,
+        () -> agents().update("agent_xyz", AgentUpdateParam.builder().name("no-version").build()));
   }
 
   @Test
-  public void testAgentParamSetModelAcceptsIdAndConfig() {
-    AgentUpdateParam update = AgentUpdateParam.builder().version(1).build();
-    update.setModel("qwen-max");
-    assertEquals("qwen-max", update.getModel());
-    assertFalse(update.getHttpBody().getAsJsonObject("model").has("temperature"));
-    update.setModelConfig(Configs.ModelConfig.builder().id("qwen3-max").temperature(0.7).build());
-    assertEquals("qwen3-max", update.getModel());
-    assertEquals("qwen3-max", update.getModelConfig().getId());
-    assertEquals(
-        0.7, update.getHttpBody().getAsJsonObject("model").get("temperature").getAsDouble(), 1e-9);
-    update.setModel(null);
-    assertFalse(update.getHttpBody().has("model"));
-
-    AgentCreateParam create = AgentCreateParam.builder().name("a").model("qwen-max").build();
-    create.setModelConfig(Configs.ModelConfig.of("qwen3-max"));
-    assertEquals("qwen3-max", create.getModel());
-    assertThrows(NullPointerException.class, () -> create.setModel(null));
-    assertThrows(NullPointerException.class, () -> create.setModelConfig(null));
+  public void testAgentUpdateRequiresAgentId() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> agents().update("", AgentUpdateParam.builder().version(1).name("x").build()));
   }
 
   @Test
@@ -344,7 +197,7 @@ public class TestAgentStudio {
         assertThrows(
             IllegalArgumentException.class,
             () ->
-                new Agents(mockBaseUrl, null, MOCK_API_KEY)
+                agents()
                     .create(
                         AgentCreateParam.builder()
                             .name("a")
@@ -359,7 +212,7 @@ public class TestAgentStudio {
         assertThrows(
             IllegalArgumentException.class,
             () ->
-                new Agents(mockBaseUrl, null, MOCK_API_KEY)
+                agents()
                     .update(
                         "agent_xyz",
                         AgentUpdateParam.builder()
@@ -370,79 +223,9 @@ public class TestAgentStudio {
   }
 
   @Test
-  public void testThreadEventExposesThreadId() {
-    String json =
-        "{\"object\":\"message\",\"type\":\"thread_status\","
-            + "\"id\":\"sevt_1\",\"thread_id\":\"sthr_abc\","
-            + "\"metadata\":{\"to_agent_name\":\"worker\"}}";
-    Message ev = AgentStudioJson.GSON.fromJson(json, Message.class);
-    assertEquals("sthr_abc", ev.getThreadId());
-    assertEquals("thread_status", ev.getType());
-    assertEquals("worker", ev.getMetadata().get("to_agent_name"));
-  }
-
-  @Test
-  public void testAgentRetrieve() throws Exception {
-    enqueue("agent_response");
-    Agent agent = new Agents(mockBaseUrl, null, MOCK_API_KEY).retrieve("agent_xyz");
-    RecordedRequest req = mockServer.takeRequest();
-    assertEquals("GET", req.getMethod());
-    assertTrue(req.getPath().contains("/agents/agent_xyz"));
-    assertEquals("A test agent", agent.getDescription());
-    assertEquals("ws_001", agent.getWorkspaceId());
-  }
-
-  @Test
-  public void testAgentUpdate() throws Exception {
-    enqueue("agent_response");
-    Agent agent =
-        new Agents(mockBaseUrl, null, MOCK_API_KEY)
-            .update(
-                "agent_xyz", AgentUpdateParam.builder().version(2).name("updated-agent").build());
-    RecordedRequest req = mockServer.takeRequest();
-    assertEquals("POST", req.getMethod());
-    assertTrue(req.getPath().contains("/agents/agent_xyz"));
-    assertEquals("agent_xyz", agent.getId());
-  }
-
-  @Test
-  public void testAgentUpdateRequiresVersion() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new Agents(mockBaseUrl, null, MOCK_API_KEY)
-                .update("agent_xyz", AgentUpdateParam.builder().name("no-version").build()));
-  }
-
-  @Test
-  public void testAgentUpdateRequiresAgentId() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new Agents(mockBaseUrl, null, MOCK_API_KEY)
-                .update("", AgentUpdateParam.builder().version(1).name("x").build()));
-  }
-
-  @Test
-  public void testAgentUpdateHttpBody() {
-    JsonObject body =
-        AgentUpdateParam.builder()
-            .version(3)
-            .model("qwen-turbo")
-            .systemPrompt("new prompt")
-            .build()
-            .getHttpBody();
-    assertEquals(3, body.get("version").getAsInt());
-    assertEquals("qwen-turbo", body.getAsJsonObject("model").get("id").getAsString());
-    assertEquals("new prompt", body.get("system").getAsString());
-  }
-
-  @Test
   public void testAgentList() throws Exception {
     enqueue("agent_list_response");
-    CursorPage<Agent> page =
-        new Agents(mockBaseUrl, null, MOCK_API_KEY)
-            .list(AgentListParam.builder().limit(20).build());
+    CursorPage<Agent> page = agents().list(AgentListParam.builder().limit(20).build());
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("GET", req.getMethod());
     assertTrue(req.getPath().contains("limit=20"));
@@ -452,18 +235,10 @@ public class TestAgentStudio {
   }
 
   @Test
-  public void testAgentListWithIncludeArchived() {
-    String qs = AgentListParam.builder().limit(10).includeArchived(true).build().toQueryString();
-    assertTrue(qs.contains("limit=10"));
-    assertTrue(qs.contains("include_archived=true"));
-  }
-
-  @Test
   public void testAgentListVersions() throws Exception {
     enqueue("agent_version_response");
     CursorPage<AgentVersion> page =
-        new Agents(mockBaseUrl, null, MOCK_API_KEY)
-            .listVersions("agent_xyz", AgentListParam.builder().build());
+        agents().listVersions("agent_xyz", AgentListParam.builder().build());
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("GET", req.getMethod());
     assertTrue(req.getPath().contains("/agents/agent_xyz/versions"));
@@ -476,7 +251,7 @@ public class TestAgentStudio {
   @Test
   public void testAgentModelDeserialization() throws Exception {
     enqueue("agent_response");
-    Agent agent = new Agents(mockBaseUrl, null, MOCK_API_KEY).retrieve("agent_xyz");
+    Agent agent = agents().retrieve("agent_xyz");
     mockServer.takeRequest();
     assertEquals("agent", agent.getType());
     assertEquals("test-agent", agent.getName());
@@ -489,13 +264,32 @@ public class TestAgentStudio {
     assertEquals("2025-01-01T00:00:00Z", agent.getCreatedAt());
   }
 
+  @Test
+  public void testAgentAsyncVariants() throws Exception {
+    enqueue("agent_response");
+    Agent agent =
+        agents()
+            .createAsync(AgentCreateParam.builder().name("test-agent").model("qwen-max").build())
+            .get();
+    assertEquals("agent_xyz", agent.getId());
+    assertTrue(mockServer.takeRequest().getPath().endsWith("/agents"));
+
+    enqueue("agent_list_response");
+    CursorPage<Agent> page = agents().listAsync(AgentListParam.builder().build()).get();
+    assertEquals(2, page.getData().size());
+    // An unset query emits a bare /agents path with no trailing '?'.
+    RecordedRequest list = mockServer.takeRequest();
+    assertEquals("GET", list.getMethod());
+    assertTrue(list.getPath().endsWith("/agents"), list.getPath());
+  }
+
   // ======================== Sessions ========================
 
   @Test
   public void testSessionCreate() throws Exception {
     enqueue("session_response");
     Session session =
-        new Sessions(mockBaseUrl, null, MOCK_API_KEY)
+        sessions()
             .create(
                 SessionCreateParam.builder()
                     .agent(SessionAgent.ofString("agent_xyz"))
@@ -518,7 +312,7 @@ public class TestAgentStudio {
   public void testSessionCreateWithVaultIds() throws Exception {
     // vault_ids is forwarded in the request body; omitted -> not emitted.
     enqueue("session_response");
-    new Sessions(mockBaseUrl, null, MOCK_API_KEY)
+    sessions()
         .create(
             SessionCreateParam.builder()
                 .agent(SessionAgent.ofString("agent_xyz"))
@@ -528,24 +322,23 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().endsWith("/sessions"));
-    JsonObject body = JsonUtils.parse(req.getBody().readUtf8());
+    JsonNode body = recordedBody(req);
     assertTrue(body.has("vault_ids"));
-    assertEquals("vlt_x", body.getAsJsonArray("vault_ids").get(0).getAsString());
-    assertEquals("1234", body.getAsJsonObject("metadata").get("biz_ticket_id").getAsString());
+    assertEquals("vlt_x", body.get("vault_ids").get(0).asText());
+    assertEquals("1234", body.get("metadata").get("biz_ticket_id").asText());
 
     // Omitted vault_ids must not produce a null vault_ids in the body.
     enqueue("session_response");
-    new Sessions(mockBaseUrl, null, MOCK_API_KEY)
+    sessions()
         .create(SessionCreateParam.builder().agent(SessionAgent.ofString("agent_xyz")).build());
-    JsonObject body2 = JsonUtils.parse(mockServer.takeRequest().getBody().readUtf8());
+    JsonNode body2 = recordedBody(mockServer.takeRequest());
     assertFalse(body2.has("vault_ids"));
   }
 
   @Test
   public void testSessionCreateWithAgentOverride() throws Exception {
-    // agent accepts an override object (type=agent_with_overrides) in
-    // addition to the Agent ID string; environment_variables / mcp_configs
-    // are new top-level fields. Omitted optional fields are not sent.
+    // agent accepts an override object (type=agent_with_overrides) in addition to the Agent ID
+    // string; environment_variables / mcp_configs are top-level fields. Omitted fields are absent.
     enqueue("session_response");
     Map<String, Object> agent = new HashMap<>();
     agent.put("type", "agent_with_overrides");
@@ -564,7 +357,7 @@ public class TestAgentStudio {
     mcpConfig.put("mcp_server_name", "weather");
     mcpConfig.put("headers", headers);
 
-    new Sessions(mockBaseUrl, null, MOCK_API_KEY)
+    sessions()
         .create(
             SessionCreateParam.builder()
                 .agent(SessionAgent.ofOverride(agent))
@@ -572,21 +365,13 @@ public class TestAgentStudio {
                 .environmentVariables(Collections.singletonMap("LANG", "zh_CN.UTF-8"))
                 .mcpConfigs(Collections.singletonList(mcpConfig))
                 .build());
-    JsonObject body = JsonUtils.parse(mockServer.takeRequest().getBody().readUtf8());
+    JsonNode body = recordedBody(mockServer.takeRequest());
     assertTrue(body.has("agent"));
-    assertEquals("agent_with_overrides", body.getAsJsonObject("agent").get("type").getAsString());
-    assertEquals("agent_xxx", body.getAsJsonObject("agent").get("id").getAsString());
-    assertTrue(body.getAsJsonObject("agent").get("tools").isJsonArray());
-    assertEquals(
-        "zh_CN.UTF-8", body.getAsJsonObject("environment_variables").get("LANG").getAsString());
-    assertEquals(
-        "demo",
-        body.getAsJsonArray("mcp_configs")
-            .get(0)
-            .getAsJsonObject()
-            .getAsJsonObject("headers")
-            .get("X-Tenant-Id")
-            .getAsString());
+    assertEquals("agent_with_overrides", body.get("agent").get("type").asText());
+    assertEquals("agent_xxx", body.get("agent").get("id").asText());
+    assertTrue(body.get("agent").get("tools").isArray());
+    assertEquals("zh_CN.UTF-8", body.get("environment_variables").get("LANG").asText());
+    assertEquals("demo", body.get("mcp_configs").get(0).get("headers").get("X-Tenant-Id").asText());
     // Omitted fields are absent — never sent as null.
     assertFalse(body.has("resources"));
     assertFalse(body.has("vault_ids"));
@@ -595,16 +380,16 @@ public class TestAgentStudio {
 
   @Test
   public void testSessionUpdateAgentPatchAndClear() throws Exception {
-    // update: agent patch sub-fields — null revokes the override (must be
-    // preserved as JSON null, not dropped), "" / [] override to empty, an
-    // omitted sub-field stays absent. Top-level [] / {} explicitly clear.
+    // update: agent patch sub-fields — null revokes the override (preserved as JSON null, not
+    // dropped), "" / [] override to empty, an omitted sub-field stays absent. Top-level [] / {}
+    // explicitly clear.
     enqueue("session_response");
     Map<String, Object> agentPatch = new HashMap<>();
     agentPatch.put("system", "");
     agentPatch.put("tools", null);
     agentPatch.put("skills", Collections.emptyList());
 
-    new Sessions(mockBaseUrl, null, MOCK_API_KEY)
+    sessions()
         .update(
             "sess_abc123",
             SessionUpdateParam.builder()
@@ -614,54 +399,29 @@ public class TestAgentStudio {
                 .mcpConfigs(Collections.emptyList())
                 .agent(SessionAgent.ofOverride(agentPatch))
                 .build());
-    JsonObject body = JsonUtils.parse(mockServer.takeRequest().getBody().readUtf8());
+    JsonNode body = recordedBody(mockServer.takeRequest());
     // Top-level [] / {} clear (sent, not null, not omitted).
     assertTrue(body.has("vault_ids"));
-    assertTrue(body.getAsJsonArray("vault_ids").isEmpty());
+    assertEquals(0, body.get("vault_ids").size());
     assertTrue(body.has("environment_variables"));
-    assertTrue(body.getAsJsonObject("environment_variables").entrySet().isEmpty());
+    assertEquals(0, body.get("environment_variables").size());
     assertTrue(body.has("mcp_configs"));
-    assertTrue(body.getAsJsonArray("mcp_configs").isEmpty());
+    assertEquals(0, body.get("mcp_configs").size());
     // Agent patch: null preserved (revoke), "" preserved (empty prompt),
     // [] preserved (empty), omitted sub-field absent (keep).
-    JsonObject agent = body.getAsJsonObject("agent");
+    JsonNode agent = body.get("agent");
     assertTrue(agent.has("tools"));
-    assertTrue(agent.get("tools").isJsonNull());
-    assertEquals("", agent.get("system").getAsString());
-    assertTrue(agent.getAsJsonArray("skills").isEmpty());
+    assertTrue(agent.get("tools").isNull());
+    assertEquals("", agent.get("system").asText());
+    assertTrue(agent.get("skills").isArray());
+    assertEquals(0, agent.get("skills").size());
     assertFalse(agent.has("mcp_servers"));
-  }
-
-  @Test
-  public void testSessionAgentUnionSerialization() {
-    // string form -> JSON string primitive
-    JsonElement s = SessionAgent.ofString("agent_01").toJsonElement();
-    assertTrue(s.isJsonPrimitive());
-    assertEquals("agent_01", s.getAsString());
-
-    // override form preserves null sub-fields (revoke override) and [] / ""
-    Map<String, Object> patch = new HashMap<>();
-    patch.put("system", "");
-    patch.put("tools", null);
-    patch.put("skills", Collections.emptyList());
-    JsonElement o = SessionAgent.ofOverride(patch).toJsonElement();
-    assertTrue(o.isJsonObject());
-    assertTrue(o.getAsJsonObject().get("tools").isJsonNull());
-    assertEquals("", o.getAsJsonObject().get("system").getAsString());
-    assertTrue(o.getAsJsonObject().getAsJsonArray("skills").isEmpty());
-
-    // static toJsonElement accepts String / Map / SessionAgent
-    assertEquals("agent_01", SessionAgent.toJsonElement("agent_01").getAsString());
-    assertTrue(SessionAgent.toJsonElement(patch).isJsonObject());
-    // unsupported type -> IllegalArgumentException
-    assertThrows(IllegalArgumentException.class, () -> SessionAgent.toJsonElement(42));
-    assertThrows(IllegalArgumentException.class, () -> SessionAgent.toJsonElement(null));
   }
 
   @Test
   public void testSessionRetrieve() throws Exception {
     enqueue("session_response");
-    Session session = new Sessions(mockBaseUrl, null, MOCK_API_KEY).retrieve("sess_abc123");
+    Session session = sessions().retrieve("sess_abc123");
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("GET", req.getMethod());
     assertTrue(req.getPath().contains("/sessions/sess_abc123"));
@@ -672,18 +432,18 @@ public class TestAgentStudio {
   public void testSessionUpdate() throws Exception {
     enqueue("session_response");
     Session session =
-        new Sessions(mockBaseUrl, null, MOCK_API_KEY)
-            .update("sess_abc123", SessionUpdateParam.builder().title("Updated").build());
+        sessions().update("sess_abc123", SessionUpdateParam.builder().title("Updated").build());
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().contains("/sessions/sess_abc123"));
+    assertEquals("sess_abc123", session.getId());
   }
 
   @Test
   public void testSessionList() throws Exception {
     enqueue("session_list_response");
     CursorPage<Session> page =
-        new Sessions(mockBaseUrl, null, MOCK_API_KEY)
+        sessions()
             .list(
                 SessionListParam.builder()
                     .limit(10)
@@ -702,10 +462,19 @@ public class TestAgentStudio {
   }
 
   @Test
+  public void testSessionListPageParamIsUrlEncoded() throws Exception {
+    enqueue("session_list_response");
+    sessions().list(SessionListParam.builder().page("cursor with spaces&special=chars").build());
+    RecordedRequest req = mockServer.takeRequest();
+    assertTrue(
+        req.getPath().contains("page=cursor+with+spaces%26special%3Dchars"),
+        "actual path: " + req.getPath());
+  }
+
+  @Test
   public void testSessionDelete() throws Exception {
     enqueue("delete_response");
-    AgentStudioDeletionStatus status =
-        new Sessions(mockBaseUrl, null, MOCK_API_KEY).delete("sess_abc123");
+    AgentStudioDeletionStatus status = sessions().delete("sess_abc123");
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("DELETE", req.getMethod());
     assertEquals("sess_abc123", status.getId());
@@ -715,64 +484,23 @@ public class TestAgentStudio {
   @Test
   public void testSessionArchive() throws Exception {
     enqueue("session_response");
-    Session session = new Sessions(mockBaseUrl, null, MOCK_API_KEY).archive("sess_abc123");
+    Session session = sessions().archive("sess_abc123");
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().contains("/sessions/sess_abc123/archive"));
+    assertEquals("sess_abc123", session.getId());
   }
 
   @Test
   public void testSessionRetrieveRequiresId() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new Sessions(mockBaseUrl, null, MOCK_API_KEY).retrieve(null));
-  }
-
-  @Test
-  public void testSessionListParamQueryString() {
-    String qs =
-        SessionListParam.builder()
-            .limit(5)
-            .page("cursor_abc")
-            .agentId("agent_1")
-            .statuses(Arrays.asList("idle", "running"))
-            .createdAtGt("2025-01-01")
-            .build()
-            .toQueryString();
-    assertTrue(qs.contains("limit=5"));
-    assertTrue(qs.contains("page=cursor_abc"));
-    assertTrue(qs.contains("agent_id=agent_1"));
-    assertTrue(qs.contains("statuses[]=idle"));
-    assertTrue(qs.contains("created_at[gt]=2025-01-01"));
-  }
-
-  @Test
-  public void testSessionListParamEmptyQuery() {
-    assertEquals("", SessionListParam.builder().build().toQueryString());
-  }
-
-  @Test
-  public void testSessionModelDeserialization() {
-    String json = JsonUtils.toJson(fixtures.get("session_response").getAsJsonObject());
-    Session session = JsonUtils.fromJson(json, Session.class);
-    assertEquals("sess_abc123", session.getId());
-    assertEquals("Test Session", session.getTitle());
-    assertNotNull(session.getAgent());
-    assertEquals("agent_xyz", session.getAgent().getId());
-    assertEquals("test-agent", session.getAgent().getName());
-    assertEquals(Integer.valueOf(1), session.getAgentVersion());
-    assertEquals("env_001", session.getEnvironmentId());
-    assertNotNull(session.getVaultIds());
-    assertTrue(session.getVaultIds().isEmpty());
+    assertThrows(IllegalArgumentException.class, () -> sessions().retrieve(null));
   }
 
   @Test
   public void testSessionEventList() throws Exception {
     enqueue("event_list_response");
     CursorPage<Message> page =
-        new Sessions(mockBaseUrl, null, MOCK_API_KEY)
-            .events()
-            .list("sess_abc123", SessionEventListParam.builder().limit(10).build());
+        sessions().events().list("sess_abc123", SessionEventListParam.builder().limit(10).build());
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("GET", req.getMethod());
     assertTrue(req.getPath().contains("/sessions/sess_abc123/events"));
@@ -785,6 +513,52 @@ public class TestAgentStudio {
     assertEquals(Long.valueOf(1), msg.getSequenceNumber());
     assertTrue(msg.getContent().get(0) instanceof ContentBlock.Text);
     assertEquals("hello", ((ContentBlock.Text) msg.getContent().get(0)).getText());
+  }
+
+  // ======================== SessionEvents.send() ========================
+
+  @Test
+  public void testSessionEventSend() throws Exception {
+    enqueue("session_event_send_response");
+    JsonObject event = ClientEvents.userMessage("hello");
+    JsonObject result = sessions().events().send("sess_abc123", Collections.singletonList(event));
+    RecordedRequest req = mockServer.takeRequest();
+    assertEquals("POST", req.getMethod());
+    assertTrue(req.getPath().contains("/sessions/sess_abc123/events"));
+    assertNotNull(result);
+    JsonNode body = recordedBody(req);
+    assertEquals("message", body.get("input").get(0).get("type").asText());
+    assertEquals("user", body.get("input").get(0).get("role").asText());
+    assertEquals("hello", body.get("input").get(0).get("content").get(0).get("text").asText());
+  }
+
+  @Test
+  public void testSessionEventSendRequiresSessionId() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> sessions().events().send(null, Collections.singletonList(new JsonObject())));
+  }
+
+  @Test
+  public void testSessionEventSendRequiresEvents() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> sessions().events().send("sess_abc123", Collections.emptyList()));
+  }
+
+  @Test
+  public void testSessionEventSendAsync() throws Exception {
+    enqueue("session_event_send_response");
+    JsonObject result =
+        sessions()
+            .events()
+            .sendAsync("sess_abc123", Collections.singletonList(ClientEvents.userInterrupt()))
+            .get();
+    assertNotNull(result);
+    RecordedRequest req = mockServer.takeRequest();
+    assertEquals("POST", req.getMethod());
+    JsonNode body = recordedBody(req);
+    assertEquals("interrupt", body.get("input").get(0).get("type").asText());
   }
 
   // ======================== Environments ========================
@@ -850,8 +624,45 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().endsWith("/skills"));
+    JsonNode body = recordedBody(req);
+    assertEquals("file_001", body.get("file_id").asText());
     assertEquals("skill_001", skill.getId());
     assertEquals("bash_tool", skill.getName());
+  }
+
+  @Test
+  public void testSkillCreateUploadsFileDependency() throws Exception {
+    // create(file) resolves the dependency first: upload to /files, then POST the
+    // skill with the returned file_id.
+    Skills skills =
+        new Skills(mockBaseUrl, null, MOCK_API_KEY, new Files(mockBaseUrl, null, MOCK_API_KEY));
+    try {
+      enqueue("file_response");
+      enqueue("skill_response");
+      java.io.File tempFile = java.io.File.createTempFile("skill-pkg", ".txt");
+      tempFile.deleteOnExit();
+      java.nio.file.Files.write(tempFile.toPath(), "skill".getBytes(StandardCharsets.UTF_8));
+      Skill skill =
+          skills.create(SkillCreateParam.builder().file(tempFile.getAbsolutePath()).build());
+      RecordedRequest upload = mockServer.takeRequest();
+      assertEquals("POST", upload.getMethod());
+      assertTrue(upload.getPath().endsWith("/files"));
+      assertTrue(upload.getHeader("Content-Type").startsWith("multipart/form-data"));
+      RecordedRequest create = mockServer.takeRequest();
+      assertEquals("POST", create.getMethod());
+      assertTrue(create.getPath().endsWith("/skills"));
+      assertEquals("file_001", recordedBody(create).get("file_id").asText());
+      assertEquals("skill_001", skill.getId());
+    } finally {
+      skills.close();
+    }
+  }
+
+  @Test
+  public void testSkillCreateWithoutFileOrFileIdFails() {
+    Skills skills = new Skills(mockBaseUrl, null, MOCK_API_KEY, null);
+    assertThrows(
+        IllegalArgumentException.class, () -> skills.create(SkillCreateParam.builder().build()));
   }
 
   @Test
@@ -907,71 +718,6 @@ public class TestAgentStudio {
     assertTrue(req.getPath().contains("/skills/skill_001/versions"));
   }
 
-  // ======================== ContentBlock ========================
-
-  @Test
-  public void testContentBlockText() {
-    ContentBlock block =
-        AgentStudioJson.GSON.fromJson(
-            "{\"type\":\"text\",\"text\":\"hello world\","
-                + "\"citations\":[{\"url\":\"http://example.com\"}]}",
-            ContentBlock.class);
-    assertTrue(block instanceof ContentBlock.Text);
-    ContentBlock.Text text = (ContentBlock.Text) block;
-    assertEquals("hello world", text.getText());
-    assertEquals(1, text.getCitations().size());
-  }
-
-  @Test
-  public void testContentBlockImage() {
-    ContentBlock block =
-        AgentStudioJson.GSON.fromJson(
-            "{\"type\":\"image\",\"image_url\":\"http://img.png\","
-                + "\"file_id\":\"f1\",\"media_type\":\"image/png\"}",
-            ContentBlock.class);
-    assertTrue(block instanceof ContentBlock.Image);
-    ContentBlock.Image img = (ContentBlock.Image) block;
-    assertEquals("http://img.png", img.getImageUrl());
-    assertEquals("f1", img.getFileId());
-  }
-
-  @Test
-  public void testContentBlockData() {
-    ContentBlock block =
-        AgentStudioJson.GSON.fromJson(
-            "{\"type\":\"data\",\"data\":{\"key\":\"val\"}," + "\"name\":\"test\"}",
-            ContentBlock.class);
-    assertTrue(block instanceof ContentBlock.DataContent);
-    assertEquals("val", ((ContentBlock.DataContent) block).getData().get("key").getAsString());
-  }
-
-  @Test
-  public void testContentBlockError() {
-    ContentBlock block =
-        AgentStudioJson.GSON.fromJson(
-            "{\"type\":\"error\",\"error_code\":\"E001\"," + "\"message\":\"something failed\"}",
-            ContentBlock.class);
-    assertTrue(block instanceof ContentBlock.Error);
-    assertEquals("E001", ((ContentBlock.Error) block).getErrorCode());
-  }
-
-  @Test
-  public void testContentBlockRefusal() {
-    ContentBlock block =
-        AgentStudioJson.GSON.fromJson(
-            "{\"type\":\"refusal\"," + "\"refusal\":\"I cannot do that\"}", ContentBlock.class);
-    assertTrue(block instanceof ContentBlock.Refusal);
-    assertEquals("I cannot do that", ((ContentBlock.Refusal) block).getRefusal());
-  }
-
-  @Test
-  public void testContentBlockUnknownFallsBackToData() {
-    ContentBlock block =
-        AgentStudioJson.GSON.fromJson(
-            "{\"type\":\"unknown_future_type\",\"data\":{\"x\":1}}", ContentBlock.class);
-    assertTrue(block instanceof ContentBlock.DataContent);
-  }
-
   // ======================== Vaults ========================
 
   @Test
@@ -983,6 +729,8 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().endsWith("/vaults"));
+    JsonNode body = recordedBody(req);
+    assertEquals("Test Vault", body.get("display_name").asText());
     assertEquals("vault_001", vault.getId());
     assertEquals("Test Vault", vault.getDisplayName());
     assertEquals("vault", vault.getType());
@@ -1045,6 +793,7 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().contains("/vaults/vault_001/archive"));
+    assertEquals("vault_001", vault.getId());
   }
 
   @Test
@@ -1072,6 +821,9 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().endsWith("/vaults/vault_001/credentials"));
+    JsonNode body = recordedBody(req);
+    assertEquals("environment_variable", body.get("auth").get("type").asText());
+    assertEquals("Test Credential", body.get("display_name").asText());
     assertEquals("cred_001", cred.getId());
     assertEquals("vault_001", cred.getVaultId());
     assertEquals("Test Credential", cred.getDisplayName());
@@ -1103,6 +855,7 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().contains("/vaults/vault_001/credentials/cred_001"));
+    assertNotNull(cred);
   }
 
   @Test
@@ -1139,6 +892,7 @@ public class TestAgentStudio {
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("POST", req.getMethod());
     assertTrue(req.getPath().contains("/vaults/vault_001/credentials/cred_001/archive"));
+    assertNotNull(cred);
   }
 
   @Test
@@ -1163,24 +917,13 @@ public class TestAgentStudio {
             new Vaults(mockBaseUrl, null, MOCK_API_KEY).credentials().retrieve("vault_001", null));
   }
 
-  @Test
-  public void testVaultListWithIncludeArchived() {
-    String qs = VaultListParam.builder().includeArchived(true).limit(10).build().toQueryString();
-    assertTrue(qs.contains("include_archived=true"));
-    assertTrue(qs.contains("limit=10"));
-  }
-
   // ======================== Files ========================
 
   @Test
   public void testFileUpload() throws Exception {
-    String baseUrl = String.format("http://127.0.0.1:%s/api/v1/agentstudio", mockServer.getPort());
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            baseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     try {
-      JsonObject rsp = fixtures.get("file_response").getAsJsonObject();
-      mockServer.enqueue(TestUtils.createMockResponse(JsonUtils.toJson(rsp), 200));
+      enqueue("file_response");
       java.io.File tempFile = java.io.File.createTempFile("test-upload", ".txt");
       tempFile.deleteOnExit();
       java.nio.file.Files.write(tempFile.toPath(), "hello".getBytes(StandardCharsets.UTF_8));
@@ -1188,7 +931,14 @@ public class TestAgentStudio {
       RecordedRequest req = mockServer.takeRequest();
       assertEquals("POST", req.getMethod());
       assertTrue(req.getPath().endsWith("/files"));
-      assertTrue(req.getHeader("Content-Type").startsWith("multipart/form-data"));
+      String contentType = req.getHeader("Content-Type");
+      assertTrue(contentType.startsWith("multipart/form-data"), contentType);
+      String body = req.getBody().readUtf8();
+      assertTrue(body.contains("name=\"file\""), body);
+      // createTempFile inserts random digits before the suffix; match the pattern.
+      assertTrue(body.matches("(?s).*filename=\"test-upload\\d+\\.txt\".*"), body);
+      assertTrue(body.contains("Content-Type: text/plain"), body);
+      assertTrue(body.contains("hello"), body);
       assertEquals("file_001", file.getId());
       assertEquals("test.pdf", file.getFilename());
       assertEquals("application/pdf", file.getMimeType());
@@ -1200,13 +950,9 @@ public class TestAgentStudio {
 
   @Test
   public void testFileUploadInputStream() throws Exception {
-    String baseUrl = String.format("http://127.0.0.1:%s/api/v1/agentstudio", mockServer.getPort());
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            baseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     try {
-      JsonObject rsp = fixtures.get("file_response").getAsJsonObject();
-      mockServer.enqueue(TestUtils.createMockResponse(JsonUtils.toJson(rsp), 200));
+      enqueue("file_response");
       final boolean[] closed = {false};
       InputStream is =
           new ByteArrayInputStream("test content".getBytes(StandardCharsets.UTF_8)) {
@@ -1228,9 +974,7 @@ public class TestAgentStudio {
   @Test
   public void testFileRetrieve() throws Exception {
     enqueue("file_response");
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     AgentStudioFile file = filesResource.retrieve("file_001");
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("GET", req.getMethod());
@@ -1242,9 +986,7 @@ public class TestAgentStudio {
   @Test
   public void testFileList() throws Exception {
     enqueue("file_list_response");
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     CursorPage<AgentStudioFile> page =
         filesResource.list(FileListParam.builder().limit(20).build());
     RecordedRequest req = mockServer.takeRequest();
@@ -1257,20 +999,16 @@ public class TestAgentStudio {
 
   @Test
   public void testFileDownload() throws Exception {
-    String baseUrl = String.format("http://127.0.0.1:%s/api/v1/agentstudio", mockServer.getPort());
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            baseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     try {
       byte[] expected = "file content".getBytes(StandardCharsets.UTF_8);
       mockServer.enqueue(
           new MockResponse().setResponseCode(200).setBody(new Buffer().write(expected)));
-      com.alibaba.dashscope.applications.agentstudio.resource.FileContent content =
-          filesResource.download("file_001");
+      FileContent content = filesResource.download("file_001");
       RecordedRequest req = mockServer.takeRequest();
       assertEquals("GET", req.getMethod());
       assertTrue(req.getPath().endsWith("/files/file_001/content"));
-      assertEquals("Bearer test-key", req.getHeader("Authorization"));
+      assertEquals("Bearer " + MOCK_API_KEY, req.getHeader("Authorization"));
       assertEquals(expected.length, content.length());
       assertArrayEquals(expected, content.getBytes());
 
@@ -1284,11 +1022,28 @@ public class TestAgentStudio {
   }
 
   @Test
+  public void testFileDownloadForbidden() throws Exception {
+    // Only downloadable files may be fetched; the service answers 403 otherwise.
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(403)
+            .setHeader("Content-Type", "application/json")
+            .setBody(
+                "{\"code\":\"FileNotDownloadable\",\"message\":\"file not downloadable\","
+                    + "\"request_id\":\"req-403\"}"));
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
+    PermissionDeniedException ex =
+        assertThrows(PermissionDeniedException.class, () -> filesResource.download("file_001"));
+    assertEquals(403, ex.getStatusCode());
+    assertEquals("FileNotDownloadable", ex.getCode());
+    // Drain the recorded request so later tests see only their own requests.
+    assertEquals("GET", mockServer.takeRequest().getMethod());
+  }
+
+  @Test
   public void testFileDelete() throws Exception {
     enqueue("delete_response");
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     AgentStudioDeletionStatus status = filesResource.delete("file_001");
     RecordedRequest req = mockServer.takeRequest();
     assertEquals("DELETE", req.getMethod());
@@ -1298,17 +1053,13 @@ public class TestAgentStudio {
 
   @Test
   public void testFileUploadNullFilePath() {
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     assertThrows(IllegalArgumentException.class, () -> filesResource.upload(null, null));
   }
 
   @Test
   public void testFileUploadNullInputStream() {
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     assertThrows(
         IllegalArgumentException.class,
         () -> filesResource.upload("test.txt", (InputStream) null, null));
@@ -1316,18 +1067,59 @@ public class TestAgentStudio {
 
   @Test
   public void testFileRetrieveRequiresId() {
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     assertThrows(IllegalArgumentException.class, () -> filesResource.retrieve(null));
   }
 
   @Test
   public void testFileDeleteRequiresId() {
-    com.alibaba.dashscope.applications.agentstudio.resource.Files filesResource =
-        new com.alibaba.dashscope.applications.agentstudio.resource.Files(
-            mockBaseUrl, null, MOCK_API_KEY);
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
     assertThrows(IllegalArgumentException.class, () -> filesResource.delete(null));
+  }
+
+  // ======================== Error matrix ========================
+
+  @Test
+  public void testErrorMatrixMapsHttpStatusToExceptionFamily() throws Exception {
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(404)
+            .setHeader("Content-Type", "application/json")
+            .setBody(
+                "{\"code\":\"AgentNotFound\",\"message\":\"agent not found\","
+                    + "\"request_id\":\"req-404\"}"));
+    NotFoundException notFound =
+        assertThrows(NotFoundException.class, () -> agents().retrieve("nope"));
+    assertEquals(404, notFound.getStatusCode());
+    assertEquals("AgentNotFound", notFound.getCode());
+    assertEquals("agent not found", notFound.getMessage());
+    assertEquals("req-404", notFound.getRequestId());
+    mockServer.takeRequest();
+
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(400)
+            .setHeader("Content-Type", "application/json")
+            .setBody(
+                "{\"code\":\"InvalidParameter\",\"message\":\"bad param\","
+                    + "\"request_id\":\"req-400\"}"));
+    BadRequestException badRequest =
+        assertThrows(BadRequestException.class, () -> agents().retrieve("bad"));
+    assertEquals(400, badRequest.getStatusCode());
+    assertEquals("InvalidParameter", badRequest.getCode());
+    mockServer.takeRequest();
+
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(500)
+            .setHeader("Content-Type", "application/json")
+            .setBody(
+                "{\"code\":\"InternalError\",\"message\":\"boom\",\"request_id\":\"req-500\"}"));
+    InternalServerException serverError =
+        assertThrows(InternalServerException.class, () -> agents().retrieve("boom"));
+    assertEquals(500, serverError.getStatusCode());
+    assertEquals("InternalError", serverError.getCode());
+    mockServer.takeRequest();
   }
 
   // ======================== AgentStudioClient ========================
@@ -1358,73 +1150,17 @@ public class TestAgentStudio {
     client.close();
   }
 
-  // ======================== SessionEvents.send() ========================
+  // ======================== Lists of JsonObject events (Gson) ========================
 
   @Test
-  public void testSessionEventSend() throws Exception {
+  public void testSessionEventSendMultipleEvents() throws Exception {
     enqueue("session_event_send_response");
-    JsonObject event = ClientEvents.userMessage("hello");
-    JsonObject result =
-        new Sessions(mockBaseUrl, null, MOCK_API_KEY)
-            .events()
-            .send("sess_abc123", Collections.singletonList(event));
-    RecordedRequest req = mockServer.takeRequest();
-    assertEquals("POST", req.getMethod());
-    assertTrue(req.getPath().contains("/sessions/sess_abc123/events"));
-    assertNotNull(result);
-  }
-
-  @Test
-  public void testSessionEventSendRequiresSessionId() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new Sessions(mockBaseUrl, null, MOCK_API_KEY)
-                .events()
-                .send(null, Collections.singletonList(new JsonObject())));
-  }
-
-  @Test
-  public void testSessionEventSendRequiresEvents() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new Sessions(mockBaseUrl, null, MOCK_API_KEY)
-                .events()
-                .send("sess_abc123", Collections.emptyList()));
-  }
-
-  // ======================== URL Encoding ========================
-
-  @Test
-  public void testUrlEncodingInQueryParams() {
-    String qs =
-        SessionListParam.builder().page("cursor with spaces&special=chars").build().toQueryString();
-    assertTrue(qs.contains("page=cursor+with+spaces%26special%3Dchars"));
-  }
-
-  @Test
-  public void testUrlEncodingInSessionEventListParam() {
-    String qs =
-        SessionEventListParam.builder()
-            .createdAtGt("2025-01-01T00:00:00+08:00")
-            .build()
-            .toQueryString();
-    assertTrue(qs.contains("created_at[gt]=2025-01-01T00%3A00%3A00%2B08%3A00"));
-  }
-
-  // ======================== EnvironmentCreateParam scope type ========================
-
-  @Test
-  public void testEnvironmentCreateWithScopeAsString() {
-    JsonObject body =
-        EnvironmentCreateParam.builder()
-            .name("env-test")
-            .config(Collections.singletonMap("type", "cloud"))
-            .scope("organization")
-            .build()
-            .getHttpBody();
-    assertEquals("organization", body.get("scope").getAsString());
-    assertTrue(body.get("scope").isJsonPrimitive());
+    List<JsonObject> events =
+        Arrays.asList(ClientEvents.userMessage("first"), ClientEvents.userMessage("second"));
+    sessions().events().send("sess_abc123", events);
+    JsonNode body = recordedBody(mockServer.takeRequest());
+    assertEquals(2, body.get("input").size());
+    assertEquals("first", body.get("input").get(0).get("content").get(0).get("text").asText());
+    assertEquals("second", body.get("input").get(1).get("content").get(0).get("text").asText());
   }
 }

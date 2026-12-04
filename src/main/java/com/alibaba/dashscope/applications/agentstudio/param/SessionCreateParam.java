@@ -2,8 +2,9 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder.Default;
@@ -28,29 +29,29 @@ public class SessionCreateParam extends FlattenHalfDuplexParamBase {
   @Default private Map<String, String> metadata = null;
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
-    body.add("agent", SessionAgent.toJsonElement(agent));
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    body.set("agent", AgentBridge.toJsonNode(SessionAgent.toJsonElement(agent)));
     if (environmentId != null) {
-      body.addProperty("environment_id", environmentId);
+      body.put("environment_id", environmentId);
     }
     if (title != null) {
-      body.addProperty("title", title);
+      body.put("title", title);
     }
     if (resources != null && !resources.isEmpty()) {
-      body.add("resources", JsonUtils.toJsonElement(resources));
+      body.set("resources", AgentStudioJson.mapper().valueToTree(resources));
     }
     if (vaultIds != null && !vaultIds.isEmpty()) {
-      body.add("vault_ids", JsonUtils.toJsonElement(vaultIds));
+      body.set("vault_ids", AgentStudioJson.mapper().valueToTree(vaultIds));
     }
     if (environmentVariables != null && !environmentVariables.isEmpty()) {
-      body.add("environment_variables", JsonUtils.toJsonElement(environmentVariables));
+      body.set("environment_variables", AgentStudioJson.mapper().valueToTree(environmentVariables));
     }
     if (mcpConfigs != null && !mcpConfigs.isEmpty()) {
-      body.add("mcp_configs", JsonUtils.toJsonElement(mcpConfigs));
+      body.set("mcp_configs", AgentStudioJson.mapper().valueToTree(mcpConfigs));
     }
     if (metadata != null && !metadata.isEmpty()) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.set("metadata", AgentStudioJson.mapper().valueToTree(metadata));
     }
     addExtraBody(body);
     return body;

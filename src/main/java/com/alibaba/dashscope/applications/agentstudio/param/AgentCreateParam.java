@@ -7,8 +7,8 @@ import com.alibaba.dashscope.applications.agentstudio.model.Configs.ModelConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.MultiAgentConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.SkillConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder.Default;
@@ -53,30 +53,30 @@ public class AgentCreateParam extends FlattenHalfDuplexParamBase {
   }
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
-    body.addProperty("name", name);
-    body.add("model", JsonUtils.toJsonElement(modelConfig));
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    body.put("name", name);
+    body.set("model", AgentStudioJson.mapper().valueToTree(modelConfig));
     if (description != null) {
-      body.addProperty("description", description);
+      body.put("description", description);
     }
     if (systemPrompt != null) {
-      body.addProperty("system", systemPrompt);
+      body.put("system", systemPrompt);
     }
     if (tools != null) {
-      body.add("tools", JsonUtils.toJsonElement(tools));
+      body.set("tools", AgentStudioJson.mapper().valueToTree(tools));
     }
     if (mcpServers != null) {
-      body.add("mcp_servers", JsonUtils.toJsonElement(mcpServers));
+      body.set("mcp_servers", AgentStudioJson.mapper().valueToTree(mcpServers));
     }
     if (skills != null) {
-      body.add("skills", JsonUtils.toJsonElement(skills));
+      body.set("skills", AgentStudioJson.mapper().valueToTree(skills));
     }
     if (multiagent != null) {
-      body.add("multiagent", JsonUtils.toJsonElement(multiagent));
+      body.set("multiagent", AgentStudioJson.mapper().valueToTree(multiagent));
     }
     if (metadata != null && !metadata.isEmpty()) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.set("metadata", AgentStudioJson.mapper().valueToTree(metadata));
     }
     addExtraBody(body);
     return body;

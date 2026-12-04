@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -11,39 +11,39 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class WebhookEndpoint extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("description")
+  @JsonProperty("description")
   private String description;
 
-  @SerializedName("url")
+  @JsonProperty("url")
   private String url;
 
-  @SerializedName("events")
+  @JsonProperty("events")
   private List<String> events;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private WebhookStatus status;
 
-  @SerializedName("disabled_reason")
+  @JsonProperty("disabled_reason")
   private WebhookDisabledReason disabledReason;
 
-  @SerializedName("consecutive_fail")
+  @JsonProperty("consecutive_fail")
   private Integer consecutiveFail;
 
-  @SerializedName("last_success_at")
+  @JsonProperty("last_success_at")
   private String lastSuccessAt;
 
-  @SerializedName("last_failure_at")
+  @JsonProperty("last_failure_at")
   private String lastFailureAt;
 
-  @SerializedName("signing_secret")
+  @JsonProperty("signing_secret")
   private String signingSecret;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 }

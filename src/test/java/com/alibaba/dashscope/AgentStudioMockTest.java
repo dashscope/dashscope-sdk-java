@@ -12,9 +12,9 @@ import com.alibaba.dashscope.applications.agentstudio.model.Memory;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryListParam;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.alibaba.dashscope.errors.NotFoundException;
-import com.google.gson.JsonObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -47,14 +47,14 @@ import org.junitpioneer.jupiter.SetEnvironmentVariable;
 @Execution(ExecutionMode.SAME_THREAD)
 public class AgentStudioMockTest {
   private static MockWebServer server;
-  private static JsonObject fixtures;
+  private static JsonNode fixtures;
 
   @BeforeAll
   public static void before() throws Exception {
     server = new MockWebServer();
     server.start();
     byte[] content = Files.readAllBytes(Paths.get("./src/test/resources/agentstudio.json"));
-    fixtures = JsonUtils.parse(new String(content, StandardCharsets.UTF_8));
+    fixtures = AgentStudioJson.mapper().readTree(new String(content, StandardCharsets.UTF_8));
   }
 
   @AfterAll
@@ -62,12 +62,12 @@ public class AgentStudioMockTest {
     server.close();
   }
 
-  private static void enqueue(String fixtureKey) {
+  private static void enqueue(String fixtureKey) throws Exception {
     server.enqueue(
         new MockResponse()
             .setResponseCode(200)
             .addHeader("Content-Type", "application/json")
-            .setBody(JsonUtils.toJson(fixtures.get(fixtureKey).getAsJsonObject())));
+            .setBody(AgentStudioJson.mapper().writeValueAsString(fixtures.get(fixtureKey))));
   }
 
   private AgentStudioClient newClient() {

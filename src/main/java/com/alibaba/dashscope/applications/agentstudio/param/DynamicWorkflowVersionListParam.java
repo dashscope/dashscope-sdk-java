@@ -3,7 +3,8 @@ package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.Builder.Default;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -15,8 +16,8 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 public class DynamicWorkflowVersionListParam extends FlattenHalfDuplexParamBase {
   @Override
-  public JsonObject getHttpBody() {
-    return new JsonObject();
+  public ObjectNode getHttpBody() {
+    return AgentStudioJson.mapper().createObjectNode();
   }
 
   public String toQueryString() {

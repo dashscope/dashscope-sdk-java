@@ -1,7 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -30,90 +30,90 @@ public final class Configs {
       return id == null ? null : builder().id(id).build();
     }
 
-    @SerializedName("id")
+    @JsonProperty("id")
     private String id;
 
     /** Console-only: the public API neither accepts nor returns it. */
-    @SerializedName("name")
+    @JsonProperty("name")
     private String name;
 
-    @SerializedName("temperature")
+    @JsonProperty("temperature")
     private Double temperature;
 
-    @SerializedName("max_tokens")
+    @JsonProperty("max_tokens")
     private Integer maxTokens;
 
-    @SerializedName("enable_thinking")
+    @JsonProperty("enable_thinking")
     private Boolean enableThinking;
 
-    @SerializedName("thinking_budget")
+    @JsonProperty("thinking_budget")
     private Integer thinkingBudget;
   }
 
   @Data
   public static class ToolConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("mcp_server_name")
+    @JsonProperty("mcp_server_name")
     private String mcpServerName;
 
-    @SerializedName("default_config")
+    @JsonProperty("default_config")
     private DefaultConfig defaultConfig;
 
-    @SerializedName("configs")
+    @JsonProperty("configs")
     private List<PerToolConfig> configs;
 
     @Data
     public static class DefaultConfig {
-      @SerializedName("enabled")
+      @JsonProperty("enabled")
       private Boolean enabled;
 
-      @SerializedName("permission_policy")
+      @JsonProperty("permission_policy")
       private PermissionPolicy permissionPolicy;
     }
 
     @Data
     public static class PerToolConfig {
-      @SerializedName("name")
+      @JsonProperty("name")
       private String name;
 
-      @SerializedName("enabled")
+      @JsonProperty("enabled")
       private Boolean enabled;
 
-      @SerializedName("permission_policy")
+      @JsonProperty("permission_policy")
       private PermissionPolicy permissionPolicy;
 
       /**
        * Per-tool parameters, e.g. {@code knowledge_application_id} for the {@code
        * search_knowledgebases} knowledge-retrieval tool. Serialized only when set.
        */
-      @SerializedName("params")
+      @JsonProperty("params")
       private Map<String, Object> params;
     }
   }
 
   @Data
   public static class SkillConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("skill_id")
+    @JsonProperty("skill_id")
     private String skillId;
 
-    @SerializedName("version")
+    @JsonProperty("version")
     private String version;
   }
 
   @Data
   public static class McpServerConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("name")
+    @JsonProperty("name")
     private String name;
 
-    @SerializedName("url")
+    @JsonProperty("url")
     private String url;
   }
 
@@ -123,16 +123,16 @@ public final class Configs {
    */
   @Data
   public static class MultiAgentConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("agents")
+    @JsonProperty("agents")
     private List<RosterEntry> agents;
 
-    @SerializedName("workflows")
+    @JsonProperty("workflows")
     private WorkflowConfig workflows;
 
-    @SerializedName("reuse_workflows")
+    @JsonProperty("reuse_workflows")
     private ReuseWorkflowsConfig reuseWorkflows;
 
     /**
@@ -141,76 +141,76 @@ public final class Configs {
      */
     @Data
     public static class RosterEntry {
-      @SerializedName("type")
+      @JsonProperty("type")
       private String type;
 
-      @SerializedName("id")
+      @JsonProperty("id")
       private String id;
 
-      @SerializedName("version")
+      @JsonProperty("version")
       private Integer version;
 
-      @SerializedName("name")
+      @JsonProperty("name")
       private String name;
 
-      @SerializedName("description")
+      @JsonProperty("description")
       private String description;
     }
   }
 
   @Data
   public static class PermissionPolicy {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
   }
 
   /** Permission switch for creating or reusing Dynamic Workflows. */
   public enum WorkflowPermissionType {
     /** Allow the configured capability. */
-    @SerializedName("enabled")
+    @JsonProperty("enabled")
     ENABLED,
     /** Disable the configured capability. */
-    @SerializedName("disabled")
+    @JsonProperty("disabled")
     DISABLED
   }
 
   /** Fixed Agent or Workflow version binding; only id and version are sent. */
   @Data
   public static class WorkflowResourceReference {
-    @SerializedName("id")
+    @JsonProperty("id")
     private String id;
 
-    @SerializedName("version")
+    @JsonProperty("version")
     private Integer version;
   }
 
   /** Permission to use the Session's default Agent in an inline Workflow. */
   @Data
   public static class WorkflowInlineAgentsConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private WorkflowPermissionType type;
   }
 
   /** Inline script creation permissions; omitted settings retain server defaults. */
   @Data
   public static class WorkflowConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private WorkflowPermissionType type;
 
-    @SerializedName("inline_agents")
+    @JsonProperty("inline_agents")
     private WorkflowInlineAgentsConfig inlineAgents;
 
-    @SerializedName("predefined_agents")
+    @JsonProperty("predefined_agents")
     private List<WorkflowResourceReference> predefinedAgents;
   }
 
   /** Permission to reuse the listed fixed published Workflow versions. */
   @Data
   public static class ReuseWorkflowsConfig {
-    @SerializedName("type")
+    @JsonProperty("type")
     private WorkflowPermissionType type;
 
-    @SerializedName("workflows")
+    @JsonProperty("workflows")
     private List<WorkflowResourceReference> workflows;
   }
 }

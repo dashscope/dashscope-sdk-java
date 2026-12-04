@@ -2,8 +2,9 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder.Default;
@@ -32,25 +33,25 @@ public class SessionUpdateParam extends FlattenHalfDuplexParamBase {
   }
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
     if (title != null) {
-      body.addProperty("title", title);
+      body.put("title", title);
     }
     if (metadata != null) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.set("metadata", AgentStudioJson.mapper().valueToTree(metadata));
     }
     if (vaultIds != null) {
-      body.add("vault_ids", JsonUtils.toJsonElement(vaultIds));
+      body.set("vault_ids", AgentStudioJson.mapper().valueToTree(vaultIds));
     }
     if (environmentVariables != null) {
-      body.add("environment_variables", JsonUtils.toJsonElement(environmentVariables));
+      body.set("environment_variables", AgentStudioJson.mapper().valueToTree(environmentVariables));
     }
     if (agent != null) {
-      body.add("agent", SessionAgent.toJsonElement(agent));
+      body.set("agent", AgentBridge.toJsonNode(SessionAgent.toJsonElement(agent)));
     }
     if (mcpConfigs != null) {
-      body.add("mcp_configs", JsonUtils.toJsonElement(mcpConfigs));
+      body.set("mcp_configs", AgentStudioJson.mapper().valueToTree(mcpConfigs));
     }
     addExtraBody(body);
     return body;

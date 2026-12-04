@@ -161,8 +161,9 @@ public final class DashScopeClient implements AutoCloseable {
    * AgentStudio management plane (design §7): one implementation under {@code
    * applications.agentstudio}, shared by both generations and excluded from the 4.0 legacy cleanup.
    * Created lazily because endpoint resolution requires a workspace or {@code
-   * DASHSCOPE_AGENTSTUDIO_URL}, and the subarea allocates its own HTTP clients. Errors use the 3.0
-   * unchecked exception family; the 3.0 {@code baseUrl} does not apply here.
+   * DASHSCOPE_AGENTSTUDIO_URL}. The mounted client derives from this client's transport (same
+   * connection pool and interceptor chain); the 3.0 {@code baseUrl} does not apply to its endpoint
+   * resolution. Errors use the 3.0 unchecked exception family.
    */
   public AgentStudioClient agentStudio() {
     AgentStudioClient c = agentStudio;
@@ -170,9 +171,7 @@ public final class DashScopeClient implements AutoCloseable {
       synchronized (this) {
         c = agentStudio;
         if (c == null) {
-          c =
-              new AgentStudioClient(
-                  config.getApiKey(), null, config.getWorkspace(), config.getRegion(), null);
+          c = new AgentStudioClient(transport, config);
           agentStudio = c;
         }
       }

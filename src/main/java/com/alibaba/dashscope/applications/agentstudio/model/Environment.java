@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
 import lombok.Data;
@@ -11,74 +11,74 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Environment extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("name")
+  @JsonProperty("name")
   private String name;
 
-  @SerializedName("description")
+  @JsonProperty("description")
   private String description;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("config")
+  @JsonProperty("config")
   private Config config;
 
-  @SerializedName("metadata")
+  @JsonProperty("metadata")
   private Map<String, String> metadata;
 
-  @SerializedName("scope")
+  @JsonProperty("scope")
   private String scope;
 
-  @SerializedName("archived_at")
+  @JsonProperty("archived_at")
   private String archivedAt;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 
   @Data
   public static class Config {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("networking")
+    @JsonProperty("networking")
     private Networking networking;
 
-    @SerializedName("packages")
+    @JsonProperty("packages")
     private Packages packages;
 
     @Data
     public static class Networking {
-      @SerializedName("type")
+      @JsonProperty("type")
       private String type;
     }
 
     @Data
     public static class Packages {
-      @SerializedName("apt")
+      @JsonProperty("apt")
       private List<String> apt;
 
-      @SerializedName("gem")
+      @JsonProperty("gem")
       private List<String> gem;
 
-      @SerializedName("pip")
+      @JsonProperty("pip")
       private List<String> pip;
 
-      @SerializedName("cargo")
+      @JsonProperty("cargo")
       private List<String> cargo;
 
-      @SerializedName("go")
+      @JsonProperty("go")
       private List<String> go;
 
-      @SerializedName("npm")
+      @JsonProperty("npm")
       private List<String> npm;
     }
   }

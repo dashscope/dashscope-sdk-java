@@ -1,7 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.param;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NonNull;
@@ -12,14 +12,14 @@ public class DeploymentResourceParam {
   public static final String TYPE_FILE = "file";
 
   @NonNull
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
   @NonNull
-  @SerializedName("file_id")
+  @JsonProperty("file_id")
   private String fileId;
 
   @NonNull
-  @SerializedName("mount_path")
+  @JsonProperty("mount_path")
   private String mountPath;
 }

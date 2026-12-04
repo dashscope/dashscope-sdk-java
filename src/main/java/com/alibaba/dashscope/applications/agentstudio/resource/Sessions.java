@@ -1,10 +1,6 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.model.AgentStudioDeletionStatus;
 import com.alibaba.dashscope.applications.agentstudio.model.Session;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
@@ -12,30 +8,28 @@ import com.alibaba.dashscope.applications.agentstudio.param.SessionCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.utils.StringUtils;
+import com.alibaba.dashscope.transport.HttpTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Sessions {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final HttpTransport transport;
   private final SessionEvents events;
   private final SessionResources resources;
   private final SessionThreads threads;
 
   public Sessions(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
-    this.events = new SessionEvents(baseUrl, connectionOptions, apiKey);
-    this.resources = new SessionResources(baseUrl, connectionOptions, apiKey);
-    this.threads = new SessionThreads(baseUrl, connectionOptions, apiKey);
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public Sessions(HttpTransport transport) {
+    this.transport = transport;
+    this.events = new SessionEvents(transport);
+    this.resources = new SessionResources(transport);
+    this.threads = new SessionThreads(transport);
   }
 
   public SessionEvents events() {
@@ -87,10 +81,8 @@ public final class Sessions {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(HttpMethod.POST, "sessions", baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Session.class));
+    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, "sessions", param))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.class));
   }
 
   public CompletableFuture<Session> retrieveAsync(String sessionId) {
@@ -102,18 +94,11 @@ public final class Sessions {
     if (sessionId == null || sessionId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("sessionId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, StringUtils.format("sessions/%s", sessionId), baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Session.class));
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.get(
+                    transport, String.format("sessions/%s", sessionId), apiKey, headers))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.class));
   }
 
   public CompletableFuture<Session> updateAsync(String sessionId, SessionUpdateParam param) {
@@ -123,11 +108,9 @@ public final class Sessions {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("sessions/%s", sessionId), baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Session.class));
+    return AsyncHelper.supplyAsync(
+            () -> AgentStudioHttp.post(transport, String.format("sessions/%s", sessionId), param))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.class));
   }
 
   public CompletableFuture<CursorPage<Session>> listAsync(SessionListParam param) {
@@ -136,13 +119,11 @@ public final class Sessions {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "sessions" : "sessions?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<Session>>() {}.getType();
-              CursorPage<Session> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<Session> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -164,12 +145,13 @@ public final class Sessions {
     if (sessionId == null || sessionId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("sessionId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("sessions/%s/archive", sessionId), baseUrl);
-    return AsyncHelper.callAsync(
-            api, AgentStudioConstants.withApiKey(apiKey, SessionUpdateParam.builder().build()), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Session.class));
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.post(
+                    transport,
+                    String.format("sessions/%s/archive", sessionId),
+                    SessionUpdateParam.builder().build()))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.class));
   }
 
   public CompletableFuture<AgentStudioDeletionStatus> deleteAsync(String sessionId) {
@@ -181,17 +163,10 @@ public final class Sessions {
     if (sessionId == null || sessionId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("sessionId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.DELETE, StringUtils.format("sessions/%s", sessionId), baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, AgentStudioDeletionStatus.class));
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.delete(
+                    transport, String.format("sessions/%s", sessionId), apiKey, headers))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 }

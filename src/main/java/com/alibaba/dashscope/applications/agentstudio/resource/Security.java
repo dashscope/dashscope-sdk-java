@@ -1,31 +1,26 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SecurityListAgentLogsParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
+import com.alibaba.dashscope.transport.HttpTransport;
 import com.google.gson.annotations.SerializedName;
-import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 public final class Security {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final HttpTransport transport;
 
   public Security(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public Security(HttpTransport transport) {
+    this.transport = transport;
   }
 
   // ── sync ──
@@ -41,11 +36,9 @@ public final class Security {
   // ── async ──
 
   public CompletableFuture<SecurityOverview> overviewAsync() {
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(HttpMethod.GET, "security/overview", baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, SecurityOverview.class));
+    return AsyncHelper.supplyAsync(
+            () -> AgentStudioHttp.get(transport, "security/overview", null, null))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, SecurityOverview.class));
   }
 
   public CompletableFuture<SecurityAlertList> listAgentLogsAsync(SecurityListAgentLogsParam param) {
@@ -54,10 +47,8 @@ public final class Security {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "security/agent_logs" : "security/agent_logs?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, SecurityAlertList.class));
+    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, SecurityAlertList.class));
   }
 
   @Data

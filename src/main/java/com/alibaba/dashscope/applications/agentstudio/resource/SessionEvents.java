@@ -1,64 +1,35 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
+import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
-import com.alibaba.dashscope.applications.agentstudio.exception.NoApiKeyException;
 import com.alibaba.dashscope.applications.agentstudio.message.Message;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventSendParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.DashScopeHeaders;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.utils.ApiKey;
-import com.alibaba.dashscope.applications.agentstudio.utils.StringUtils;
-import com.google.gson.JsonElement;
+import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.sse.SseStream;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import java.io.Closeable;
 import java.lang.reflect.Type;
-import java.util.HashMap;
+import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
 
 public final class SessionEvents implements Closeable {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
+  private final HttpTransport transport;
   private final String apiKey;
-  private final OkHttpClient streamClientTemplate;
 
   public SessionEvents(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
-    this.streamClientTemplate =
-        new OkHttpClient.Builder()
-            .connectTimeout(AgentStudioConstants.DEFAULT_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .readTimeout(AgentStudioConstants.DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .writeTimeout(AgentStudioConstants.DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .build();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
-  private String resolveStreamBaseUrl() {
-    if (baseUrl != null && !baseUrl.isEmpty()) {
-      return baseUrl;
-    }
-    String envUrl = System.getenv(AgentStudioConstants.ENV_BASE_URL);
-    if (envUrl == null || envUrl.isEmpty()) {
-      envUrl = System.getenv(AgentStudioConstants.ENV_BASE_URL_ALT);
-    }
-    if (envUrl != null && !envUrl.isEmpty()) {
-      return envUrl;
-    }
-    return AgentStudioConstants.defaultHttpBaseUrl();
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public SessionEvents(HttpTransport transport) {
+    this.transport = transport;
+    this.apiKey = transport.config().getApiKey();
   }
 
   public JsonObject send(String sessionId, List<JsonObject> events) {
@@ -77,19 +48,12 @@ public final class SessionEvents implements Closeable {
       return AsyncHelper.failedFuture(
           new IllegalArgumentException("events must contain at least 1 entry"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("sessions/%s/events", sessionId), baseUrl);
     SessionEventSendParam param = SessionEventSendParam.builder().input(events).build();
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(
-            result -> {
-              Object output = result.getOutput();
-              if (output instanceof JsonElement && ((JsonElement) output).isJsonObject()) {
-                return ((JsonElement) output).getAsJsonObject();
-              }
-              return new JsonObject();
-            });
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.post(
+                    transport, String.format("sessions/%s/events", sessionId), param))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }
 
   public CompletableFuture<CursorPage<Message>> listAsync(
@@ -101,16 +65,15 @@ public final class SessionEvents implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
     String query = param.toQueryString();
-    String path = StringUtils.format("sessions/%s/events", sessionId);
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, query.isEmpty() ? path : path + "?" + query, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    String path = String.format("sessions/%s/events", sessionId);
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.get(
+                    transport, query.isEmpty() ? path : path + "?" + query, null, null))
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<Message>>() {}.getType();
-              CursorPage<Message> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<Message> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -149,50 +112,32 @@ public final class SessionEvents implements Closeable {
     return stream(sessionId, eventDeltas, AgentStudioConstants.DEFAULT_TIMEOUT_MS);
   }
 
+  /**
+   * Open the SSE stream on the shared transport: the read timeout equals {@code timeoutMs} (no
+   * whole-call timeout), auth/telemetry headers ride the 3.0 interceptor chain, and open failures
+   * (non-2xx) raise the 3.0 unchecked family before the stream is constructed.
+   */
   public AgentStudioEventStream stream(String sessionId, List<String> eventDeltas, long timeoutMs) {
-    String url = resolveStreamBaseUrl();
-    if (!url.endsWith("/")) {
-      url += "/";
-    }
-    url += StringUtils.format("sessions/%s/events/stream", sessionId);
+    String path = String.format("/sessions/%s/events/stream", sessionId);
     if (eventDeltas != null && !eventDeltas.isEmpty()) {
       StringBuilder qs = new StringBuilder("?");
       for (int i = 0; i < eventDeltas.size(); i++) {
         if (i > 0) qs.append("&");
         qs.append("event_deltas[]=").append(eventDeltas.get(i));
       }
-      url += qs;
+      path += qs;
     }
-
-    String resolvedKey = resolveApiKey();
-    OkHttpClient client =
-        streamClientTemplate.newBuilder().readTimeout(timeoutMs, TimeUnit.MILLISECONDS).build();
-
-    Request.Builder requestBuilder =
-        new Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer " + resolvedKey)
-            .header("Accept", "text/event-stream");
-    for (Map.Entry<String, String> entry :
-        DashScopeHeaders.sdkTrackingHeaders(AgentStudioConstants.SDK_MODULE).entrySet()) {
-      requestBuilder.header(entry.getKey(), entry.getValue());
+    RequestOptions.Builder options = RequestOptions.builder().timeout(Duration.ofMillis(timeoutMs));
+    if (apiKey != null) {
+      options.apiKey(apiKey);
     }
-    Request request = requestBuilder.get().build();
-
-    return new AgentStudioEventStream(client, request, timeoutMs);
+    SseStream sse = transport.executeGetStream(path, null, AgentStudioHttp.MODULE, options.build());
+    return new AgentStudioEventStream(sse, timeoutMs);
   }
 
+  /**
+   * No-op: the stream rides the shared transport whose lifecycle is governed by the owning client.
+   */
   @Override
-  public void close() {
-    streamClientTemplate.dispatcher().executorService().shutdown();
-    streamClientTemplate.connectionPool().evictAll();
-  }
-
-  private String resolveApiKey() {
-    try {
-      return ApiKey.getApiKey(this.apiKey);
-    } catch (NoApiKeyException e) {
-      throw AgentStudioErrors.translate(e);
-    }
-  }
+  public void close() {}
 }

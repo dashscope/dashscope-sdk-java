@@ -4,8 +4,8 @@ package com.alibaba.dashscope.applications.agentstudio.model;
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ModelConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.gson.JsonObject;
-import com.google.gson.annotations.SerializedName;
 import java.util.List;
 import java.util.Map;
 import lombok.Data;
@@ -14,55 +14,55 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Session extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("title")
+  @JsonProperty("title")
   private String title;
 
-  @SerializedName("agent")
+  @JsonProperty("agent")
   private SessionAgent agent;
 
-  @SerializedName("environment_id")
+  @JsonProperty("environment_id")
   private String environmentId;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("stop_reason")
+  @JsonProperty("stop_reason")
   private StopReason stopReason;
 
-  @SerializedName("resources")
+  @JsonProperty("resources")
   private List<JsonObject> resources;
 
-  @SerializedName("metadata")
+  @JsonProperty("metadata")
   private Map<String, String> metadata;
 
-  @SerializedName("vault_ids")
+  @JsonProperty("vault_ids")
   private List<String> vaultIds;
 
-  @SerializedName("environment_variables")
+  @JsonProperty("environment_variables")
   private Map<String, String> environmentVariables;
 
-  @SerializedName("mcp_configs")
+  @JsonProperty("mcp_configs")
   private List<Map<String, Object>> mcpConfigs;
 
-  @SerializedName("stats")
+  @JsonProperty("stats")
   private Stats stats;
 
-  @SerializedName("usage")
+  @JsonProperty("usage")
   private Usage usage;
 
-  @SerializedName("archived_at")
+  @JsonProperty("archived_at")
   private String archivedAt;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 
   public String getAgentId() {
@@ -77,40 +77,40 @@ public class Session extends FlattenResultBase {
 
   @Data
   public static class SessionAgent {
-    @SerializedName("id")
+    @JsonProperty("id")
     private String id;
 
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("version")
+    @JsonProperty("version")
     private Integer version;
 
-    @SerializedName("name")
+    @JsonProperty("name")
     private String name;
 
-    @SerializedName("description")
+    @JsonProperty("description")
     private String description;
 
-    @SerializedName("model")
+    @JsonProperty("model")
     private ModelConfig model;
 
-    @SerializedName("system")
+    @JsonProperty("system")
     private String system;
 
-    @SerializedName("tools")
+    @JsonProperty("tools")
     private List<ToolConfig> tools;
   }
 
   @Data
   public static class StopReason {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("pending_batch_id")
+    @JsonProperty("pending_batch_id")
     private String pendingBatchId;
 
-    @SerializedName("pending_call_ids")
+    @JsonProperty("pending_call_ids")
     private List<String> pendingCallIds;
   }
 
@@ -126,119 +126,119 @@ public class Session extends FlattenResultBase {
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class SessionResource extends FlattenResultBase {
-    @SerializedName("id")
+    @JsonProperty("id")
     private String id;
 
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("file_id")
+    @JsonProperty("file_id")
     private String fileId;
 
-    @SerializedName("memory_store_id")
+    @JsonProperty("memory_store_id")
     private String memoryStoreId;
 
-    @SerializedName("provider")
+    @JsonProperty("provider")
     private String provider;
 
-    @SerializedName("entity_id")
+    @JsonProperty("entity_id")
     private String entityId;
 
-    @SerializedName("project_ids")
+    @JsonProperty("project_ids")
     private List<String> projectIds;
 
-    @SerializedName("profile_schema")
+    @JsonProperty("profile_schema")
     private String profileSchema;
 
-    @SerializedName("access")
+    @JsonProperty("access")
     private String access;
 
-    @SerializedName("instructions")
+    @JsonProperty("instructions")
     private String instructions;
 
-    @SerializedName("name")
+    @JsonProperty("name")
     private String name;
 
-    @SerializedName("description")
+    @JsonProperty("description")
     private String description;
 
-    @SerializedName("mount_path")
+    @JsonProperty("mount_path")
     private String mountPath;
 
-    @SerializedName("region")
+    @JsonProperty("region")
     private String region;
 
-    @SerializedName("bucket")
+    @JsonProperty("bucket")
     private String bucket;
 
-    @SerializedName("oss_path")
+    @JsonProperty("oss_path")
     private String ossPath;
 
-    @SerializedName("created_at")
+    @JsonProperty("created_at")
     private String createdAt;
 
-    @SerializedName("updated_at")
+    @JsonProperty("updated_at")
     private String updatedAt;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class SessionThread extends FlattenResultBase {
-    @SerializedName("id")
+    @JsonProperty("id")
     private String id;
 
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("session_id")
+    @JsonProperty("session_id")
     private String sessionId;
 
-    @SerializedName("parent_thread_id")
+    @JsonProperty("parent_thread_id")
     private String parentThreadId;
 
-    @SerializedName("agent")
+    @JsonProperty("agent")
     private Map<String, Object> agent;
 
-    @SerializedName("status")
+    @JsonProperty("status")
     private String status;
 
-    @SerializedName("created_at")
+    @JsonProperty("created_at")
     private String createdAt;
 
-    @SerializedName("updated_at")
+    @JsonProperty("updated_at")
     private String updatedAt;
 
-    @SerializedName("archived_at")
+    @JsonProperty("archived_at")
     private String archivedAt;
   }
 
   @Data
   public static class Usage {
-    @SerializedName("input_tokens")
+    @JsonProperty("input_tokens")
     private Long inputTokens;
 
-    @SerializedName("output_tokens")
+    @JsonProperty("output_tokens")
     private Long outputTokens;
 
-    @SerializedName("cache_creation_input_tokens")
+    @JsonProperty("cache_creation_input_tokens")
     private Long cacheCreationInputTokens;
 
-    @SerializedName("cache_read_input_tokens")
+    @JsonProperty("cache_read_input_tokens")
     private Long cacheReadInputTokens;
 
-    @SerializedName("cache_creation")
+    @JsonProperty("cache_creation")
     private Long cacheCreation;
 
-    @SerializedName("speed")
+    @JsonProperty("speed")
     private Double speed;
   }
 
   @Data
   public static class Stats {
-    @SerializedName("active_seconds")
+    @JsonProperty("active_seconds")
     private Double activeSeconds;
 
-    @SerializedName("duration_seconds")
+    @JsonProperty("duration_seconds")
     private Double durationSeconds;
   }
 }

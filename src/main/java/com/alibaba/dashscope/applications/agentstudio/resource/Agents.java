@@ -1,10 +1,6 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.model.Agent;
 import com.alibaba.dashscope.applications.agentstudio.model.AgentVersion;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
@@ -12,24 +8,22 @@ import com.alibaba.dashscope.applications.agentstudio.param.AgentCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.utils.StringUtils;
+import com.alibaba.dashscope.transport.HttpTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Agents {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final HttpTransport transport;
 
   public Agents(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public Agents(HttpTransport transport) {
+    this.transport = transport;
   }
 
   public Agent create(AgentCreateParam param) {
@@ -78,10 +72,8 @@ public final class Agents {
     } catch (IllegalArgumentException e) {
       return AsyncHelper.failedFuture(e);
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(HttpMethod.POST, "agents", baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Agent.class));
+    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, "agents", param))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
   public CompletableFuture<Agent> retrieveAsync(String agentId) {
@@ -102,20 +94,12 @@ public final class Agents {
     if (agentId == null || agentId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("agentId is required!"));
     }
-    String path = StringUtils.format("agents/%s", agentId);
-    if (version != null) {
-      path += "?version=" + version;
-    }
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Agent.class));
+    String path =
+        version != null
+            ? String.format("agents/%s?version=%d", agentId, version)
+            : String.format("agents/%s", agentId);
+    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, apiKey, headers))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
   public CompletableFuture<Agent> updateAsync(String agentId, AgentUpdateParam param) {
@@ -130,11 +114,9 @@ public final class Agents {
     } catch (IllegalArgumentException e) {
       return AsyncHelper.failedFuture(e);
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("agents/%s", agentId), baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Agent.class));
+    return AsyncHelper.supplyAsync(
+            () -> AgentStudioHttp.post(transport, String.format("agents/%s", agentId), param))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
   public CompletableFuture<CursorPage<Agent>> listAsync(AgentListParam param) {
@@ -143,13 +125,11 @@ public final class Agents {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "agents" : "agents?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<Agent>>() {}.getType();
-              CursorPage<Agent> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<Agent> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -166,12 +146,13 @@ public final class Agents {
     if (agentId == null || agentId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("agentId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("agents/%s/archive", agentId), baseUrl);
-    return AsyncHelper.callAsync(
-            api, AgentStudioConstants.withApiKey(apiKey, AgentUpdateParam.builder().build()), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Agent.class));
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.post(
+                    transport,
+                    String.format("agents/%s/archive", agentId),
+                    AgentUpdateParam.builder().build()))
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
   public CompletableFuture<CursorPage<AgentVersion>> listVersionsAsync(
@@ -180,16 +161,15 @@ public final class Agents {
       return AsyncHelper.failedFuture(new IllegalArgumentException("agentId is required!"));
     }
     String query = param != null ? param.toQueryString() : "";
-    String path = StringUtils.format("agents/%s/versions", agentId);
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, query.isEmpty() ? path : path + "?" + query, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    String path = String.format("agents/%s/versions", agentId);
+    return AsyncHelper.supplyAsync(
+            () ->
+                AgentStudioHttp.get(
+                    transport, query.isEmpty() ? path : path + "?" + query, null, null))
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<AgentVersion>>() {}.getType();
-              CursorPage<AgentVersion> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<AgentVersion> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listVersionsAsync(

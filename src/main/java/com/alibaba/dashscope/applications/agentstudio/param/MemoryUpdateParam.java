@@ -2,7 +2,8 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.Builder.Default;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -24,16 +25,16 @@ public class MemoryUpdateParam extends FlattenHalfDuplexParamBase {
   @Default private String contentSha256 = null;
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
     if (path != null) {
-      body.addProperty("path", path);
+      body.put("path", path);
     }
     if (content != null) {
-      body.addProperty("content", content);
+      body.put("content", content);
     }
     if (contentSha256 != null) {
-      body.addProperty("content_sha256", contentSha256);
+      body.put("content_sha256", contentSha256);
     }
     addExtraBody(body);
     return body;

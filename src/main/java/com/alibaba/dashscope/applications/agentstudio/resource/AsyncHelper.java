@@ -1,43 +1,18 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.DashScopeResult;
-import com.alibaba.dashscope.applications.agentstudio.common.ResultCallback;
-import com.alibaba.dashscope.applications.agentstudio.protocol.ServiceOption;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Supplier;
 
+/** Async plumbing for AgentStudio resources (validation failures and join-unwrapping). */
 final class AsyncHelper {
 
   private AsyncHelper() {}
 
-  static CompletableFuture<DashScopeResult> callAsync(
-      GeneralApi<HalfDuplexParamBase> api, HalfDuplexParamBase param, ServiceOption opt) {
-    CompletableFuture<DashScopeResult> future = new CompletableFuture<>();
-    try {
-      api.call(
-          param,
-          opt,
-          new ResultCallback<DashScopeResult>() {
-            @Override
-            public void onEvent(DashScopeResult result) {
-              future.complete(result);
-            }
-
-            @Override
-            public void onComplete() {}
-
-            @Override
-            public void onError(Exception e) {
-              future.completeExceptionally(AgentStudioErrors.translate(e));
-            }
-          });
-    } catch (Exception e) {
-      future.completeExceptionally(AgentStudioErrors.translate(e));
-    }
-    return future;
+  /** Run a transport call on the common pool; transport errors surface via the future. */
+  static <T> CompletableFuture<T> supplyAsync(Supplier<T> supplier) {
+    return CompletableFuture.supplyAsync(supplier);
   }
 
   static <T> CompletableFuture<T> failedFuture(Throwable ex) {

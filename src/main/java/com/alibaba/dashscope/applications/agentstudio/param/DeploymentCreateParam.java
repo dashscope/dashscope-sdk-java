@@ -2,8 +2,10 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonArray;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.gson.JsonObject;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,45 +32,45 @@ public class DeploymentCreateParam extends FlattenHalfDuplexParamBase {
   @Default private Map<String, String> metadata = null;
 
   @Override
-  public JsonObject getHttpBody() {
-    JsonObject body = new JsonObject();
-    body.addProperty("name", name);
+  public ObjectNode getHttpBody() {
+    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    body.put("name", name);
     if (description != null) {
-      body.addProperty("description", description);
+      body.put("description", description);
     }
-    body.add("agent", JsonUtils.toJsonElement(agent));
+    body.set("agent", AgentStudioJson.mapper().valueToTree(agent));
     if (environmentId != null) {
-      body.addProperty("environment_id", environmentId);
+      body.put("environment_id", environmentId);
     }
     if (schedule != null) {
-      body.add("schedule", JsonUtils.toJsonElement(schedule));
+      body.set("schedule", AgentStudioJson.mapper().valueToTree(schedule));
     }
-    JsonArray events = new JsonArray();
+    ArrayNode events = AgentStudioJson.mapper().createArrayNode();
     for (JsonObject event : initialEvents) {
-      events.add(event);
+      events.add(AgentBridge.toJsonNode(event));
     }
-    body.add("initial_events", events);
+    body.set("initial_events", events);
     if (resources != null) {
-      JsonArray resourceItems = new JsonArray();
+      ArrayNode resourceItems = AgentStudioJson.mapper().createArrayNode();
       for (DeploymentResourceParam resource : resources) {
-        resourceItems.add(JsonUtils.toJsonElement(resource));
+        resourceItems.add(AgentStudioJson.mapper().valueToTree(resource));
       }
-      body.add("resources", resourceItems);
+      body.set("resources", resourceItems);
     }
     if (vaultIds != null) {
-      JsonArray vaultItems = new JsonArray();
+      ArrayNode vaultItems = AgentStudioJson.mapper().createArrayNode();
       for (String vaultId : vaultIds) {
         vaultItems.add(vaultId);
       }
-      body.add("vault_ids", vaultItems);
+      body.set("vault_ids", vaultItems);
     }
     if (environmentVariables != null) {
-      body.add(
+      body.set(
           "environment_variables",
-          JsonUtils.toJsonElement(new LinkedHashMap<>(environmentVariables)));
+          AgentStudioJson.mapper().valueToTree(new LinkedHashMap<>(environmentVariables)));
     }
     if (metadata != null) {
-      body.add("metadata", JsonUtils.toJsonElement(new LinkedHashMap<>(metadata)));
+      body.set("metadata", AgentStudioJson.mapper().valueToTree(new LinkedHashMap<>(metadata)));
     }
     addExtraBody(body);
     return body;

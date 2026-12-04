@@ -1,27 +1,27 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 /** Delivery information attached to an endpoint event. */
 @Data
 public class WebhookDelivery {
-  @SerializedName("webhook_id")
+  @JsonProperty("webhook_id")
   private String webhookId;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private WebhookDeliveryStatus status;
 
-  @SerializedName("attempt_count")
+  @JsonProperty("attempt_count")
   private Integer attemptCount;
 
-  @SerializedName("delivery_at")
+  @JsonProperty("delivery_at")
   private String deliveryAt;
 
-  @SerializedName("finish_at")
+  @JsonProperty("finish_at")
   private String finishAt;
 
-  @SerializedName("failure_reason")
+  @JsonProperty("failure_reason")
   private String failureReason;
 }
