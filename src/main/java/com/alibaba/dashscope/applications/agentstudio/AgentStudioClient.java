@@ -61,12 +61,7 @@ public class AgentStudioClient implements Closeable {
             resolveBaseUrl(baseUrl, workspace, region), apiKey, connectionOptions));
   }
 
-  /**
-   * Mounted mode (used by {@code DashScopeClient.agentStudio()}): derives from the parent client's
-   * transport so both share one connection pool and interceptor chain. Endpoint resolution keeps
-   * the agentstudio chain — the parent's 3.0 {@code baseUrl} does not apply. Internal use; not part
-   * of the stable surface.
-   */
+  /** Mounted mode: derives from the parent client's transport. Internal, not stable surface. */
   public AgentStudioClient(HttpTransport parentTransport, ResolvedConfig parentConfig) {
     this(
         resolveBaseUrl(null, parentConfig.getWorkspace(), parentConfig.getRegion()),

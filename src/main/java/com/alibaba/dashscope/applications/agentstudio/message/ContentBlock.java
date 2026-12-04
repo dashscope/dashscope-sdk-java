@@ -1,6 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.message;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,109 +16,109 @@ import lombok.EqualsAndHashCode;
 
 @Data
 public abstract class ContentBlock {
-  @com.fasterxml.jackson.annotation.JsonProperty("type")
+  @JsonProperty("type")
   private String type;
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Text extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("text")
+    @JsonProperty("text")
     private String text;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("citations")
+    @JsonProperty("citations")
     private List<Citation> citations;
   }
 
   @Data
   public static class Citation {
-    @com.fasterxml.jackson.annotation.JsonProperty("url")
+    @JsonProperty("url")
     private String url;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("title")
+    @JsonProperty("title")
     private String title;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("cited_text")
+    @JsonProperty("cited_text")
     private String citedText;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Image extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("image_url")
+    @JsonProperty("image_url")
     private String imageUrl;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("file_id")
+    @JsonProperty("file_id")
     private String fileId;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("image_data")
+    @JsonProperty("image_data")
     private String imageData;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("media_type")
+    @JsonProperty("media_type")
     private String mediaType;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Audio extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("data")
+    @JsonProperty("data")
     private String data;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("format")
+    @JsonProperty("format")
     private String format;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("file_id")
+    @JsonProperty("file_id")
     private String fileId;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class DataContent extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("data")
+    @JsonProperty("data")
     private JsonObject data;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("name")
+    @JsonProperty("name")
     private String name;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("title")
+    @JsonProperty("title")
     private String title;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("context")
+    @JsonProperty("context")
     private String context;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class File extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("file_url")
+    @JsonProperty("file_url")
     private String fileUrl;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("file_id")
+    @JsonProperty("file_id")
     private String fileId;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("file_data")
+    @JsonProperty("file_data")
     private String fileData;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("media_type")
+    @JsonProperty("media_type")
     private String mediaType;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("filename")
+    @JsonProperty("filename")
     private String filename;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Refusal extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("refusal")
+    @JsonProperty("refusal")
     private String refusal;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Error extends ContentBlock {
-    @com.fasterxml.jackson.annotation.JsonProperty("error_code")
+    @JsonProperty("error_code")
     private String errorCode;
 
-    @com.fasterxml.jackson.annotation.JsonProperty("message")
+    @JsonProperty("message")
     private String message;
   }
 

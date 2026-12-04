@@ -18,12 +18,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The agentstudio session event stream: one daemon reader thread drains the transport's {@link
- * SseStream} into a queue, and the consumer polls with an event-level deadline — {@code
- * ApiTimeoutException("No event received within Xms")} fires when no <em>event</em> arrives within
- * {@code timeoutMs}, even if the server keeps sending SSE comment lines or frames the stream
- * filters out. Single-pass: the queue drains into one reader; a second {@code iterator()} pass
- * fails. Open failures (non-2xx) are raised by the transport before the stream is constructed.
+ * The agentstudio session event stream: a daemon reader thread drains the transport's {@link
+ * SseStream} into a queue; the consumer polls with an event-level deadline, so keep-alive comments
+ * and filtered frames never postpone the timeout. Single-pass; open failures raise before
+ * construction.
  */
 @Slf4j
 public class AgentStudioEventStream implements Iterable<Message>, Closeable {
@@ -47,11 +45,7 @@ public class AgentStudioEventStream implements Iterable<Message>, Closeable {
     this.reader.start();
   }
 
-  /**
-   * Producer side: map each {@code data:} frame to a {@link Message} and enqueue it. Never lets a
-   * blocked reader stall the consumer — the poll deadline below fires regardless of what this
-   * thread is doing.
-   */
+  /** Producer side: maps each {@code data:} frame to a {@link Message} and enqueues it. */
   private void drain() {
     try {
       for (JsonNode frame : stream) {
@@ -142,9 +136,8 @@ public class AgentStudioEventStream implements Iterable<Message>, Closeable {
   @Override
   public void close() {
     if (closed.compareAndSet(false, true)) {
-      // Closing the response unblocks an in-flight reader-thread read; the reader swallows the
-      // resulting failure (see drain()). The close itself can race with that read — never let it
-      // throw. POISON wakes a consumer blocked in poll(), presenting close as end-of-stream.
+      // Closing the response unblocks an in-flight reader read; the close itself may race with it.
+      // POISON wakes a consumer blocked in poll().
       try {
         stream.close();
       } catch (RuntimeException e) {

@@ -5,7 +5,7 @@ import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
 import com.alibaba.dashscope.applications.agentstudio.param.SecurityListAgentLogsParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
 import com.alibaba.dashscope.transport.HttpTransport;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.Data;
@@ -54,36 +54,36 @@ public final class Security {
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class SecurityOverview extends FlattenResultBase {
-    @SerializedName("capabilities")
+    @JsonProperty("capabilities")
     private List<SecurityOverview.SecurityCapability> capabilities;
 
-    @SerializedName("protection")
+    @JsonProperty("protection")
     private List<SecurityOverview.SecurityCapability> protection;
 
-    @SerializedName("content_safety")
+    @JsonProperty("content_safety")
     private SecurityOverview.SecurityScanStat contentSafety;
 
-    @SerializedName("file_scan")
+    @JsonProperty("file_scan")
     private SecurityOverview.SecurityScanStat fileScan;
 
-    @SerializedName("skill_scan")
+    @JsonProperty("skill_scan")
     private SecurityOverview.SecurityScanStat skillScan;
 
     @Data
     public static class SecurityCapability {
-      @SerializedName("key")
+      @JsonProperty("key")
       private String key;
 
-      @SerializedName("enabled")
+      @JsonProperty("enabled")
       private Boolean enabled;
     }
 
     @Data
     public static class SecurityScanStat {
-      @SerializedName("hit")
+      @JsonProperty("hit")
       private Long hit;
 
-      @SerializedName("scanned")
+      @JsonProperty("scanned")
       private Long scanned;
     }
   }
@@ -91,72 +91,72 @@ public final class Security {
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class SecurityAlertList extends FlattenResultBase {
-    @SerializedName("stats")
+    @JsonProperty("stats")
     private SecurityAlertList.SecurityAlertStats stats;
 
-    @SerializedName("data")
+    @JsonProperty("data")
     private List<SecurityAlertList.SecurityAlert> data;
 
-    @SerializedName("next_page")
+    @JsonProperty("next_page")
     private String nextPage;
 
     @Data
     public static class SecurityAlertStats {
-      @SerializedName("total")
+      @JsonProperty("total")
       private Long total;
 
-      @SerializedName("high")
+      @JsonProperty("high")
       private Long high;
 
-      @SerializedName("medium")
+      @JsonProperty("medium")
       private Long medium;
 
-      @SerializedName("low")
+      @JsonProperty("low")
       private Long low;
     }
 
     @Data
     public static class SecurityAlert {
-      @SerializedName("alert_id")
+      @JsonProperty("alert_id")
       private String alertId;
 
-      @SerializedName("risk_level")
+      @JsonProperty("risk_level")
       private String riskLevel;
 
-      @SerializedName("risk_name")
+      @JsonProperty("risk_name")
       private String riskName;
 
-      @SerializedName("risk_desc")
+      @JsonProperty("risk_desc")
       private String riskDesc;
 
-      @SerializedName("asset_type")
+      @JsonProperty("asset_type")
       private String assetType;
 
-      @SerializedName("asset_name")
+      @JsonProperty("asset_name")
       private String assetName;
 
-      @SerializedName("app_id")
+      @JsonProperty("app_id")
       private String appId;
 
-      @SerializedName("app_name")
+      @JsonProperty("app_name")
       private String appName;
 
-      @SerializedName("agent_name")
+      @JsonProperty("agent_name")
       private String agentName;
 
-      @SerializedName("status")
+      @JsonProperty("status")
       private String status;
 
-      @SerializedName("source")
+      @JsonProperty("source")
       private String source;
 
-      @SerializedName("check_time")
+      @JsonProperty("check_time")
       private String checkTime;
 
-      @SerializedName("handle_time")
+      @JsonProperty("handle_time")
       private String handleTime;
 
-      @SerializedName("vendor")
+      @JsonProperty("vendor")
       private String vendor;
     }
   }

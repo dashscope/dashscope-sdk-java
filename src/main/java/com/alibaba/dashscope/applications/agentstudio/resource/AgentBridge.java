@@ -20,10 +20,9 @@ import java.math.BigInteger;
 import java.util.Map;
 
 /**
- * Gson-tree <-> Jackson-tree bridge for the public signatures that still expose Gson types
- * (ClientEvents factories, SessionEvents.send's JsonObject list, Message raw-JSON accessors,
- * ContentBlock.DataContent.data). Registered on the AgentStudio mapper so POJO fields declared with
- * Gson types (de)serialize transparently.
+ * Gson-tree <-> Jackson-tree bridge, registered on the AgentStudio mapper so fields declared with
+ * Gson types (Message raw accessors, DataContent.data, the send event list) (de)serialize
+ * transparently.
  */
 public final class AgentBridge {
   private AgentBridge() {}

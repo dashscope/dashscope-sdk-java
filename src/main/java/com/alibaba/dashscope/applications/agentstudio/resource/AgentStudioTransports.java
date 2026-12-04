@@ -16,17 +16,9 @@ import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 
 /**
- * Transport factory bridging the AgentStudio construction surface onto the 3.0 {@link
- * HttpTransport} (design §7: one shared transport stack).
- *
- * <p>Every transport derives from one process-wide legacy-tuned {@link OkHttpClient} — the same
- * pool/dispatcher/timeout knobs the forked 2.x stack used (connect 120s, write 60s, read 300s, pool
- * 32 idle connections for 300s, dispatcher 32/32, HTTP/1.1) — so behavior is unchanged while the
- * 3.0 auth/UA/retry/logging interceptors now run on every call. The module tag is {@code
- * agentstudio}; the 3.0 {@code UserAgentInterceptor} appends its generation marker, reproducing the
- * previous {@code x-dashscope-sdk-client: java-sdk/<version>/agentstudio3} header verbatim.
- *
- * <p>Requests are never auto-retried ({@code maxRetries(0)}), matching the fork's behavior.
+ * Bridges the AgentStudio construction surface onto the 3.0 {@link HttpTransport}. Every transport
+ * derives from one process-wide legacy-tuned {@link OkHttpClient} (connect 120s, write 60s, read
+ * 300s, pool 32, dispatcher 32/32, HTTP/1.1) and never auto-retries, matching the fork's behavior.
  */
 public final class AgentStudioTransports {
   private static final int DEFAULT_POOL_SIZE = 32;
@@ -39,9 +31,9 @@ public final class AgentStudioTransports {
 
   /**
    * Transport for the standalone resource constructors {@code (baseUrl, connectionOptions,
-   * apiKey)}. Falls back to {@link AgentStudioConstants#defaultHttpBaseUrl()} when {@code baseUrl}
-   * is null, mirroring the fork. {@code ConnectionOptions == null} means the legacy defaults.
-   * Internal: mounted mode plumbing, not part of the stable surface.
+   * apiKey)}. Null {@code baseUrl} falls back to {@link AgentStudioConstants#defaultHttpBaseUrl()};
+   * null {@code ConnectionOptions} means the legacy defaults. Internal, not part of the stable
+   * surface.
    */
   public static HttpTransport forResource(String baseUrl, String apiKey, ConnectionOptions opts) {
     ConnectionOptions co = opts != null ? opts : ConnectionOptions.builder().build();
@@ -61,10 +53,7 @@ public final class AgentStudioTransports {
     return new HttpTransport(ConfigResolver.resolve(builder.build()));
   }
 
-  /**
-   * Derive a transport sharing the parent client's pool (the {@code DashScopeClient} mount).
-   * Internal: mounted mode plumbing, not part of the stable surface.
-   */
+  /** Derives a transport sharing the parent client's pool. Internal, not stable surface. */
   public static HttpTransport derive(
       HttpTransport parent, String baseUrl, String apiKey, Duration timeout) {
     ClientOptions.Builder builder =
@@ -75,11 +64,7 @@ public final class AgentStudioTransports {
     return parent.derive(ConfigResolver.resolve(builder.build()));
   }
 
-  /**
-   * Per-resource derived client, matching the fork's {@code getNewOkHttpClient}: custom timeouts
-   * and proxy on top of the shared pool. The HttpTransport constructor re-asserts the read timeout
-   * from the resolved config, which carries the same value.
-   */
+  /** Per-resource client: custom timeouts and proxy on top of the shared pool. */
   private static OkHttpClient derivedClient(ConnectionOptions co) {
     OkHttpClient.Builder builder =
         SHARED_CLIENT

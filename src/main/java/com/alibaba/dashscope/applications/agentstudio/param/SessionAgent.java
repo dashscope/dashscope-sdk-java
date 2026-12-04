@@ -71,11 +71,7 @@ public final class SessionAgent {
     return override;
   }
 
-  /**
-   * Null-preserving view of the AgentStudio mapper, mirroring the former {@code serializeNulls()}
-   * Gson instance: override mappings are passed through verbatim, explicit null values included
-   * (the mapper's own NON_NULL inclusion would drop them).
-   */
+  /** Null-preserving mapper view: overrides pass through verbatim, explicit nulls included. */
   private static final ObjectMapper NULLS_MAPPER =
       AgentStudioJson.mapper().copy().setSerializationInclusion(JsonInclude.Include.ALWAYS);
 

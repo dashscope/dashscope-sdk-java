@@ -3,14 +3,10 @@
 AgentStudio 是托管智能体平台：环境、智能体、会话、事件、文件、记忆库、凭据库、技能、Webhook
 与定时部署。它由 **2.x 与 3.0 两代 SDK 共享**，不在废弃之列。
 
-`client.agentStudio()` 惰性挂载一个共享的 `AgentStudioClient` —— workspace 与 region 从客户端
-配置转发，但 3.0 的 `baseUrl` **不**作用于它；用 `DASHSCOPE_AGENTSTUDIO_URL` 覆盖其端点。挂载的
-client 从父客户端的 transport 派生（共享一个连接池与拦截器链：鉴权、遥测头、脱敏日志），不做
-自动重试；错误使用 3.0 unchecked 异常族。独立构造的 `AgentStudioClient` 则在其全部资源之间共享
-一个 transport。
-
-`ConnectionOptions` 仍用于配置 HTTP 层 —— 代理及 connect/write/read 超时（默认
-120s/60s/300s，可用环境变量调整），独立构造与挂载两种方式均生效。
+`client.agentStudio()` 惰性挂载一个共享的 `AgentStudioClient`。workspace 与 region 从客户端配置
+转发；3.0 的 `baseUrl` **不**作用于它，用 `DASHSCOPE_AGENTSTUDIO_URL` 覆盖端点。全部资源共享一个
+transport（连接池 + 鉴权/日志拦截器），不做自动重试，错误为 3.0 unchecked 异常族。
+`ConnectionOptions` 仍设置代理与 connect/write/read 超时（默认 120s/60s/300s，可用环境变量调整）。
 
 ## 资源
 
@@ -165,13 +161,6 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 
 ## 迁移注记（3.0 底座重平台化）
 
-agentstudio 实现已全面复用 3.0 transport 栈。全部资源构造器、方法签名、模型与错误行为均不变；
-以下针对直接触达内部实现的代码：
-
-- `param.getHttpBody()` 现在返回 Jackson `ObjectNode`（原为 Gson `JsonObject`）——它是参数的
-  请求体序列化入口，不属于稳定 API 面。
-- 暴露 Gson 类型的公开签名（`ClientEvents` 工厂、`SessionEvents.send` 的事件列表、`Message`
-  的原始 JSON 访问器）保持不变。
-- wire 保持兼容：遥测头、请求/响应 JSON 与超时行为逐位一致；请求不做自动重试；`User-Agent`
-  字符串改用 3.0 格式。
-- 流式请求现在携带标准 SSE 防缓冲头（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。
+- `param.getHttpBody()` 返回 Jackson `ObjectNode`（原为 Gson `JsonObject`）。
+- 公开 API 与 wire 格式不变；请求不做自动重试。
+- `User-Agent` 改用 3.0 格式；流式请求携带标准 SSE 防缓冲头。

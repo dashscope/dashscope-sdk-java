@@ -112,11 +112,7 @@ public final class SessionEvents implements Closeable {
     return stream(sessionId, eventDeltas, AgentStudioConstants.DEFAULT_TIMEOUT_MS);
   }
 
-  /**
-   * Open the SSE stream on the shared transport: the read timeout equals {@code timeoutMs} (no
-   * whole-call timeout), auth/telemetry headers ride the 3.0 interceptor chain, and open failures
-   * (non-2xx) raise the 3.0 unchecked family before the stream is constructed.
-   */
+  /** Opens the SSE stream on the shared transport: read timeout equals {@code timeoutMs}. */
   public AgentStudioEventStream stream(String sessionId, List<String> eventDeltas, long timeoutMs) {
     String path = String.format("/sessions/%s/events/stream", sessionId);
     if (eventDeltas != null && !eventDeltas.isEmpty()) {

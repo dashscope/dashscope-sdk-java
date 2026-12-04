@@ -395,11 +395,9 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   /**
-   * GET an SSE endpoint with the plain {@code data:}-frame shape (agentstudio session streams):
-   * unlike {@link #executeStream} (POST-only), the stream opens over GET. Repeated query keys (e.g.
-   * {@code event_deltas[]=message&event_deltas[]=reasoning}) are pre-encoded into {@code path} by
-   * the caller; single-valued params may use {@code query}. The initial HTTP layer always raises on
-   * failure; in-stream framing follows {@link SseStream}.
+   * GET an SSE endpoint with the plain {@code data:}-frame shape (agentstudio session streams).
+   * Repeated query keys (e.g. {@code event_deltas[]=message}) are pre-encoded into {@code path};
+   * single-valued params may use {@code query}. Raises on open failure.
    */
   public SseStream executeGetStream(
       String path, Map<String, String> query, String module, RequestOptions options) {
@@ -451,10 +449,9 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   /**
-   * GET returning the raw response body bytes (file downloads). No whole-call timeout: the read
-   * timeout bounds the gap between packets so large bodies are not cut off mid-transfer. The
-   * initial HTTP layer always raises on failure. No {@code Accept} header is set — the response
-   * content type is whatever the endpoint returns.
+   * GET returning the raw response body bytes (file downloads). No whole-call timeout — the read
+   * timeout bounds the gap between packets, so large bodies are not cut off. No {@code Accept}
+   * header is set. Raises on open failure.
    */
   public byte[] executeGetBytes(String path, String module, RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;

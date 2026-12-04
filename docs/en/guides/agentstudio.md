@@ -4,16 +4,11 @@ AgentStudio is the managed-agent platform: environments, agents, sessions, event
 memory stores, vaults, skills, webhooks, and scheduled deployments. It is **shared by the 2.x
 and 3.0 SDK generations** and is not deprecated.
 
-`client.agentStudio()` lazily mounts a single shared `AgentStudioClient` — workspace and region
-forward from the client config, but the 3.0 `baseUrl` does **not** apply; override its endpoint
-with `DASHSCOPE_AGENTSTUDIO_URL`. The mounted client derives from the parent client's transport
-(one connection pool and interceptor chain: auth, telemetry headers, redacted logging), never
-auto-retries, and errors use the 3.0 unchecked exception family. A standalone `AgentStudioClient`
-built from its own constructors owns one shared transport across all of its resources.
-
-`ConnectionOptions` still configures the HTTP layer — proxy plus connect/write/read timeouts
-(defaults 120s/60s/300s, env-tunable) — and is honored for both the standalone and mounted
-clients.
+`client.agentStudio()` lazily mounts a single shared `AgentStudioClient`. Workspace and region
+forward from the client config; the 3.0 `baseUrl` does **not** apply — override the endpoint with
+`DASHSCOPE_AGENTSTUDIO_URL`. All resources share one transport (connection pool + auth/logging
+interceptors), never auto-retry, and throw the 3.0 unchecked exception family. `ConnectionOptions`
+still sets proxy and connect/write/read timeouts (120s/60s/300s defaults, env-tunable).
 
 ## Resources
 
@@ -176,15 +171,6 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 
 ## Migration notes (3.0 re-platform)
 
-The agentstudio implementation now rides the 3.0 transport stack end to end. All resource
-constructors, method signatures, models and error behavior are unchanged; notes for code that
-reached into internals:
-
-- `param.getHttpBody()` now returns a Jackson `ObjectNode` (was a Gson `JsonObject`) — it is the
-  param's serialized request body and not part of the stable surface.
-- Public signatures that expose Gson types (`ClientEvents` factories, `SessionEvents.send`'s
-  event list, `Message` raw-JSON accessors) are unchanged.
-- The wire stays compatible: telemetry headers, request/response JSON and timeout behavior are
-  byte-identical; requests never auto-retry; the `User-Agent` string now uses the 3.0 format.
-- Stream requests now carry the standard SSE anti-buffering headers
-  (`Cache-Control: no-cache`, `X-Accel-Buffering: no`).
+- `param.getHttpBody()` returns a Jackson `ObjectNode` (was a Gson `JsonObject`).
+- Public API and wire format are unchanged; requests never auto-retry.
+- `User-Agent` now uses the 3.0 format; streams carry standard SSE anti-buffering headers.

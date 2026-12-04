@@ -76,9 +76,8 @@ public abstract class FlattenHalfDuplexParamBase extends HalfDuplexParamBase {
   }
 
   /**
-   * Merge the {@code parameters} map into the request body. A null value maps to an explicit JSON
-   * null only when {@link #shouldSerializeExplicitNulls()} is set (the fork's Gson-era rule:
-   * null-omitting serialization otherwise).
+   * Merges the {@code parameters} map into the body; a null value becomes an explicit JSON null
+   * only when {@link #shouldSerializeExplicitNulls()} is set.
    */
   protected void addExtraBody(ObjectNode requestObject) {
     if (parameters != null && !parameters.isEmpty()) {

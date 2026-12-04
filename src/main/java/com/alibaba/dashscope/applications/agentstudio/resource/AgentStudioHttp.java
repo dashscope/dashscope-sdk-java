@@ -14,16 +14,13 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Thin call helper over the 3.0 {@link HttpTransport} for AgentStudio CRUD paths. Key precedence
- * matches the fork: the param's own key wins, then the caller's override, then the transport's
- * resolved config (env/config-file chain). Param headers ride per-call {@link RequestOptions}; the
- * {@code user-agent} entry (if any) simply wins over the SDK default, as before. Errors are never
- * caught here — the transport already maps both error layers onto the 3.0 unchecked family.
+ * Thin call helper over the 3.0 {@link HttpTransport}. Key precedence matches the fork: the param's
+ * own key, then the caller's override, then the transport's resolved config. Errors are never
+ * caught here — the transport already maps them onto the 3.0 unchecked family.
  */
 final class AgentStudioHttp {
   /**
-   * Module tag for the {@code x-dashscope-sdk-client} telemetry header. The 3.0 interceptor appends
-   * its generation marker, reproducing the fork's {@code agentstudio3} value verbatim.
+   * Telemetry module tag; the 3.0 interceptor appends its marker, yielding {@code agentstudio3}.
    */
   static final String MODULE = "agentstudio";
 
@@ -90,11 +87,9 @@ final class AgentStudioHttp {
   }
 
   /**
-   * Agentstudio endpoints signal errors through the HTTP status line only — unlike the 2.x
-   * inference API, a 2xx body may legitimately carry a top-level {@code error} object as payload
-   * (e.g. {@code DeploymentRun.error}). The 3.0 transport's 200-with-business-code layer would
-   * misjudge those as failures (status pinned to 200), so recover the envelope instead; non-2xx
-   * failures propagate unchanged.
+   * Agentstudio signals errors via the HTTP status line only; a 2xx body may legitimately carry a
+   * top-level {@code error} object (e.g. {@code DeploymentRun.error}). Recover those from the
+   * 200-pinned business-code exception; non-2xx failures propagate unchanged.
    */
   private static ResponseEnvelope callWithBusinessLayerGuard(Supplier<ResponseEnvelope> call) {
     try {
