@@ -174,3 +174,4 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 - `getHttpBody()` now returns Jackson `ObjectNode` (was Gson `JsonObject`).
 - Public API and wire format unchanged; no auto-retry.
 - Internal protocol/utils classes removed; `User-Agent` uses the 3.0 format.
+- CRUD calls carry a whole-call timeout equal to the read timeout (the fork had none); uploads are exempt.

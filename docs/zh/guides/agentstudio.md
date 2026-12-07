@@ -164,3 +164,4 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 - `getHttpBody()` 返回 Jackson `ObjectNode`（原为 Gson `JsonObject`）。
 - 公开 API 与 wire 格式不变；不做自动重试。
 - 内部 protocol/utils 类已移除；`User-Agent` 改用 3.0 格式。
+- CRUD 调用带整调用超时（等于 read 超时，旧版没有）；上传不受限。
