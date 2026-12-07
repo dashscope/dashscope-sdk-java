@@ -68,7 +68,16 @@ public final class AgentBridge {
     if (number instanceof Long) {
       return factory.numberNode(number.longValue());
     }
-    return factory.numberNode(number.intValue());
+    if (number instanceof Integer || number instanceof Short || number instanceof Byte) {
+      return factory.numberNode(number.intValue());
+    }
+    // LazilyParsedNumber (Gson parsing JSON text): reparse the raw text to keep precision.
+    String text = number.toString();
+    try {
+      return factory.numberNode(new BigInteger(text));
+    } catch (NumberFormatException e) {
+      return factory.numberNode(new BigDecimal(text));
+    }
   }
 
   /** Jackson tree -> Gson tree. */

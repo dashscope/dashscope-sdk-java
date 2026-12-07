@@ -470,4 +470,23 @@ class AgentStudioModelsTest {
       server.shutdown();
     }
   }
+
+  // ======================== Bridge number fidelity ========================
+
+  @Test
+  void bridgeKeepsPrecisionOfGsonParsedNumbers() {
+    // Gson parses JSON text into LazilyParsedNumber — the bridge must not truncate it to int.
+    com.google.gson.JsonObject parsed =
+        com.google.gson.JsonParser.parseString(
+                "{\"ts\":1700000000000,\"id\":7600000000000000000,"
+                    + "\"ratio\":0.5,\"small\":42,\"neg\":-12345678901}")
+            .getAsJsonObject();
+    JsonNode node =
+        com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge.toJsonNode(parsed);
+    assertEquals(1700000000000L, node.get("ts").asLong());
+    assertEquals(new java.math.BigInteger("7600000000000000000"), node.get("id").bigIntegerValue());
+    assertEquals(0.5, node.get("ratio").asDouble(), 0.0);
+    assertEquals(42, node.get("small").asInt());
+    assertEquals(-12345678901L, node.get("neg").asLong());
+  }
 }

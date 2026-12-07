@@ -1163,4 +1163,23 @@ class AgentStudioResourcesMockTest {
     assertEquals("first", body.get("input").get(0).get("content").get(0).get("text").asText());
     assertEquals("second", body.get("input").get(1).get("content").get(0).get("text").asText());
   }
+
+  @Test
+  public void testSessionEventSendKeepsParsedNumberPrecision() throws Exception {
+    enqueue("session_event_send_response");
+    // Numbers parsed from JSON text (LazilyParsedNumber) must reach the wire untruncated.
+    JsonObject event =
+        com.google.gson.JsonParser.parseString(
+                "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"text\","
+                    + "\"text\":\"hi\"}],\"ts\":1700000000000,\"id\":7600000000000000000,"
+                    + "\"ratio\":0.5}")
+            .getAsJsonObject();
+    sessions().events().send("sess_abc123", Collections.singletonList(event));
+    JsonNode body = recordedBody(mockServer.takeRequest());
+    assertEquals(1700000000000L, body.get("input").get(0).get("ts").asLong());
+    assertEquals(
+        new java.math.BigInteger("7600000000000000000"),
+        body.get("input").get(0).get("id").bigIntegerValue());
+    assertEquals(0.5, body.get("input").get(0).get("ratio").asDouble(), 0.0);
+  }
 }
