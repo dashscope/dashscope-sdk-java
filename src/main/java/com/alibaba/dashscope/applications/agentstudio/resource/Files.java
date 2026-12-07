@@ -73,9 +73,7 @@ public final class Files implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("fileId is required!"));
     }
     return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.getBytes(
-                    transport, String.format("files/%s/content", fileId), null))
+            () -> AgentStudioHttp.getBytes(transport, String.format("files/%s/content", fileId)))
         .thenApply(FileContent::new);
   }
 

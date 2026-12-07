@@ -30,17 +30,8 @@ final class AgentStudioHttp {
     return execute(transport, "POST", path, param, null, null);
   }
 
-  static ResponseEnvelope post(
-      HttpTransport transport, String path, HalfDuplexParamBase param, String apiKeyOverride) {
-    return execute(transport, "POST", path, param, apiKeyOverride, null);
-  }
-
   static ResponseEnvelope put(HttpTransport transport, String path, HalfDuplexParamBase param) {
     return execute(transport, "PUT", path, param, null, null);
-  }
-
-  static ResponseEnvelope get(HttpTransport transport, String path, String apiKey) {
-    return get(transport, path, apiKey, null);
   }
 
   static ResponseEnvelope get(
@@ -48,14 +39,10 @@ final class AgentStudioHttp {
     return execute(transport, "GET", path, null, apiKey, headers);
   }
 
-  /** Raw-body download (file content): read-timeout bounded, no whole-call timeout. */
-  static byte[] getBytes(HttpTransport transport, String path, String apiKey) {
-    RequestOptions.Builder builder = RequestOptions.builder();
-    if (apiKey != null) {
-      builder.apiKey(apiKey);
-    }
+  /** Raw-body download (file content). */
+  static byte[] getBytes(HttpTransport transport, String path) {
     String normalizedPath = path.startsWith("/") ? path : "/" + path;
-    return transport.executeGetBytes(normalizedPath, MODULE, builder.build());
+    return transport.executeGetBytes(normalizedPath, MODULE, RequestOptions.NONE);
   }
 
   /** Multipart file upload. No whole-call timeout (the fork's behavior). */
@@ -72,10 +59,6 @@ final class AgentStudioHttp {
         MODULE,
         RequestOptions.NONE,
         true);
-  }
-
-  static ResponseEnvelope delete(HttpTransport transport, String path) {
-    return execute(transport, "DELETE", path, null, null, null);
   }
 
   static ResponseEnvelope delete(

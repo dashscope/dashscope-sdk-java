@@ -129,7 +129,8 @@ public final class WebhookEndpoints {
     }
     return AsyncHelper.supplyAsync(
             () ->
-                AgentStudioHttp.delete(transport, String.format("%s/%s", RESOURCE_PATH, webhookId)))
+                AgentStudioHttp.delete(
+                    transport, String.format("%s/%s", RESOURCE_PATH, webhookId), null, null))
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }
 

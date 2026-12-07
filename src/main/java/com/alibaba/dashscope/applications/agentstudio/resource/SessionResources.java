@@ -118,7 +118,10 @@ public final class SessionResources {
     return AsyncHelper.supplyAsync(
             () ->
                 AgentStudioHttp.delete(
-                    transport, String.format("sessions/%s/resources/%s", sessionId, resourceId)))
+                    transport,
+                    String.format("sessions/%s/resources/%s", sessionId, resourceId),
+                    null,
+                    null))
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 }
