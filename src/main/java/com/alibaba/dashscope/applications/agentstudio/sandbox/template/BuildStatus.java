@@ -7,7 +7,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** 指定构建的原始状态、日志与失败原因；READY 与构建请求已接收是两个阶段。 */
+/**
+ * Raw status, logs, and failure reason of a specific build; READY and build-request-accepted are
+ * two distinct stages.
+ */
 public final class BuildStatus {
   private final String templateId;
   private final String buildId;

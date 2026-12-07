@@ -95,6 +95,7 @@ plugins:
             Audio (TTS/ASR/Realtime): 语音
             Files and Fine-tuning: 文件与微调
             AgentStudio Guide: AgentStudio
+            Sandbox Guide: Sandbox 沙箱
             Tokenization: 分词器
             Local Mock Debugging: 本地 Mock 调试
             Errors and Diagnosis: 错误与诊断
@@ -108,6 +109,7 @@ plugins:
             Protocols and transport: 协议与传输
             Client Resources: 客户端资源
             AgentStudio: 托管智能体（AgentStudio）
+            Sandbox: 沙箱（Sandbox）
             Types: 类型（Types）
             Errors: 错误（Errors）
             Devkit: 开发工具
@@ -172,6 +174,7 @@ nav:
           - Audio (TTS/ASR/Realtime): guides/audio.md
           - Files and Fine-tuning: guides/files-finetunes.md
           - AgentStudio Guide: guides/agentstudio.md
+          - Sandbox Guide: guides/sandbox.md
           - Tokenization: guides/tokenization.md
           - Local Mock Debugging: guides/local-mock.md
           - Errors and Diagnosis: guides/errors.md
@@ -184,6 +187,7 @@ nav:
       - Protocols and transport: reference/protocols.md
       - Client Resources: reference/resources.md
       - AgentStudio: reference/agentstudio.md
+      - Sandbox: reference/sandbox.md
       - Types: reference/types.md
       - Errors: reference/errors.md
       - Devkit: reference/devkit.md

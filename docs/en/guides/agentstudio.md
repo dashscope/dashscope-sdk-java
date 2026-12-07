@@ -163,6 +163,7 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 
 ## More examples
 
+- Sandbox instances and managed Agent harnesses: [Sandbox guide](sandbox.md).
 - [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
   — scheduled deployments.
 - Javadoc:

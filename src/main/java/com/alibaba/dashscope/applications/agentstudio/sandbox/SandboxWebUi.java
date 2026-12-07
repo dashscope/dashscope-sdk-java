@@ -31,12 +31,15 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-/** 一次本机浏览器预览。请在关闭 SDK 客户端之前关闭本对象。 */
+/** A single local-browser preview session. Close this object before closing the SDK client. */
 public final class SandboxWebUi implements AutoCloseable {
   private static final ProcessBuilder.Redirect DISCARD_OUTPUT =
       ProcessBuilder.Redirect.to(new File(File.separatorChar == '\\' ? "NUL" : "/dev/null"));
 
-  /** sandboxId 选择已有实例，readyTemplateId 选择或核对模板。模型字段用于新实例。OpenClaw 默认自动配对。 */
+  /**
+   * sandboxId selects an existing instance; readyTemplateId selects or verifies a template. Model
+   * fields apply to new instances. OpenClaw auto-pairs by default.
+   */
   public static final class Options {
     private final String sandboxId;
     private final String readyTemplateId;
@@ -199,7 +202,7 @@ public final class SandboxWebUi implements AutoCloseable {
     this.resources = resources;
   }
 
-  /** 浏览器一次性入口。请不要写入日志或持久化。 */
+  /** One-time browser entry point. Do not log or persist it. */
   public URI previewUrl() {
     return previewUrl;
   }
@@ -308,7 +311,8 @@ public final class SandboxWebUi implements AutoCloseable {
           uri, connected.id(), create ? templateId : connected.templateId(), resources);
     } catch (IOException | InterruptedException failure) {
       if (failure instanceof InterruptedException) {
-        // 清理需要发送请求，先让清理逻辑执行，再恢复中断状态。
+        // Cleanup needs to send requests; run the cleanup logic first, then restore the interrupt
+        // status.
         Thread.interrupted();
       }
       SandboxApiException error =
@@ -346,7 +350,8 @@ public final class SandboxWebUi implements AutoCloseable {
       request.fromImage(imageUrl);
     }
     if (modelConfig != null) {
-      // 新模板保存同一份模型配置，使管控台展示与实例实际使用的模型一致。
+      // The new template stores the same model config so the console display matches the model the
+      // instance actually uses.
       request.modelConfig(modelConfig);
     }
     TemplateInfo template = resources.templates.create(request.build());
@@ -381,7 +386,7 @@ public final class SandboxWebUi implements AutoCloseable {
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
     } catch (IOException ignored) {
-      // 前置检查只返回明确的本机依赖信息。
+      // The preflight check only reports clear information about local dependencies.
     } finally {
       if (node != null && node.isAlive()) {
         node.destroyForcibly();
@@ -428,7 +433,8 @@ public final class SandboxWebUi implements AutoCloseable {
           new ProcessBuilder("node", "--use-system-ca", script.toString())
               .redirectError(DISCARD_OUTPUT)
               .start();
-      // Token 只经 stdin 传给本机代理，浏览器只获得本地的一次性入口。
+      // Tokens are passed to the local proxy only via stdin; the browser only gets the local
+      // one-time entry point.
       OutputStream input = proxy.getOutputStream();
       ObjectNode settings =
           PlatformHttp.JSON
@@ -460,7 +466,8 @@ public final class SandboxWebUi implements AutoCloseable {
         throw new IOException("Local preview did not return a loopback URL");
       }
       if (autoPair) {
-        // 只有本机代理确认收到当前浏览器的配对响应后才发出一次审批请求。
+        // Send a single approval request only after the local proxy confirms it received the
+        // current browser's pairing response.
         SdkThreads.startDaemon(
             "sandbox-preview-pairing", () -> approvePairing(output, input, route.bootstrap()));
       } else {
@@ -482,14 +489,14 @@ public final class SandboxWebUi implements AutoCloseable {
           OpenClawWebUiBootstrap.approve(bootstrap, requestId);
           result = "approved";
         } catch (IOException ignored) {
-          // 本机代理将原始 Gateway 拒绝响应交回页面。
+          // The local proxy hands the raw Gateway rejection response back to the page.
         }
         input.write((result + "\n").getBytes(StandardCharsets.UTF_8));
         input.flush();
       } catch (InterruptedException interrupted) {
         Thread.currentThread().interrupt();
       } catch (IOException ignored) {
-        // 预览可能已关闭。
+        // The preview may already be closed.
       }
     }
 
@@ -514,7 +521,8 @@ public final class SandboxWebUi implements AutoCloseable {
             Files.deleteIfExists(script);
             script = null;
           } catch (IOException ignored) {
-            // 该文件仅包含代理源码，连接凭据从未写入。
+            // The file only contains the proxy source code; connection credentials were never
+            // written to it.
           }
         }
       }

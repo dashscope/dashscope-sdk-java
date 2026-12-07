@@ -19,6 +19,7 @@ import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import okio.Buffer;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -32,6 +33,12 @@ public final class DryRunDispatcher extends Dispatcher {
   private static final String SSE = "text/event-stream";
   /** Sample rate the TTS examples synthesize at; only used to size the mocked WAV container. */
   private static final int TTS_SAMPLE_RATE = 24000;
+  /** Must match the content SandboxTemplateFiles uploads, so its download check is meaningful. */
+  private static final byte[] TEMPLATE_FILE_CONTENT =
+      "模板文件干跑内容。".getBytes(StandardCharsets.UTF_8);
+
+  private static final String SANDBOX_INSTANCE_JSON =
+      "{\"sandboxID\":\"sbx-sandbox-dry\",\"templateID\":\"tpl-sandbox-dry\",\"state\":\"running\"}";
 
   private final MockWebServer server;
   private final KeyPair encryptionKeyPair;
@@ -76,6 +83,10 @@ public final class DryRunDispatcher extends Dispatcher {
     if (path.startsWith("/api/v1/agentstudio/agent-runtime/")) {
       return sandboxAgent(
           method, path.substring("/api/v1/agentstudio/agent-runtime".length()), body);
+    }
+    if (path.startsWith("/api/v1/agentstudio/files")) {
+      return sandboxFiles(
+          method, path.substring("/api/v1/agentstudio/files".length()), request, body);
     }
     // AgentStudio (2.x shared service) lives under its own base URL.
     if (path.startsWith("/api/v1/agentstudio/")) {
@@ -330,18 +341,65 @@ public final class DryRunDispatcher extends Dispatcher {
           200,
           "{\"templateID\":\"tpl-sandbox-dry\",\"buildID\":\"build-sandbox-dry\",\"status\":\"ready\"}");
     }
+    if (path.startsWith("/v2/templates")) {
+      return json(
+          200,
+          "[{\"templateID\":\"tpl-sandbox-dry\",\"templateName\":\"dry-template\",\"version\":1}]");
+    }
+    if (path.startsWith("/v2/sandboxes")) {
+      return json(200, "[" + SANDBOX_INSTANCE_JSON + "]");
+    }
     if (path.equals("/sandboxes") && "POST".equals(method)) {
       JsonNode request = MAPPER.readTree(body);
       if (!"tpl-sandbox-dry".equals(request.path("templateID").asText())
           || request.path("timeout").asInt() != 600) {
         return json(400, "{\"message\":\"expected template and timeout\"}");
       }
-    } else if (!path.equals("/sandboxes/sbx-sandbox-dry")) {
-      return json(404, "{\"message\":\"unknown Sandbox dry-run route\"}");
+      return json(200, SANDBOX_INSTANCE_JSON);
     }
-    return json(
-        200,
-        "{\"sandboxID\":\"sbx-sandbox-dry\",\"templateID\":\"tpl-sandbox-dry\",\"state\":\"running\"}");
+    if (path.equals("/sandboxes/sbx-sandbox-dry/pause") && "POST".equals(method)) {
+      return json(200, "{}");
+    }
+    if (path.equals("/sandboxes/sbx-sandbox-dry")
+        || path.equals("/sandboxes/sbx-sandbox-dry/resume")) {
+      return json(200, SANDBOX_INSTANCE_JSON);
+    }
+    return json(404, "{\"message\":\"unknown Sandbox dry-run route\"}");
+  }
+
+  /** Template-file storage: multipart upload, signed ticket flow and binary download. */
+  private MockResponse sandboxFiles(
+      String method, String path, RecordedRequest request, String body) throws Exception {
+    if ("DELETE".equals(method)) {
+      return new MockResponse().setResponseCode(204);
+    }
+    if (path.isEmpty() && "POST".equals(method)) {
+      String contentType = request.getHeader("Content-Type");
+      if (contentType != null && contentType.startsWith("multipart/form-data")) {
+        if (!body.contains("sandbox_template")) {
+          return json(400, "{\"message\":\"expected sandbox_template source\"}");
+        }
+        return json(200, "{\"id\":\"file-multipart-dry\",\"status\":\"checking\"}");
+      }
+      return json(
+          200,
+          "{\"id\":\"file-signed-dry\",\"status\":\"uploading\",\"upload_url\":\""
+              + server.url("/oss/signed-put")
+              + "\"}");
+    }
+    if (path.equals("/file-signed-dry/complete") && "POST".equals(method)) {
+      return json(200, "{\"id\":\"file-signed-dry\",\"status\":\"checking\"}");
+    }
+    if (path.equals("/file-multipart-dry/content") || path.equals("/file-signed-dry/content")) {
+      return new MockResponse()
+          .setResponseCode(200)
+          .setHeader("Content-Type", "application/octet-stream")
+          .setBody(new Buffer().write(TEMPLATE_FILE_CONTENT));
+    }
+    if (path.equals("/file-multipart-dry") || path.equals("/file-signed-dry")) {
+      return json(200, "{\"id\":\"" + path.substring(1) + "\",\"status\":\"available\"}");
+    }
+    return json(404, "{\"message\":\"unknown template-file dry-run route\"}");
   }
 
   private MockResponse sandboxAgent(String method, String path, String body) throws Exception {
@@ -382,6 +440,37 @@ public final class DryRunDispatcher extends Dispatcher {
           200,
           "{\"data\":{\"turn_id\":\"ar-sandbox-dry\",\"status\":\"SUCCEEDED\","
               + "\"output\":[{\"type\":\"text\",\"text\":\"56\"}]}}");
+    }
+    if (path.equals("/template-config")) {
+      return json(
+          200,
+          "{\"data\":{\"images\":[{\"name\":\"deepseek-harness\","
+              + "\"image_url\":\"registry.example/deepseek-harness:current\","
+              + "\"harness_type\":\"dsh\"}],"
+              + "\"resource_configs\":[{\"cpu\":1,\"memory_mib\":2048}],"
+              + "\"default_compute\":{\"cpu\":1,\"memory_mib\":2048}}}");
+    }
+    if (path.startsWith("/instances?")) {
+      if (path.contains("cursor=")) {
+        return json(200, "{\"data\":{\"items\":[],\"next_cursor\":null}}");
+      }
+      return json(
+          200,
+          "{\"data\":{\"items\":[{\"instance_id\":\"ai-sandbox-dry\",\"state\":\"READY\"}],"
+              + "\"next_cursor\":\"cursor-2\"}}");
+    }
+    if (path.startsWith("/instances/ai-sandbox-dry/sessions?")) {
+      return json(
+          200,
+          "{\"data\":{\"items\":[{\"session_id\":\"as-sandbox-dry\","
+              + "\"instance_id\":\"ai-sandbox-dry\",\"state\":\"ACTIVE\"}]}}");
+    }
+    if (path.startsWith("/sessions/as-sandbox-dry/turns?") && "GET".equals(method)) {
+      return json(
+          200,
+          "{\"data\":{\"items\":[{\"turn_id\":\"ar-sandbox-dry\","
+              + "\"session_id\":\"as-sandbox-dry\",\"instance_id\":\"ai-sandbox-dry\","
+              + "\"status\":\"SUCCEEDED\"}]}}");
     }
     return json(404, "{\"message\":\"unknown Agent dry-run route\"}");
   }

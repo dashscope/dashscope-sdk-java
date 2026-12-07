@@ -7,7 +7,9 @@ import com.alibaba.dashscope.applications.agentstudio.sandbox.internal.PlatformH
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 
-/** 托管 Agent 业务入口；与普通 Sandbox 生命周期保持独立。 */
+/**
+ * Entry point for the managed Agent business; kept independent from the regular sandbox lifecycle.
+ */
 public final class AgentsClient {
   private final AgentHttp transport;
 

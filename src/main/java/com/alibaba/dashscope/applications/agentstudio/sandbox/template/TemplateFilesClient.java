@@ -39,7 +39,8 @@ public final class TemplateFilesClient {
     if (originalName.chars().anyMatch(Character::isISOControl)) {
       throw new IllegalArgumentException("filename must not contain control characters");
     }
-    // multipart 的 filename 是 quoted-string，不是 URL；百分号必须原样保留。
+    // The multipart filename is a quoted-string, not a URL; percent signs must be preserved
+    // verbatim.
     String filename = originalName.replace("\\", "\\\\").replace("\"", "\\\"");
     String boundary = "bailian-" + UUID.randomUUID();
     String start =
@@ -185,7 +186,8 @@ public final class TemplateFilesClient {
           http.send(
               request,
               (status, input) -> {
-                // 不创建文件，避免请求超时后迟到的响应重新生成已清理的临时文件。
+                // Do not create the file here, so a late response after a request timeout cannot
+                // regenerate an already cleaned-up temporary file.
                 try (OutputStream output =
                     Files.newOutputStream(
                         temporary,

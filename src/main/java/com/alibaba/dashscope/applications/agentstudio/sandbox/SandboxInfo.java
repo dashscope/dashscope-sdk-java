@@ -7,7 +7,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Collections;
 import java.util.Map;
 
-/** 普通实例只读信息；id 始终为公开 sandboxID，而非平台内部主键。 */
+/**
+ * Read-only information for a regular instance; id is always the public sandboxID, not a
+ * platform-internal primary key.
+ */
 public final class SandboxInfo {
   private final JsonNode data;
   private final String id;

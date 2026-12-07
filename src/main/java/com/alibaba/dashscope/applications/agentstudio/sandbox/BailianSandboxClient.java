@@ -6,7 +6,10 @@ import com.alibaba.dashscope.applications.agentstudio.sandbox.template.TemplateF
 import com.alibaba.dashscope.applications.agentstudio.sandbox.template.TemplatesClient;
 import java.time.Duration;
 
-/** 线程安全的百炼 Sandbox SDK 入口。关闭客户端只释放本地连接。 */
+/**
+ * Thread-safe entry point of the Bailian Sandbox SDK. Closing the client only releases local
+ * connections.
+ */
 public final class BailianSandboxClient implements AutoCloseable {
   private final PlatformHttp transport;
   private final AgentsClient agents;
@@ -57,7 +60,9 @@ public final class BailianSandboxClient implements AutoCloseable {
 
     private Builder() {}
 
-    /** 百炼基础 URL，支持工作空间域名、兼容模式地址和代理路径。 */
+    /**
+     * Bailian base URL; supports workspace domains, compatibility-mode addresses, and proxy paths.
+     */
     public Builder baseUrl(String value) {
       baseUrl = value;
       return this;

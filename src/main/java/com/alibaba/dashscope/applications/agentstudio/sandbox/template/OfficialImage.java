@@ -1,6 +1,9 @@
 package com.alibaba.dashscope.applications.agentstudio.sandbox.template;
 
-/** 官方镜像的稳定名称；具体 URL 与版本由当前平台环境的官方目录解析。 */
+/**
+ * Stable names of official images; the concrete URL and version are resolved from the official
+ * catalog of the current platform environment.
+ */
 public enum OfficialImage {
   CODE_INTERPRETER("code-interpreter-v1", false),
   BROWSER("browser", false),
@@ -20,7 +23,7 @@ public enum OfficialImage {
     return imageName;
   }
 
-  /** 仅 DeepSeek Harness 与 OpenClaw 可通过 Agent 入口启动。 */
+  /** Only DeepSeek Harness and OpenClaw can be launched through the Agent entry point. */
   public boolean supportsAgent() {
     return supportsAgent;
   }

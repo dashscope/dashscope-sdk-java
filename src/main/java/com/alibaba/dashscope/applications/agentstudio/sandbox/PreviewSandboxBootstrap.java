@@ -58,7 +58,8 @@ final class PreviewSandboxBootstrap {
           "SH",
           "chmod 700 \"$wrapper/dsh\"",
           "export PATH=\"$wrapper:$PATH\" DSH_PREVIEW_PATCH=\"$1\" DSH_PREVIEW_FRESH=\"$3\"",
-          "# 仅供镜像脚本启动检查。启动 DSH 进程前移除占位值。",
+          "# Only for the image script's startup check. Remove the placeholder before starting the"
+              + " DSH process.",
           "export DSH_PREVIEW_PLACEHOLDER=unused-preview-placeholder",
           "DEEPSEEK_API_KEY=\"${DEEPSEEK_API_KEY:-$DSH_PREVIEW_PLACEHOLDER}\"    "
               + " /opt/deepseek-harness/start.sh --trusted-host \"$2\"",
@@ -195,13 +196,14 @@ final class PreviewSandboxBootstrap {
 
   private void configureModel(String url, String model, String key)
       throws IOException, InterruptedException {
-    // Key 留空时只写模型配置，保留 DSH 自己的凭据文件。
+    // When the key is empty, write only the model config and keep DSH's own credentials file.
     if (key.isEmpty()) {
       command(
           Arrays.asList(
               "/bin/sh", "-ec", "umask 077; set -C; : > \"$1\"", "model-config", MODEL_PATCH));
     } else {
-      // 平台初始化可能已创建凭据文件；显式 Key 可更新该普通文件，预览配置仍只创建一次。
+      // Platform initialization may have created the credentials file; an explicit key may update
+      // that regular file, while the preview config is still created only once.
       command(
           Arrays.asList(
               "/bin/sh",
