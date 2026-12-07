@@ -171,6 +171,6 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 
 ## Migration notes (3.0 re-platform)
 
-- `param.getHttpBody()` returns a Jackson `ObjectNode` (was a Gson `JsonObject`).
-- Public API and wire format are unchanged; requests never auto-retry.
-- `User-Agent` now uses the 3.0 format; streams carry standard SSE anti-buffering headers.
+- `getHttpBody()` now returns Jackson `ObjectNode` (was Gson `JsonObject`).
+- Public API and wire format unchanged; no auto-retry.
+- Internal protocol/utils classes removed; `User-Agent` uses the 3.0 format.

@@ -276,6 +276,21 @@ public final class HttpTransport implements AutoCloseable {
       String contentType,
       String module,
       RequestOptions options) {
+    return executeForm(
+        path, fields, fileField, fileName, content, contentType, module, options, false);
+  }
+
+  /** {@link #executeForm} without a whole-call timeout: the read timeout bounds packet gaps. */
+  public ResponseEnvelope executeForm(
+      String path,
+      Map<String, String> fields,
+      String fileField,
+      String fileName,
+      byte[] content,
+      String contentType,
+      String module,
+      RequestOptions options,
+      boolean noCallTimeout) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
@@ -304,7 +319,7 @@ public final class HttpTransport implements AutoCloseable {
     for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
       builder.header(e.getKey(), e.getValue());
     }
-    Response response = send(builder.build(), opts, false);
+    Response response = send(builder.build(), opts, noCallTimeout);
     return handleResponse(response);
   }
 

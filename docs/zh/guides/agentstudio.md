@@ -161,6 +161,6 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 
 ## 迁移注记（3.0 底座重平台化）
 
-- `param.getHttpBody()` 返回 Jackson `ObjectNode`（原为 Gson `JsonObject`）。
-- 公开 API 与 wire 格式不变；请求不做自动重试。
-- `User-Agent` 改用 3.0 格式；流式请求携带标准 SSE 防缓冲头。
+- `getHttpBody()` 返回 Jackson `ObjectNode`（原为 Gson `JsonObject`）。
+- 公开 API 与 wire 格式不变；不做自动重试。
+- 内部 protocol/utils 类已移除；`User-Agent` 改用 3.0 格式。

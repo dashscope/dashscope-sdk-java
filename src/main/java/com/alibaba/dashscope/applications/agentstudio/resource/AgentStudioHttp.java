@@ -58,12 +58,20 @@ final class AgentStudioHttp {
     return transport.executeGetBytes(normalizedPath, MODULE, builder.build());
   }
 
-  /** Multipart file upload: one {@code file} form part carrying the full content bytes. */
+  /** Multipart file upload. No whole-call timeout (the fork's behavior). */
   static ResponseEnvelope postForm(
       HttpTransport transport, String path, String filename, byte[] content, String contentType) {
     String normalizedPath = path.startsWith("/") ? path : "/" + path;
     return transport.executeForm(
-        normalizedPath, null, "file", filename, content, contentType, MODULE, RequestOptions.NONE);
+        normalizedPath,
+        null,
+        "file",
+        filename,
+        content,
+        contentType,
+        MODULE,
+        RequestOptions.NONE,
+        true);
   }
 
   static ResponseEnvelope delete(HttpTransport transport, String path) {
@@ -126,8 +134,14 @@ final class AgentStudioHttp {
     if (explicitHeaders != null) {
       headers.putAll(explicitHeaders);
     }
+    if (param != null && param.isSecurityCheck()) {
+      headers.put("X-DashScope-DataInspection", "enable");
+    }
     if (!headers.isEmpty()) {
       builder.headers(headers);
+    }
+    if (param != null && param.getWorkspace() != null && !param.getWorkspace().isEmpty()) {
+      builder.workspace(param.getWorkspace());
     }
     if (param != null && Boolean.TRUE.equals(param.getEnableEncrypt())) {
       builder.enableEncryption(true);

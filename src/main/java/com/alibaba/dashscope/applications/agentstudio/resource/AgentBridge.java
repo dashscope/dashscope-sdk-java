@@ -95,11 +95,10 @@ public final class AgentBridge {
     if (node.isBoolean()) {
       return new JsonPrimitive(node.asBoolean());
     }
-    if (node.isIntegralNumber()
-        || node.isLong()
-        || node.isInt()
-        || node.isShort()
-        || node.isBigInteger()) {
+    if (node.isBigInteger()) {
+      return new JsonPrimitive(node.bigIntegerValue());
+    }
+    if (node.isIntegralNumber() || node.isLong() || node.isInt() || node.isShort()) {
       return new JsonPrimitive(node.asLong());
     }
     if (node.isNumber()) {
