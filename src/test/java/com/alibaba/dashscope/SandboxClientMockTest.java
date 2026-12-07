@@ -323,8 +323,7 @@ class SandboxClientMockTest {
         client
             .agents()
             .launch(
-                LaunchRequest.image(OfficialImage.DEEPSEEK_HARNESS).build(),
-                Duration.ofSeconds(5));
+                LaunchRequest.image(OfficialImage.DEEPSEEK_HARNESS).build(), Duration.ofSeconds(5));
     take("POST", AGENT + "/instances");
     take("GET", AGENT + "/operations/op-1");
     take("GET", AGENT + "/instances/ai-1");

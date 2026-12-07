@@ -34,8 +34,7 @@ public final class DryRunDispatcher extends Dispatcher {
   /** Sample rate the TTS examples synthesize at; only used to size the mocked WAV container. */
   private static final int TTS_SAMPLE_RATE = 24000;
   /** Must match the content SandboxTemplateFiles uploads, so its download check is meaningful. */
-  private static final byte[] TEMPLATE_FILE_CONTENT =
-      "模板文件干跑内容。".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] TEMPLATE_FILE_CONTENT = "模板文件干跑内容。".getBytes(StandardCharsets.UTF_8);
 
   private static final String SANDBOX_INSTANCE_JSON =
       "{\"sandboxID\":\"sbx-sandbox-dry\",\"templateID\":\"tpl-sandbox-dry\",\"state\":\"running\"}";
