@@ -16,6 +16,7 @@ import java.io.InterruptedIOException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import okhttp3.Call;
 import okhttp3.ConnectionPool;
 import okhttp3.Dispatcher;
 import okhttp3.HttpUrl;
@@ -98,19 +99,28 @@ public final class HttpTransport implements AutoCloseable {
     HttpLoggingInterceptor.Level level =
         HttpLoggingInterceptor.Level.valueOf(config.getNetworkLoggingLevel());
     HttpLoggingInterceptor full = redactingLogging(level);
+    Interceptor delegate;
     if (level != HttpLoggingInterceptor.Level.BODY) {
-      return full;
+      delegate = full;
+    } else {
+      // BODY buffers the whole response before releasing it, which would stall SSE streams until
+      // they end (forever for open-ended job streams); log those at HEADERS instead. Caller headers
+      // may override Accept, so also match the SDK's own X-DashScope-SSE marker.
+      HttpLoggingInterceptor headersOnly = redactingLogging(HttpLoggingInterceptor.Level.HEADERS);
+      delegate =
+          chain ->
+              ("text/event-stream".equalsIgnoreCase(chain.request().header("Accept"))
+                          || "enable".equalsIgnoreCase(chain.request().header("X-DashScope-SSE"))
+                      ? headersOnly
+                      : full)
+                  .intercept(chain);
     }
-    // BODY buffers the whole response before releasing it, which would stall SSE streams until
-    // they end (forever for open-ended job streams); log those at HEADERS instead. Caller headers
-    // may override Accept, so also match the SDK's own X-DashScope-SSE marker.
-    HttpLoggingInterceptor headersOnly = redactingLogging(HttpLoggingInterceptor.Level.HEADERS);
+    // NoLogging requests (sandbox presigned/data-plane URLs) carry credentials in the query
+    // string, which header redaction cannot mask — keep them out of the network log entirely.
     return chain ->
-        ("text/event-stream".equalsIgnoreCase(chain.request().header("Accept"))
-                    || "enable".equalsIgnoreCase(chain.request().header("X-DashScope-SSE"))
-                ? headersOnly
-                : full)
-            .intercept(chain);
+        chain.request().tag(RequestTags.NoLogging.class) != null
+            ? chain.proceed(chain.request())
+            : delegate.intercept(chain);
   }
 
   private static HttpLoggingInterceptor redactingLogging(HttpLoggingInterceptor.Level level) {
@@ -158,6 +168,20 @@ public final class HttpTransport implements AutoCloseable {
   /** The shared OkHttpClient (same pool + auth/UA/retry interceptors); used by the ws transport. */
   public OkHttpClient okhttp() {
     return client;
+  }
+
+  /**
+   * Low-level escape hatch for callers that bring their own wire semantics (sandbox): issues a call
+   * for a pre-built absolute-URL request on this transport's client. The request is tagged {@link
+   * RequestTags.NoRetry} — raw exchanges are never replayed; auth/UA/logging interceptors still run
+   * (AuthInterceptor skips requests without an Auth tag). Stream mode drops the whole-call timeout
+   * so open-ended bodies are not killed mid-read. The caller owns execution and cancellation of the
+   * returned call.
+   */
+  public Call newRawCall(Request request, boolean stream) {
+    Request tagged =
+        request.newBuilder().tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE).build();
+    return clientFor(RequestOptions.NONE, stream).newCall(tagged);
   }
 
   /** POST {@code path} (relative to the resolved base URL) with a JSON body. */

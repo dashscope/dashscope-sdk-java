@@ -414,6 +414,7 @@ public final class SandboxWebUi implements AutoCloseable {
     private String ownedTemplate;
     private Process proxy;
     private Path script;
+    private PreviewSandboxBootstrap bootstrap;
 
     private Resources(TemplatesClient templates) {
       this.templates = templates;
@@ -421,6 +422,7 @@ public final class SandboxWebUi implements AutoCloseable {
 
     private URI startProxy(PreviewSandboxBootstrap.Route route, boolean autoPair)
         throws IOException, InterruptedException {
+      bootstrap = route.bootstrap();
       script = Files.createTempFile("sandbox-web-preview-", ".mjs");
       try (InputStream source =
           SandboxWebUi.class.getResourceAsStream("/sandbox/web-preview/preview.mjs")) {
@@ -505,6 +507,11 @@ public final class SandboxWebUi implements AutoCloseable {
       if (proxy != null) {
         proxy.destroyForcibly();
         proxy = null;
+      }
+      if (bootstrap != null) {
+        // Cancels any in-flight pairing request; the pairing thread treats it as a closed preview.
+        bootstrap.close();
+        bootstrap = null;
       }
       try {
         if (sandbox != null) {

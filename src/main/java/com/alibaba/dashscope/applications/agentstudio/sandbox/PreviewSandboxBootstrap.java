@@ -68,6 +68,12 @@ final class PreviewSandboxBootstrap {
   private final String sandboxId;
   private final SandboxConnection connection;
   private final URI envd;
+  // One transport per bootstrap: a fresh client per send would re-run config resolution and
+  // tear down the connection pool every time. Closed by Route owners (or on prepare failure).
+  private HttpTransport transport;
+  // Sticky: a late pairing-thread send after close must fail, not resurrect a transport that
+  // nobody would ever close.
+  private boolean closed;
 
   private PreviewSandboxBootstrap(String sandboxId, SandboxConnection connection)
       throws IOException {
@@ -148,11 +154,17 @@ final class PreviewSandboxBootstrap {
       throw new IOException("Invalid Sandbox Web endpoint");
     }
     PreviewSandboxBootstrap bootstrap = new PreviewSandboxBootstrap(sandboxId, connection);
-    String token =
-        openClaw
-            ? OpenClawWebUiBootstrap.start(
-                bootstrap, "https://" + host, fresh, modelUrl, modelId, modelKey, modelApi)
-            : bootstrap.startDsh(host, fresh, modelUrl, modelId, modelKey);
+    String token;
+    try {
+      token =
+          openClaw
+              ? OpenClawWebUiBootstrap.start(
+                  bootstrap, "https://" + host, fresh, modelUrl, modelId, modelKey, modelApi)
+              : bootstrap.startDsh(host, fresh, modelUrl, modelId, modelKey);
+    } catch (IOException | InterruptedException | RuntimeException failure) {
+      bootstrap.close();
+      throw failure;
+    }
     Map<String, String> headers = new LinkedHashMap<>();
     String trafficToken = connection.trafficAccessToken();
     if (trafficToken != null && !Java8.isBlank(trafficToken)) {
@@ -369,8 +381,8 @@ final class PreviewSandboxBootstrap {
   }
 
   private byte[] send(HttpTransport.Request request) throws IOException, InterruptedException {
-    try (HttpTransport transport = new HttpTransport()) {
-      return transport
+    try {
+      return transport()
           .send(
               request,
               (status, input) -> {
@@ -392,6 +404,24 @@ final class PreviewSandboxBootstrap {
       }
       // Do not expose endpoint or the request's data-plane credentials in exceptions.
       throw new IOException("Sandbox data-plane request failed");
+    }
+  }
+
+  private synchronized HttpTransport transport() throws IOException {
+    if (closed) {
+      throw new IOException("Sandbox bootstrap is closed");
+    }
+    if (transport == null) {
+      transport = new HttpTransport();
+    }
+    return transport;
+  }
+
+  synchronized void close() {
+    closed = true;
+    if (transport != null) {
+      transport.close();
+      transport = null;
     }
   }
 

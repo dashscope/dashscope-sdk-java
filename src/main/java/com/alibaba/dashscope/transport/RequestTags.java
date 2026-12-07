@@ -12,6 +12,16 @@ public final class RequestTags {
     private NoRetry() {}
   }
 
+  /**
+   * Marker: the request must never appear in the network log. Sandbox presigned-upload and
+   * data-plane URLs carry credentials in the query string, which header redaction cannot mask.
+   */
+  public static final class NoLogging {
+    public static final NoLogging INSTANCE = new NoLogging();
+
+    private NoLogging() {}
+  }
+
   /** Per-request maxRetries override. */
   public static final class MaxRetries {
     public final int value;
