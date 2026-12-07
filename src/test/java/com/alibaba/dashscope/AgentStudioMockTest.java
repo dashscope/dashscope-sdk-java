@@ -13,7 +13,11 @@ import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryListParam;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioTransports;
+import com.alibaba.dashscope.config.ConfigResolver;
+import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.errors.NotFoundException;
+import com.alibaba.dashscope.transport.HttpTransport;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -148,6 +152,22 @@ public class AgentStudioMockTest {
       assertEquals(
           "https://ws_01.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio", as.getBaseUrl());
       assertNotNull(as.agents());
+    }
+  }
+
+  @Test
+  public void mountedTransportForwardsProgrammaticWorkspace() {
+    ResolvedConfig parentConfig =
+        ConfigResolver.resolve(
+            ClientOptions.builder().apiKey("test-key").workspace("ws_parent").build());
+    try (HttpTransport parent = new HttpTransport(parentConfig)) {
+      HttpTransport derived =
+          AgentStudioTransports.derive(
+              parent,
+              "https://ws_parent.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio",
+              parentConfig.getApiKey(),
+              parentConfig.getTimeout());
+      assertEquals("ws_parent", derived.config().getWorkspace());
     }
   }
 

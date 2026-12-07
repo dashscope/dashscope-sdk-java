@@ -165,3 +165,7 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 - 公开 API 与 wire 格式不变；不做自动重试。
 - 内部 protocol/utils 类已移除；`User-Agent` 改用 3.0 格式。
 - CRUD 调用带整调用超时（等于 read 超时，旧版没有）；上传不受限。
+- 文件上传会将全部内容缓冲到内存（流式重载的堆占用峰值瞬时可达文件大小的约 3 倍；旧版为流式上传）。读取在异步工作线程上进行，`uploadAsync` 保持非阻塞。
+- 以 Gson 树暴露的响应字段（`ContentBlock.DataContent.data`、`Message` 原始 payload、`SessionEvents.send` 返回值）中的浮点数会经 `double` 转换：超过约 17 位有效数字的小数会丢失精度（旧版保留原始数字文本）；请求侧序列化不丢精度。
+- `SessionEvents.stream()` 的打开失败现在在调用时同步抛出（旧版在迭代时才抛）；请把 `stream(...)` 调用本身包在 try/catch 中。
+- AgentStudio 参数上的 `enableEncrypt(true)` 是无效操作：共享加密层要求 body 带 `input` 对象，而 AgentStudio 的 body 是扁平结构。该标志会被静默忽略，而非报错拒绝。

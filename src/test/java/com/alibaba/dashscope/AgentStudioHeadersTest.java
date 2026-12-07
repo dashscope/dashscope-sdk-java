@@ -174,6 +174,19 @@ class AgentStudioHeadersTest {
   }
 
   @Test
+  void callerDataInspectionHeaderWinsOverSecurityCheck() throws Exception {
+    createAgent(
+        AgentCreateParam.builder()
+            .name("a")
+            .model("qwen-max")
+            .securityCheck(true)
+            .header("X-DashScope-DataInspection", "disable")
+            .build());
+    RecordedRequest request = server.takeRequest();
+    assertEquals("disable", request.getHeader("X-DashScope-DataInspection"));
+  }
+
+  @Test
   void noDataInspectionHeaderWithoutSecurityCheck() throws Exception {
     createAgent(AgentCreateParam.builder().name("a").model("qwen-max").build());
     RecordedRequest request = server.takeRequest();

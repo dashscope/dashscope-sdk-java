@@ -118,7 +118,8 @@ final class AgentStudioHttp {
       headers.putAll(explicitHeaders);
     }
     if (param != null && param.isSecurityCheck()) {
-      headers.put("X-DashScope-DataInspection", "enable");
+      // Caller-set headers win (the fork applied customHeaders last).
+      headers.putIfAbsent("X-DashScope-DataInspection", "enable");
     }
     if (!headers.isEmpty()) {
       builder.headers(headers);

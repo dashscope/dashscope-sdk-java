@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,6 +53,7 @@ import com.alibaba.dashscope.applications.agentstudio.resource.Files;
 import com.alibaba.dashscope.applications.agentstudio.resource.Sessions;
 import com.alibaba.dashscope.applications.agentstudio.resource.Skills;
 import com.alibaba.dashscope.applications.agentstudio.resource.Vaults;
+import com.alibaba.dashscope.errors.ApiConnectionException;
 import com.alibaba.dashscope.errors.BadRequestException;
 import com.alibaba.dashscope.errors.InternalServerException;
 import com.alibaba.dashscope.errors.NotFoundException;
@@ -966,6 +968,55 @@ class AgentStudioResourcesMockTest {
       mockServer.takeRequest();
       assertEquals("file_001", file.getId());
       assertTrue(closed[0], "InputStream should be closed after upload");
+    } finally {
+      filesResource.close();
+    }
+  }
+
+  @Test
+  public void testFileUploadAsyncReadsOffCallerThread() throws Exception {
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
+    try {
+      enqueue("file_response");
+      Thread caller = Thread.currentThread();
+      java.util.concurrent.atomic.AtomicReference<Thread> readThread =
+          new java.util.concurrent.atomic.AtomicReference<>();
+      InputStream is =
+          new ByteArrayInputStream("test content".getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public int read(byte[] b, int off, int len) {
+              readThread.set(Thread.currentThread());
+              return super.read(b, off, len);
+            }
+          };
+      filesResource
+          .uploadAsync("test.txt", is, "text/plain")
+          .get(10, java.util.concurrent.TimeUnit.SECONDS);
+      mockServer.takeRequest();
+      assertNotNull(readThread.get(), "the stream should have been read");
+      assertNotSame(
+          caller, readThread.get(), "uploadAsync must not read the stream on the caller thread");
+    } finally {
+      filesResource.close();
+    }
+  }
+
+  @Test
+  public void testFileUploadStreamFailureTranslatesToConnectionException() {
+    Files filesResource = new Files(mockBaseUrl, null, MOCK_API_KEY);
+    try {
+      InputStream failing =
+          new InputStream() {
+            @Override
+            public int read() throws IOException {
+              throw new IOException("stream broke");
+            }
+          };
+      ApiConnectionException ex =
+          assertThrows(
+              ApiConnectionException.class,
+              () -> filesResource.upload("test.txt", failing, "text/plain"));
+      assertTrue(ex.getMessage().contains("stream broke"), ex.getMessage());
     } finally {
       filesResource.close();
     }

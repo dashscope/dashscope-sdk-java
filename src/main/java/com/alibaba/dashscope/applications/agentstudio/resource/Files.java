@@ -86,13 +86,16 @@ public final class Files implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("file not found: " + filePath));
     }
     String mt = mimeType != null ? mimeType : guessContentType(filePath);
-    byte[] content;
-    try {
-      content = java.nio.file.Files.readAllBytes(file.toPath());
-    } catch (IOException e) {
-      return AsyncHelper.failedFuture(e);
-    }
-    return uploadRequestAsync(file.getName(), content, mt);
+    // Read off the caller thread so uploadAsync stays non-blocking (the fork streamed the file).
+    return AsyncHelper.supplyAsync(
+            () -> {
+              try {
+                return java.nio.file.Files.readAllBytes(file.toPath());
+              } catch (IOException e) {
+                throw AgentStudioErrors.translate(e);
+              }
+            })
+        .thenCompose(content -> uploadRequestAsync(file.getName(), content, mt));
   }
 
   public CompletableFuture<AgentStudioFile> uploadAsync(
@@ -104,13 +107,16 @@ public final class Files implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("inputStream is required!"));
     }
     String mt = mimeType != null ? mimeType : "application/octet-stream";
-    byte[] content;
-    try {
-      content = readAllBytes(inputStream);
-    } catch (IOException e) {
-      return AsyncHelper.failedFuture(e);
-    }
-    return uploadRequestAsync(filename, content, mt);
+    // Read off the caller thread so uploadAsync stays non-blocking (the fork streamed the body).
+    return AsyncHelper.supplyAsync(
+            () -> {
+              try {
+                return readAllBytes(inputStream);
+              } catch (IOException e) {
+                throw AgentStudioErrors.translate(e);
+              }
+            })
+        .thenCompose(content -> uploadRequestAsync(filename, content, mt));
   }
 
   public CompletableFuture<AgentStudioFile> retrieveAsync(String fileId) {

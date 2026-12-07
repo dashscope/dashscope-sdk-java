@@ -57,7 +57,13 @@ public final class AgentStudioTransports {
   public static HttpTransport derive(
       HttpTransport parent, String baseUrl, String apiKey, Duration timeout) {
     ClientOptions.Builder builder =
-        ClientOptions.builder().baseUrl(baseUrl).maxRetries(0).timeout(timeout);
+        ClientOptions.builder()
+            .baseUrl(baseUrl)
+            .maxRetries(0)
+            .timeout(timeout)
+            // Forward the parent's resolved workspace so mounted requests carry the same
+            // X-DashScope-WorkSpace header as the parent's other resources.
+            .workspace(parent.config().getWorkspace());
     if (apiKey != null) {
       builder.apiKey(apiKey);
     }
