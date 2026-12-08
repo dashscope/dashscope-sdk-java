@@ -229,6 +229,61 @@ public final class DryRunDispatcher extends Dispatcher {
           "{\"output\":{\"deployed_model\":\"dep-dry\",\"status\":\"RUNNING\",\"capacity\":1,"
               + "\"ready_capacity\":1},\"request_id\":\"r-dep2\"}");
     }
+    // Management plane (RAM AK/SK signed, read-only): modelstudio token pages + tokenplan offsets.
+    if (path.startsWith("/modelstudio/workspaces")) {
+      return json(
+          200,
+          "{\"success\":true,\"code\":\"200\",\"requestId\":\"r-mgmt1\","
+              + "\"workspaces\":[{\"workspaceId\":\"ws-dry\",\"workspaceName\":\"dry-space\"}],"
+              + "\"nextToken\":null,\"totalCount\":1}");
+    }
+    if (path.startsWith("/modelstudio/models")) {
+      return json(
+          200,
+          "{\"success\":true,\"code\":\"200\",\"requestId\":\"r-mgmt2\","
+              + "\"models\":[{\"model\":\"qwen3.8-max\",\"name\":\"Qwen3.8-Max\"}],"
+              + "\"nextToken\":null,\"totalCount\":1}");
+    }
+    if (path.startsWith("/modelstudio/apikeys/")) {
+      return json(
+          200,
+          "{\"success\":true,\"requestId\":\"r-mgmt3\",\"apiKey\":"
+              + "{\"apiKeyId\":5,\"apiKeyValue\":\"sk-dry1234567890\","
+              + "\"workspaceId\":\"ws-dry\"}}");
+    }
+    if (path.startsWith("/modelstudio/apikeys")) {
+      return json(
+          200,
+          "{\"success\":true,\"requestId\":\"r-mgmt4\","
+              + "\"apiKeys\":[{\"apiKeyId\":5,\"apiKeyValue\":\"sk-dry1234567890\","
+              + "\"workspaceId\":\"ws-dry\"}],\"nextToken\":null,\"totalCount\":1}");
+    }
+    if (path.startsWith("/modelstudio/billing/overview")) {
+      return json(
+          200,
+          "{\"success\":true,\"code\":\"200\",\"requestId\":\"r-mgmt5\","
+              + "\"data\":{\"currency\":\"CNY\",\"totalAmount\":\"12.34\"}}");
+    }
+    if (path.startsWith("/tokenplan/account")) {
+      return json(
+          200,
+          "{\"Success\":true,\"Code\":\"200\",\"RequestId\":\"r-mgmt6\","
+              + "\"Data\":{\"AccountId\":\"acc-dry\",\"Name\":\"demo\"}}");
+    }
+    if (path.startsWith("/tokenplan/organization/members")) {
+      return json(
+          200,
+          "{\"Success\":true,\"Code\":\"200\",\"RequestId\":\"r-mgmt7\","
+              + "\"Data\":[{\"AccountId\":\"a1\",\"AccountName\":\"alice\"}],"
+              + "\"PageNo\":1,\"PageSize\":20,\"Total\":1}");
+    }
+    if (path.startsWith("/tokenplan/subscription/seat-detail")) {
+      return json(
+          200,
+          "{\"Success\":true,\"RequestId\":\"r-mgmt8\","
+              + "\"Data\":{\"Items\":[{\"SeatId\":\"seat-dry\"}],"
+              + "\"PageNo\":1,\"PageSize\":20,\"Total\":1}}");
+    }
     return json(
         404, "{\"code\":\"NotFound\",\"message\":\"dry-run has no route for " + path + "\"}");
   }
