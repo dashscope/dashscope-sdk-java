@@ -49,7 +49,8 @@ public final class WorkspacesService extends ManagementResource {
   /** List business spaces, paginated by {@code nextToken}. */
   public TokenPage<Workspace> list(ListWorkspacesParams params, RequestOptions options) {
     ListWorkspacesParams p = params != null ? params : ListWorkspacesParams.builder().build();
-    TokenPage<Workspace> page = tokenPage("ListWorkspaces", p.toParamMap(), Workspace.class, options);
+    TokenPage<Workspace> page =
+        tokenPage("ListWorkspaces", p.toParamMap(), Workspace.class, options);
     return page.bindPagination(token -> list(p.toBuilder().nextToken(token).build(), options));
   }
 

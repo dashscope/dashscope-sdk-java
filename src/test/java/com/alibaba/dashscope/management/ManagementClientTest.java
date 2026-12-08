@@ -190,7 +190,8 @@ class ManagementClientTest {
                 + "\"PageNo\":3,\"PageSize\":1,\"Total\":3}"));
 
     OrgMemberPage page =
-        client.tokenPlan()
+        client
+            .tokenPlan()
             .members()
             .list(ListOrganizationMembersParams.builder().pageSize(1).build());
     assertTrue(page.hasNextPage());
@@ -214,7 +215,8 @@ class ManagementClientTest {
             "{\"Success\":true,\"RequestId\":\"r1\",\"Data\":{\"Items\":[{\"SeatId\":\"seat-1\"}],"
                 + "\"PageNo\":1,\"PageSize\":10,\"Total\":1}}"));
     SeatPage page =
-        client.tokenPlan()
+        client
+            .tokenPlan()
             .seats()
             .list(GetSubscriptionSeatDetailsParams.builder().pageSize(10).build());
     assertEquals("seat-1", page.getItems().get(0).getSeatId());

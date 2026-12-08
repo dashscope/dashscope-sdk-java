@@ -70,8 +70,8 @@ public final class ManagementAsyncClient implements AutoCloseable {
   }
 
   /**
-   * Derive a client with extra overrides, sharing this client's connection pool and executor
-   * (an injected {@code executor} or {@code httpClient} override is honored).
+   * Derive a client with extra overrides, sharing this client's connection pool and executor (an
+   * injected {@code executor} or {@code httpClient} override is honored).
    */
   public ManagementAsyncClient withOptions(ManagementOptions overrides) {
     Executor derivedExecutor =

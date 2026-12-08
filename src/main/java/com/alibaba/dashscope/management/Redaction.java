@@ -13,11 +13,10 @@ import java.util.regex.Pattern;
 
 /**
  * Secret redaction for the management surface (design §3.3). Read ops here are not secret-free:
- * {@code ListApiKeys} / {@code GetApiKey} return the plaintext
- * {@code apiKeyValue}. The typed models hold it in a {@link SecretValue}, but two paths bypass that
- * field type — the raw error body attached to an exception, and log records formatted from a
- * response map. This class scrubs both so a key value never reaches a log line, a stack trace or
- * {@code exception.getBody()}.
+ * {@code ListApiKeys} / {@code GetApiKey} return the plaintext {@code apiKeyValue}. The typed
+ * models hold it in a {@link SecretValue}, but two paths bypass that field type — the raw error
+ * body attached to an exception, and log records formatted from a response map. This class scrubs
+ * both so a key value never reaches a log line, a stack trace or {@code exception.getBody()}.
  */
 public final class Redaction {
   private Redaction() {}
@@ -42,9 +41,9 @@ public final class Redaction {
   private static final Pattern SK_TOKEN = Pattern.compile("\\bsk-[A-Za-z0-9_-]{5,}");
 
   /**
-   * A log-safe rendering of a secret: {@code ***} plus its last 4 chars. The tail is enough to
-   * tell two keys apart in a support ticket without exposing the credential. Anything shorter
-   * than 8 chars is fully masked — a short secret has no safe suffix to show.
+   * A log-safe rendering of a secret: {@code ***} plus its last 4 chars. The tail is enough to tell
+   * two keys apart in a support ticket without exposing the credential. Anything shorter than 8
+   * chars is fully masked — a short secret has no safe suffix to show.
    */
   public static String maskSecret(String secret) {
     if (secret == null || secret.length() < 8) {
@@ -54,10 +53,9 @@ public final class Redaction {
   }
 
   /**
-   * Copy and scrub credential fields and their echoes in free text (Maps/Lists/scalars, as
-   * produced by {@code JsonSupport.toPlainValue}). Also masks recognizable {@code sk-} API keys
-   * when there is no dedicated credential field. The original payload stays intact for successful
-   * typed reads.
+   * Copy and scrub credential fields and their echoes in free text (Maps/Lists/scalars, as produced
+   * by {@code JsonSupport.toPlainValue}). Also masks recognizable {@code sk-} API keys when there
+   * is no dedicated credential field. The original payload stays intact for successful typed reads.
    */
   public static Object redactBody(Object body) {
     Set<String> values = new HashSet<>();
@@ -117,7 +115,8 @@ public final class Redaction {
       Map<Object, Object> out = new LinkedHashMap<>();
       for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
         String key = String.valueOf(entry.getKey()).toLowerCase(java.util.Locale.ROOT);
-        out.put(entry.getKey(), SECRET_KEYS.contains(key) ? REDACTED : redact(entry.getValue(), echo));
+        out.put(
+            entry.getKey(), SECRET_KEYS.contains(key) ? REDACTED : redact(entry.getValue(), echo));
       }
       return out;
     }

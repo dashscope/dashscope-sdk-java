@@ -16,9 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Response parsing for the management read surface (design §4.4). Centralizes the success gate
- * so no resource can accidentally feed a healthy {@code code: "200"} into {@link ResponseBase}
- * and have it flagged as an error: on success the envelope's code/message are never filled; on a
+ * Response parsing for the management read surface (design §4.4). Centralizes the success gate so
+ * no resource can accidentally feed a healthy {@code code: "200"} into {@link ResponseBase} and
+ * have it flagged as an error: on success the envelope's code/message are never filled; on a
  * non-raising failure the crosswalked (redacted) code/message/requestId are folded in so {@code
  * isError()} trips.
  */
@@ -99,9 +99,7 @@ public final class ManagementParse {
     if (!envelope.isSuccess()) {
       error = ManagementErrors.toException(envelope, response.getHeaders());
     } else {
-      flat.set(
-          itemsField,
-          items != null && items.isArray() ? items : flat.putArray(itemsField));
+      flat.set(itemsField, items != null && items.isArray() ? items : flat.putArray(itemsField));
       flat.put("pageNo", pageNo);
       flat.put("pageSize", pageSize);
       flat.put("totalCount", totalCount);
@@ -133,7 +131,10 @@ public final class ManagementParse {
       items = JsonSupport.mapper().createArrayNode();
     }
     return new PageSlice(
-        items, intOr(body, "PageNo", 1), intOr(body, "PageSize", 10), intOr(body, "Total", items.size()));
+        items,
+        intOr(body, "PageNo", 1),
+        intOr(body, "PageSize", 10),
+        intOr(body, "Total", items.size()));
   }
 
   /** {@code seats}/{@code sharedPackages} shape: both nest under Data.Items / Data.{...}. */
@@ -147,7 +148,10 @@ public final class ManagementParse {
       items = JsonSupport.mapper().createArrayNode();
     }
     return new PageSlice(
-        items, intOr(data, "PageNo", 1), intOr(data, "PageSize", 10), intOr(data, "Total", items.size()));
+        items,
+        intOr(data, "PageNo", 1),
+        intOr(data, "PageSize", 10),
+        intOr(data, "Total", items.size()));
   }
 
   private static int intOr(JsonNode node, String field, int fallback) {
@@ -182,9 +186,9 @@ public final class ManagementParse {
   }
 
   /**
-   * Jackson messages echo raw input values (a mis-typed {@code apiKeyValue} surfaces the
-   * plaintext key), so the original cause never rides along: keep only a sanitized
-   * {@code (field path, error type)} diagnostic.
+   * Jackson messages echo raw input values (a mis-typed {@code apiKeyValue} surfaces the plaintext
+   * key), so the original cause never rides along: keep only a sanitized {@code (field path, error
+   * type)} diagnostic.
    */
   private static RuntimeException sanitizeCause(Exception cause) {
     Throwable jackson = cause instanceof JsonMappingException ? cause : cause.getCause();
@@ -212,9 +216,7 @@ public final class ManagementParse {
       DashScopeException error) {
     if (error != null) {
       String requestId =
-          error.getRequestId() != null
-              ? error.getRequestId()
-              : JsonSupport.findRequestId(headers);
+          error.getRequestId() != null ? error.getRequestId() : JsonSupport.findRequestId(headers);
       // The message only surfaces when the wire envelope carried one.
       String message = envelope.getMessage() != null ? error.getMessage() : null;
       model.fillEnvelope(

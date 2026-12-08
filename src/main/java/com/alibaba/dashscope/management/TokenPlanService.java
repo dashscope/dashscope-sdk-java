@@ -2,9 +2,9 @@
 package com.alibaba.dashscope.management;
 
 /**
- * {@code tokenPlan()} resource: account detail, organization members, subscription seats and
- * shared packages. The tokenplan ops answer PascalCase envelopes and offset pagination, unlike
- * the modelstudio token lists.
+ * {@code tokenPlan()} resource: account detail, organization members, subscription seats and shared
+ * packages. The tokenplan ops answer PascalCase envelopes and offset pagination, unlike the
+ * modelstudio token lists.
  */
 public final class TokenPlanService extends ManagementResource {
   private final TokenPlanAccountService account;

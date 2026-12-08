@@ -10,8 +10,8 @@ import java.util.Collections;
 
 /**
  * {@code apiKeys()} resource: list and inspect workspace API keys. Read-only — even these reads
- * return the plaintext key value, masked behind {@code SecretValue} on
- * {@link ApiKey#getApiKeyValue()}.
+ * return the plaintext key value, masked behind {@code SecretValue} on {@link
+ * ApiKey#getApiKeyValue()}.
  */
 public final class ApiKeysService extends ManagementResource {
   public ApiKeysService(ManagementTransport transport) {

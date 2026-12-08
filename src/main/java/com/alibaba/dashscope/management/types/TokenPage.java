@@ -14,15 +14,15 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * One page of a {@code nextToken}-paginated modelstudio list (design §4.3). The modelstudio
- * lists answer with {@code nextToken} / {@code maxResults} / {@code totalCount} rather than the
- * offset pagination the tokenplan ops use, so they cannot ride {@link OffsetPage}; the traversal
- * contract is identical — iterating the page walks its items, {@link #iterPages()} crosses pages.
+ * One page of a {@code nextToken}-paginated modelstudio list (design §4.3). The modelstudio lists
+ * answer with {@code nextToken} / {@code maxResults} / {@code totalCount} rather than the offset
+ * pagination the tokenplan ops use, so they cannot ride {@link OffsetPage}; the traversal contract
+ * is identical — iterating the page walks its items, {@link #iterPages()} crosses pages.
  *
  * <p>One class serves both clients: the resource injects a matching fetch callback after parsing
  * (SDK-internal wiring, like {@code fillEnvelope}). A page fetched through {@code
- * ManagementAsyncClient} binds only the async callback; the synchronous traversal then refuses
- * with a hint instead of blocking a caller thread.
+ * ManagementAsyncClient} binds only the async callback; the synchronous traversal then refuses with
+ * a hint instead of blocking a caller thread.
  */
 public final class TokenPage<T> extends ResponseBase implements Iterable<T> {
   static final String ASYNC_TRAVERSAL_HINT =
@@ -56,7 +56,8 @@ public final class TokenPage<T> extends ResponseBase implements Iterable<T> {
   }
 
   /** Async counterpart of {@link #bindPagination}; binds async-only traversal. */
-  public TokenPage<T> bindAsyncPagination(Function<String, CompletableFuture<TokenPage<T>>> callback) {
+  public TokenPage<T> bindAsyncPagination(
+      Function<String, CompletableFuture<TokenPage<T>>> callback) {
     this.fetchNextAsync = callback;
     // Async-only: a sync advance of an async-fetched page must refuse, not block a caller thread.
     this.fetchNext = null;
@@ -142,9 +143,9 @@ public final class TokenPage<T> extends ResponseBase implements Iterable<T> {
   }
 
   /**
-   * Async {@link #iterPages()}: feed this page and every following one to {@code onPage} in
-   * order; the returned future completes when the walk ends (or fails on a fetch/consumer
-   * error). Pages are fetched sequentially — never concurrently.
+   * Async {@link #iterPages()}: feed this page and every following one to {@code onPage} in order;
+   * the returned future completes when the walk ends (or fails on a fetch/consumer error). Pages
+   * are fetched sequentially — never concurrently.
    */
   public CompletableFuture<Void> iterPagesAsync(Consumer<TokenPage<T>> onPage) {
     CompletableFuture<Void> done = new CompletableFuture<>();

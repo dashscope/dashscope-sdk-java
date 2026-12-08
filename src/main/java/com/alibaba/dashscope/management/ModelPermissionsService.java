@@ -21,7 +21,8 @@ public final class ModelPermissionsService extends ManagementResource {
   }
 
   /** List model permissions for a workspace, paginated by {@code nextToken}. */
-  public TokenPage<ModelPermission> list(ListModelPermissionsParams params, RequestOptions options) {
+  public TokenPage<ModelPermission> list(
+      ListModelPermissionsParams params, RequestOptions options) {
     ListModelPermissionsParams p =
         params != null ? params : ListModelPermissionsParams.builder().build();
     TokenPage<ModelPermission> page =

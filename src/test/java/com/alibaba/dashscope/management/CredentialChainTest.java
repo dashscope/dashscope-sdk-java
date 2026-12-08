@@ -26,7 +26,8 @@ class CredentialChainTest {
 
   @Test
   void stsTokenIsCarried() {
-    ManagementCredential credential = CredentialChain.of("ak-id", "ak-secret", "sts-token").resolve();
+    ManagementCredential credential =
+        CredentialChain.of("ak-id", "ak-secret", "sts-token").resolve();
     assertEquals("sts-token", credential.getSecurityToken());
   }
 

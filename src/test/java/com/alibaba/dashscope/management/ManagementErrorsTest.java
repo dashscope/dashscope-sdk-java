@@ -47,7 +47,8 @@ class ManagementErrorsTest {
   @Test
   void non2xxAlwaysFailsRegardlessOfFlag() {
     assertFalse(
-        ManagementErrors.readEnvelope(json("{\"success\":true,\"code\":\"200\"}"), 500).isSuccess());
+        ManagementErrors.readEnvelope(json("{\"success\":true,\"code\":\"200\"}"), 500)
+            .isSuccess());
   }
 
   @Test
@@ -73,8 +74,7 @@ class ManagementErrorsTest {
     assertEquals("Throttling.User", envelope.getCode());
     assertEquals("slow down", envelope.getMessage());
     assertEquals("r-9", envelope.getRequestId());
-    assertInstanceOf(
-        RateLimitException.class, ManagementErrors.toException(envelope, null));
+    assertInstanceOf(RateLimitException.class, ManagementErrors.toException(envelope, null));
   }
 
   @Test
@@ -82,7 +82,9 @@ class ManagementErrorsTest {
     // 404 would normally map to NotFound, but the gateway code says the AK is unknown.
     ManagementErrors.Envelope envelope =
         ManagementErrors.readEnvelope(
-            json("{\"Code\":\"InvalidAccessKeyId.NotFound\",\"Message\":\"no such key\",\"RequestId\":\"r\"}"),
+            json(
+                "{\"Code\":\"InvalidAccessKeyId.NotFound\",\"Message\":\"no such"
+                    + " key\",\"RequestId\":\"r\"}"),
             404);
     DashScopeException error = ManagementErrors.toException(envelope, null);
     assertInstanceOf(AuthenticationException.class, error);
@@ -94,7 +96,8 @@ class ManagementErrorsTest {
   void crosswalkFallsBackToHttpStatus() {
     assertInstanceOf(
         PermissionDeniedException.class,
-        ManagementErrors.toException(ManagementErrors.readEnvelope(json("{\"code\":\"Odd\"}"), 403), null));
+        ManagementErrors.toException(
+            ManagementErrors.readEnvelope(json("{\"code\":\"Odd\"}"), 403), null));
     assertInstanceOf(
         RateLimitException.class,
         ManagementErrors.toException(ManagementErrors.readEnvelope(json("{}"), 429), null));
@@ -118,8 +121,7 @@ class ManagementErrorsTest {
     ManagementErrors.Envelope envelope =
         ManagementErrors.readEnvelope(json("{\"success\":false,\"code\":500}"), 200);
     assertEquals("500", envelope.getCode());
-    assertInstanceOf(
-        InternalServerException.class, ManagementErrors.toException(envelope, null));
+    assertInstanceOf(InternalServerException.class, ManagementErrors.toException(envelope, null));
   }
 
   @Test

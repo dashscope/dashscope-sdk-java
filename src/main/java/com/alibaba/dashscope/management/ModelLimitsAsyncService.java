@@ -34,7 +34,8 @@ public final class ModelLimitsAsyncService {
     return AsyncFutures.supplyAsync(
         () ->
             sync.list(p, options)
-                .bindAsyncPagination(token -> list(p.toBuilder().nextToken(token).build(), options)),
+                .bindAsyncPagination(
+                    token -> list(p.toBuilder().nextToken(token).build(), options)),
         executor);
   }
 

@@ -8,8 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A model price entry. Fields vary by provider, so every wire field lands in
- * {@link #getExtras()} instead of being dropped.
+ * A model price entry. Fields vary by provider, so every wire field lands in {@link #getExtras()}
+ * instead of being dropped.
  */
 public final class Price {
   private final Map<String, Object> extras = new LinkedHashMap<>();

@@ -21,18 +21,18 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * ACS3-HMAC-SHA256 (V3, ROA) request signing for the management surface (design §2.2). Pure
- * {@code javax.crypto} / {@code java.security}, JDK 8 compatible, zero new dependencies. The
- * canonicalization matches the official {@code alibabacloud_openapi_util} client bit-for-bit so
- * the signature equals what the aliyun gateway recomputes. Two invariants make that hold:
+ * ACS3-HMAC-SHA256 (V3, ROA) request signing for the management surface (design §2.2). Pure {@code
+ * javax.crypto} / {@code java.security}, JDK 8 compatible, zero new dependencies. The
+ * canonicalization matches the official {@code alibabacloud_openapi_util} client bit-for-bit so the
+ * signature equals what the aliyun gateway recomputes. Two invariants make that hold:
  *
  * <ul>
  *   <li>the signed header set is exactly the sent header set — SDK identity headers and caller
- *       extra headers are folded in <em>before</em> signing (extra headers lowercased, caller
- *       wins over the defaults);
- *   <li>the canonical query string is also the wire query string — RFC3986 encoding with {@code
- *       ~} safe, so a {@code nextToken} carrying {@code =}/{@code +}/{@code /} is encoded
- *       identically on both sides.
+ *       extra headers are folded in <em>before</em> signing (extra headers lowercased, caller wins
+ *       over the defaults);
+ *   <li>the canonical query string is also the wire query string — RFC3986 encoding with {@code ~}
+ *       safe, so a {@code nextToken} carrying {@code =}/{@code +}/{@code /} is encoded identically
+ *       on both sides.
  * </ul>
  */
 public final class Acs3Signer {
@@ -46,9 +46,7 @@ public final class Acs3Signer {
   private final Supplier<String> nonceSupplier;
 
   public Acs3Signer() {
-    this(
-        () -> ACS_DATE.format(Instant.now()),
-        () -> UUID.randomUUID().toString().replace("-", ""));
+    this(() -> ACS_DATE.format(Instant.now()), () -> UUID.randomUUID().toString().replace("-", ""));
   }
 
   /** Deterministic date/nonce injection for the official-signer oracle tests. */
@@ -59,9 +57,9 @@ public final class Acs3Signer {
 
   /**
    * Sign one management request and return its wire form. {@code scheme} is {@code https} in
-   * production; the transport may pass {@code http} for a local mock endpoint. {@code query}
-   * values may be scalars, Lists (flat {@code .N} expansion) or Maps (dotted expansion), mirroring
-   * the official {@code Client.query} flattening.
+   * production; the transport may pass {@code http} for a local mock endpoint. {@code query} values
+   * may be scalars, Lists (flat {@code .N} expansion) or Maps (dotted expansion), mirroring the
+   * official {@code Client.query} flattening.
    */
   public SignedRequest sign(
       String method,
@@ -136,7 +134,8 @@ public final class Acs3Signer {
             + signedHeaders
             + "\n"
             + payloadHex;
-    String stringToSign = SIGN_TYPE + "\n" + sha256Hex(canonicalRequest.getBytes(StandardCharsets.UTF_8));
+    String stringToSign =
+        SIGN_TYPE + "\n" + sha256Hex(canonicalRequest.getBytes(StandardCharsets.UTF_8));
     String signature = hmacSha256Hex(credential.getAccessKeySecret(), stringToSign);
     headers.put(
         "authorization",
@@ -156,10 +155,10 @@ public final class Acs3Signer {
   }
 
   /**
-   * Port of the official {@code Client.query} flattening: Maps expand to {@code key.child},
-   * Lists to 1-based {@code key.N}, scalars stringify, nulls are skipped and leading dots are
-   * stripped. Java's {@code String.valueOf(boolean)} already yields lowercase {@code true}/{@code
-   * false}, so no boolean pre-normalization is needed here.
+   * Port of the official {@code Client.query} flattening: Maps expand to {@code key.child}, Lists
+   * to 1-based {@code key.N}, scalars stringify, nulls are skipped and leading dots are stripped.
+   * Java's {@code String.valueOf(boolean)} already yields lowercase {@code true}/{@code false}, so
+   * no boolean pre-normalization is needed here.
    */
   static Map<String, String> flattenQuery(Map<String, ?> query) {
     Map<String, String> out = new LinkedHashMap<>();
@@ -217,8 +216,8 @@ public final class Acs3Signer {
 
   /**
    * RFC3986 percent-encoding with {@code ~} kept unreserved (and {@code /} too when {@code
-   * keepSlash}): URLEncoder is form-encoding, so {@code +} goes back to {@code %20},
-   * {@code *} is encoded and {@code %7E} restored to {@code ~}.
+   * keepSlash}): URLEncoder is form-encoding, so {@code +} goes back to {@code %20}, {@code *} is
+   * encoded and {@code %7E} restored to {@code ~}.
    */
   static String percentEncode(String value, boolean keepSlash) {
     try {

@@ -39,16 +39,16 @@ import okhttp3.ResponseBody;
 import okhttp3.logging.HttpLoggingInterceptor;
 
 /**
- * HTTP transport for the management (RAM OpenAPI) surface (design §3.1). A sibling of
- * {@code transport/HttpTransport} rather than a subclass: the management gateway signs every
- * request with ACS3-HMAC-SHA256 instead of carrying a Bearer
- * token, and the signed header set must equal the sent set, so header assembly and the retry loop
- * are owned here — no AuthInterceptor / RetryInterceptor.
+ * HTTP transport for the management (RAM OpenAPI) surface (design §3.1). A sibling of {@code
+ * transport/HttpTransport} rather than a subclass: the management gateway signs every request with
+ * ACS3-HMAC-SHA256 instead of carrying a Bearer token, and the signed header set must equal the
+ * sent set, so header assembly and the retry loop are owned here — no AuthInterceptor /
+ * RetryInterceptor.
  *
- * <p>Reads retry transparently (default {@code maxRetries=2}, GET/HEAD only — a retried write
- * could duplicate a billable side effect). One client request id is minted per logical request
- * and reused across attempts; each attempt re-signs with a fresh date/nonce and a freshly
- * resolved credential, so an STS token that expired between attempts is refreshed by the chain.
+ * <p>Reads retry transparently (default {@code maxRetries=2}, GET/HEAD only — a retried write could
+ * duplicate a billable side effect). One client request id is minted per logical request and reused
+ * across attempts; each attempt re-signs with a fresh date/nonce and a freshly resolved credential,
+ * so an STS token that expired between attempts is refreshed by the chain.
  */
 public final class ManagementTransport implements AutoCloseable {
   private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
@@ -205,14 +205,7 @@ public final class ManagementTransport implements AutoCloseable {
     // the pool — derived transports must not outlive their owner either way.
     String[] parsed = parseEndpoint(endpoint);
     return new ManagementTransport(
-        parsed[0],
-        parsed[1],
-        credentials,
-        maxRetries,
-        raiseOnError,
-        client,
-        timeout,
-        sleeper);
+        parsed[0], parsed[1], credentials, maxRetries, raiseOnError, client, timeout, sleeper);
   }
 
   public String host() {
@@ -254,11 +247,11 @@ public final class ManagementTransport implements AutoCloseable {
   public ResponseEnvelope execute(
       String action, String method, String path, Map<String, ?> query, RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    int retries =
-        Math.max(opts.getMaxRetries() != null ? opts.getMaxRetries() : maxRetries, 0);
+    int retries = Math.max(opts.getMaxRetries() != null ? opts.getMaxRetries() : maxRetries, 0);
     String upperMethod = method.toUpperCase(Locale.ROOT);
     boolean retryable = "GET".equals(upperMethod) || "HEAD".equals(upperMethod);
-    String clientRequestId = sdkHeadersDisabled() ? null : UUID.randomUUID().toString().replace("-", "");
+    String clientRequestId =
+        sdkHeadersDisabled() ? null : UUID.randomUUID().toString().replace("-", "");
     Map<String, String> sdkHeaders = sdkHeaders(clientRequestId);
     OkHttpClient callClient = clientFor(opts);
 
@@ -491,8 +484,7 @@ public final class ManagementTransport implements AutoCloseable {
           e);
     }
     return new ApiConnectionException(
-        SdkErrorCode.SDK_CONNECTION_ERROR.formatMessage(
-            Collections.singletonMap("detail", detail)),
+        SdkErrorCode.SDK_CONNECTION_ERROR.formatMessage(Collections.singletonMap("detail", detail)),
         SdkErrorCode.SDK_CONNECTION_ERROR.getCode(),
         clientRequestId,
         e);

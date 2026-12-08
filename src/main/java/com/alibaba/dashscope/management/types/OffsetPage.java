@@ -13,13 +13,13 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
- * One page of an offset-paginated tokenplan list ({@code PageNo}/{@code PageNum} + {@code
- * PageSize} + {@code Total}). Subclasses declare their item list under a resource-specific field
- * ({@code members} / {@code seats} / {@code packages}) and expose it through {@link #getItems()}.
+ * One page of an offset-paginated tokenplan list ({@code PageNo}/{@code PageNum} + {@code PageSize}
+ * + {@code Total}). Subclasses declare their item list under a resource-specific field ({@code
+ * members} / {@code seats} / {@code packages}) and expose it through {@link #getItems()}.
  *
- * <p>Traversal advances from the <em>requested</em> offsets when the resource bound them, not
- * from the parsed echo: a gateway that omits {@code PageNo} leaves every page reading the
- * default of 1, so advancing from the echo would request page 2 forever.
+ * <p>Traversal advances from the <em>requested</em> offsets when the resource bound them, not from
+ * the parsed echo: a gateway that omits {@code PageNo} leaves every page reading the default of 1,
+ * so advancing from the echo would request page 2 forever.
  *
  * @param <T> item type
  * @param <SELF> concrete page type, so {@code nextPage()} keeps the resource-specific class
@@ -94,9 +94,9 @@ public abstract class OffsetPage<T, SELF extends OffsetPage<T, SELF>> extends Re
   }
 
   /**
-   * Whether {@code totalCount} implies a page after this one. Offset arithmetic only: it trusts
-   * the server's total and does not consult the fetch callback, so it stays meaningful on a
-   * page built without one.
+   * Whether {@code totalCount} implies a page after this one. Offset arithmetic only: it trusts the
+   * server's total and does not consult the fetch callback, so it stays meaningful on a page built
+   * without one.
    */
   public boolean hasNextPage() {
     return (long) cursorNo() * cursorSize() < totalCount;
@@ -157,8 +157,8 @@ public abstract class OffsetPage<T, SELF extends OffsetPage<T, SELF>> extends Re
   }
 
   /**
-   * Async {@link #iterPages()}: feed this page and every following one to {@code onPage} in
-   * order; the returned future completes when the walk ends. Pages are fetched sequentially.
+   * Async {@link #iterPages()}: feed this page and every following one to {@code onPage} in order;
+   * the returned future completes when the walk ends. Pages are fetched sequentially.
    */
   public CompletableFuture<Void> iterPagesAsync(Consumer<SELF> onPage) {
     CompletableFuture<Void> done = new CompletableFuture<>();

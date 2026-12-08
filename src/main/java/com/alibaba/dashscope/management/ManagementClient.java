@@ -6,13 +6,13 @@ import okhttp3.OkHttpClient;
 
 /**
  * Synchronous RAM management client (read-only, design §1). The ToB integration entry point: a
- * backend service constructs one client per tenant credential (AK/SK, STS, or a bridged
- * {@link CredentialProvider}) and reaches workspace / API-key / billing / TokenPlan management
- * without logging into the aliyun console.
+ * backend service constructs one client per tenant credential (AK/SK, STS, or a bridged {@link
+ * CredentialProvider}) and reaches workspace / API-key / billing / TokenPlan management without
+ * logging into the aliyun console.
  *
  * <p>The client is region-bound ({@code modelstudio.{region}.aliyuncs.com}); {@link
- * #withOptions(ManagementOptions)} derives a new client sharing the credential and connection
- * pool. Write ops are high-risk and deliberately absent.
+ * #withOptions(ManagementOptions)} derives a new client sharing the credential and connection pool.
+ * Write ops are high-risk and deliberately absent.
  */
 public final class ManagementClient implements AutoCloseable {
   private final ManagementOptions options;
@@ -81,12 +81,12 @@ public final class ManagementClient implements AutoCloseable {
   }
 
   /**
-   * Derive a new client sharing this one's credential and connection pool; non-null override
-   * fields win. Credentials in the overrides rebind as a whole unit — a {@code credentialProvider}
-   * or an id+secret pair (optionally with a token); partial credential overrides are rejected and
-   * an explicit AK override drops an inherited provider. An injected {@code httpClient} is
-   * honored by deriving from it. The derived client never owns the pool — {@link #close()} on it
-   * is a no-op for the shared transport.
+   * Derive a new client sharing this one's credential and connection pool; non-null override fields
+   * win. Credentials in the overrides rebind as a whole unit — a {@code credentialProvider} or an
+   * id+secret pair (optionally with a token); partial credential overrides are rejected and an
+   * explicit AK override drops an inherited provider. An injected {@code httpClient} is honored by
+   * deriving from it. The derived client never owns the pool — {@link #close()} on it is a no-op
+   * for the shared transport.
    */
   public ManagementClient withOptions(ManagementOptions overrides) {
     ManagementOptions merged = ManagementOptions.merge(options, overrides);

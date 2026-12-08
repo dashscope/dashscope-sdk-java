@@ -2,8 +2,8 @@
 package com.alibaba.dashscope.management;
 
 /**
- * One immutable credential snapshot used to sign a single management request (design §2.1).
- * Secrets never enter logs: {@link #toString()} masks both the key id and the secret.
+ * One immutable credential snapshot used to sign a single management request (design §2.1). Secrets
+ * never enter logs: {@link #toString()} masks both the key id and the secret.
  */
 public final class ManagementCredential {
   private final String accessKeyId;

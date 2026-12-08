@@ -28,16 +28,19 @@ public final class ApiKeysAsyncService {
     return list(params, RequestOptions.NONE);
   }
 
-  public CompletableFuture<TokenPage<ApiKey>> list(ListApiKeysParams params, RequestOptions options) {
+  public CompletableFuture<TokenPage<ApiKey>> list(
+      ListApiKeysParams params, RequestOptions options) {
     ListApiKeysParams p = params != null ? params : ListApiKeysParams.builder().build();
     return AsyncFutures.supplyAsync(
         () ->
             sync.list(p, options)
-                .bindAsyncPagination(token -> list(p.toBuilder().nextToken(token).build(), options)),
+                .bindAsyncPagination(
+                    token -> list(p.toBuilder().nextToken(token).build(), options)),
         executor);
   }
 
-  public CompletableFuture<ResponseEnvelope> listRaw(ListApiKeysParams params, RequestOptions options) {
+  public CompletableFuture<ResponseEnvelope> listRaw(
+      ListApiKeysParams params, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.listRaw(params, options), executor);
   }
 

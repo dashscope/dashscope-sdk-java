@@ -24,7 +24,8 @@ public final class ModelLimitsService extends ManagementResource {
   /** List model rate limits, paginated by {@code nextToken}. */
   public TokenPage<ModelLimit> list(ListModelLimitsParams params, RequestOptions options) {
     ListModelLimitsParams p = params != null ? params : ListModelLimitsParams.builder().build();
-    TokenPage<ModelLimit> page = tokenPage("ListModelLimits", p.toParamMap(), ModelLimit.class, options);
+    TokenPage<ModelLimit> page =
+        tokenPage("ListModelLimits", p.toParamMap(), ModelLimit.class, options);
     return page.bindPagination(token -> list(p.toBuilder().nextToken(token).build(), options));
   }
 

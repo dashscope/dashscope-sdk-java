@@ -11,13 +11,12 @@ import java.util.regex.Pattern;
 import okhttp3.OkHttpClient;
 
 /**
- * Immutable settings for {@link ManagementClient} / {@link ManagementAsyncClient} (design §1).
- * The client is region-bound ({@code modelstudio.{region}.aliyuncs.com}); an explicit {@code
- * endpoint} overrides the region-derived host and bypasses region validation so custom gateways
- * stay usable.
+ * Immutable settings for {@link ManagementClient} / {@link ManagementAsyncClient} (design §1). The
+ * client is region-bound ({@code modelstudio.{region}.aliyuncs.com}); an explicit {@code endpoint}
+ * overrides the region-derived host and bypasses region validation so custom gateways stay usable.
  *
- * <p>Credentials resolve a caller-supplied {@link CredentialProvider} first, then explicit
- * AK/STS, then the {@code ALIBABA_CLOUD_*} environment chain — see {@link CredentialChain}.
+ * <p>Credentials resolve a caller-supplied {@link CredentialProvider} first, then explicit AK/STS,
+ * then the {@code ALIBABA_CLOUD_*} environment chain — see {@link CredentialChain}.
  */
 public final class ManagementOptions {
   public static final String DEFAULT_REGION = "cn-beijing";
@@ -25,9 +24,11 @@ public final class ManagementOptions {
 
   private static final Set<String> KNOWN_REGIONS =
       new HashSet<>(
-          Arrays.asList("cn-beijing", "cn-hongkong", "ap-southeast-1", "us-east-1", "eu-central-1"));
+          Arrays.asList(
+              "cn-beijing", "cn-hongkong", "ap-southeast-1", "us-east-1", "eu-central-1"));
   // A safe DNS label (RFC 1123): lowercase alphanumerics and inner hyphens, 1–63 chars.
-  private static final Pattern REGION_LABEL = Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
+  private static final Pattern REGION_LABEL =
+      Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
   private static final Logger LOGGER = Logger.getLogger(ManagementOptions.class.getName());
 
   private final String accessKeyId;
@@ -177,10 +178,10 @@ public final class ManagementOptions {
   }
 
   /**
-   * Merge overrides onto a base: every non-null override field wins (withOptions semantics),
-   * except credentials — they rebind as a whole unit (a provider, or an id+secret pair with
-   * optional token). Partial credential overrides are rejected rather than spliced onto the
-   * base credential, and an explicit AK override drops an inherited provider.
+   * Merge overrides onto a base: every non-null override field wins (withOptions semantics), except
+   * credentials — they rebind as a whole unit (a provider, or an id+secret pair with optional
+   * token). Partial credential overrides are rejected rather than spliced onto the base credential,
+   * and an explicit AK override drops an inherited provider.
    */
   public static ManagementOptions merge(ManagementOptions base, ManagementOptions overrides) {
     if (overrides == null) {

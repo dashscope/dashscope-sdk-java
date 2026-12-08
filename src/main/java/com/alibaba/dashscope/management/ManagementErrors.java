@@ -18,18 +18,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * RAM gateway error crosswalk for the management surface (design §3.2). Three envelope shapes
- * meet here: modelstudio lists answer with a lowercase {@code {code, message, success, requestId,
+ * RAM gateway error crosswalk for the management surface (design §3.2). Three envelope shapes meet
+ * here: modelstudio lists answer with a lowercase {@code {code, message, success, requestId,
  * httpStatusCode}} bag, tokenplan ops with a PascalCase {@code {Code, Message, Success, RequestId,
- * HttpStatusCode, Data}} bag, and the aliyun gateway itself rejects bad credentials with
- * {@code {Code, Message, RequestId, Recommend, HostId}} and no success flag at all.
- * {@link #readEnvelope} normalizes all three.
+ * HttpStatusCode, Data}} bag, and the aliyun gateway itself rejects bad credentials with {@code
+ * {Code, Message, RequestId, Recommend, HostId}} and no success flag at all. {@link #readEnvelope}
+ * normalizes all three.
  *
  * <p>The success gate is load-bearing: a <em>successful</em> modelstudio call still carries {@code
  * code: "200"}, so feeding {@code code} straight into {@code ResponseBase} would report a healthy
- * response as an error. Success is decided by {@code success}/{@code Success} first, and only
- * falls back to a known-success code set when neither flag is present; a non-2xx HTTP status
- * always fails regardless of any business flag.
+ * response as an error. Success is decided by {@code success}/{@code Success} first, and only falls
+ * back to a known-success code set when neither flag is present; a non-2xx HTTP status always fails
+ * regardless of any business flag.
  */
 public final class ManagementErrors {
   private ManagementErrors() {}
@@ -126,8 +126,8 @@ public final class ManagementErrors {
   }
 
   /**
-   * Build the SDK exception matching a failed envelope. Body, message, code, request id and
-   * headers are redacted before they enter the exception (design §3.3).
+   * Build the SDK exception matching a failed envelope. Body, message, code, request id and headers
+   * are redacted before they enter the exception (design §3.3).
    */
   public static DashScopeException toException(Envelope envelope, Map<String, String> headers) {
     Map<String, Object> unsafe = new LinkedHashMap<>();

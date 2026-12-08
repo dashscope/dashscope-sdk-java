@@ -8,8 +8,8 @@ import java.util.Objects;
 /**
  * A masking wrapper for credential values returned by management read ops (design §3.3). Even
  * {@code ListApiKeys} / {@code GetApiKey} answer with the plaintext key, so the typed models hold
- * it here: {@link #toString()} and Jackson serialization emit the mask ({@code ***} plus the last
- * 4 chars), and the plaintext is only reachable through the explicit {@link #getValue()}.
+ * it here: {@link #toString()} and Jackson serialization emit the mask ({@code ***} plus the last 4
+ * chars), and the plaintext is only reachable through the explicit {@link #getValue()}.
  */
 public final class SecretValue {
   private final String value;

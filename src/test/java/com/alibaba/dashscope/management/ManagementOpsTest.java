@@ -42,9 +42,11 @@ class ManagementOpsTest {
   void booleansSerializeLowercase() {
     Map<String, Object> values = new LinkedHashMap<>();
     values.put("zeroFilter", true);
-    assertEquals("true", ManagementOps.build("GetBillingOverview", values).getQuery().get("zeroFilter"));
+    assertEquals(
+        "true", ManagementOps.build("GetBillingOverview", values).getQuery().get("zeroFilter"));
     values.put("zeroFilter", false);
-    assertEquals("false", ManagementOps.build("GetBillingOverview", values).getQuery().get("zeroFilter"));
+    assertEquals(
+        "false", ManagementOps.build("GetBillingOverview", values).getQuery().get("zeroFilter"));
   }
 
   @Test
@@ -116,7 +118,8 @@ class ManagementOpsTest {
                 "GetApiKey", java.util.Collections.singletonMap("apiKeyId", "1/../../billing")));
     assertThrows(
         IllegalArgumentException.class,
-        () -> ManagementOps.build("GetApiKey", java.util.Collections.singletonMap("apiKeyId", "  ")));
+        () ->
+            ManagementOps.build("GetApiKey", java.util.Collections.singletonMap("apiKeyId", "  ")));
   }
 
   @Test

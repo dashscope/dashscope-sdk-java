@@ -5,7 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Filters for {@code tokenPlan().seats().list} (GetSubscriptionSeatDetails); page defaults 1/20. */
+/**
+ * Filters for {@code tokenPlan().seats().list} (GetSubscriptionSeatDetails); page defaults 1/20.
+ */
 public final class GetSubscriptionSeatDetailsParams {
   private final Integer pageNo;
   private final Integer pageSize;

@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * Atomic read-op registry for the management surface (design §4.1). Only the 14 read ops needed
- * by the workspaces / apiKeys / billing / tokenPlan resources are coded here. The other 24 ops of
+ * Atomic read-op registry for the management surface (design §4.1). Only the 14 read ops needed by
+ * the workspaces / apiKeys / billing / tokenPlan resources are coded here. The other 24 ops of
  * ModelStudio/2026-02-10 — 21 writes plus 3 out-of-scope reads — are deliberately absent and
  * catalogued as high-risk / deferred in the milestone doc.
  *
@@ -183,7 +183,8 @@ public final class ManagementOps {
             "ListWorkspaces",
             "GET",
             "/modelstudio/workspaces",
-            Arrays.asList(NEXT_TOKEN, MAX_RESULTS, p("workspaceName", "workspaceName"), WORKSPACE_ID),
+            Arrays.asList(
+                NEXT_TOKEN, MAX_RESULTS, p("workspaceName", "workspaceName"), WORKSPACE_ID),
             "workspaces",
             Pagination.TOKEN));
     register(
@@ -208,7 +209,8 @@ public final class ManagementOps {
             "ListModelLimits",
             "GET",
             "/modelstudio/models/limits",
-            Arrays.asList(NEXT_TOKEN, MAX_RESULTS, WORKSPACE_ID, p("name", "name"), p("model", "model")),
+            Arrays.asList(
+                NEXT_TOKEN, MAX_RESULTS, WORKSPACE_ID, p("name", "name"), p("model", "model")),
             "limits",
             Pagination.TOKEN));
     register(
@@ -363,14 +365,15 @@ public final class ManagementOps {
   /**
    * Map Java-name call values to a wire {@code (method, path, query)}. Path parameters are
    * substituted raw (the signer encodes the whole path exactly once); a path value containing
-   * {@code '/'} is rejected pre-flight because path encoding keeps slashes
-   * and would let the id rewrite the route. Null values are omitted; a missing required parameter
-   * or an unknown name raises {@link IllegalArgumentException} so a typo fails loudly rather than
-   * silently dropping a filter.
+   * {@code '/'} is rejected pre-flight because path encoding keeps slashes and would let the id
+   * rewrite the route. Null values are omitted; a missing required parameter or an unknown name
+   * raises {@link IllegalArgumentException} so a typo fails loudly rather than silently dropping a
+   * filter.
    */
   public static OpRequest build(String action, Map<String, ?> values) {
     OpSpec spec = spec(action);
-    Map<String, Object> safeValues = values == null ? Collections.emptyMap() : new LinkedHashMap<>(values);
+    Map<String, Object> safeValues =
+        values == null ? Collections.emptyMap() : new LinkedHashMap<>(values);
     TreeSet<String> known = new TreeSet<>();
     for (Param param : spec.getParams()) {
       known.add(param.getName());
@@ -378,8 +381,7 @@ public final class ManagementOps {
     TreeSet<String> unknown = new TreeSet<>(safeValues.keySet());
     unknown.removeAll(known);
     if (!unknown.isEmpty()) {
-      throw new IllegalArgumentException(
-          "unexpected parameter(s) for " + action + ": " + unknown);
+      throw new IllegalArgumentException("unexpected parameter(s) for " + action + ": " + unknown);
     }
     String path = spec.getPath();
     Map<String, Object> query = new LinkedHashMap<>();
@@ -423,7 +425,8 @@ public final class ManagementOps {
         // Jackson writes compact JSON and keeps non-ASCII verbatim (ensure_ascii=False parity).
         return JsonSupport.mapper().writeValueAsString(value);
       } catch (JsonProcessingException e) {
-        throw new IllegalArgumentException("parameter is not JSON-serializable: " + e.getMessage(), e);
+        throw new IllegalArgumentException(
+            "parameter is not JSON-serializable: " + e.getMessage(), e);
       }
     }
     return value;

@@ -7,8 +7,8 @@ import com.alibaba.dashscope.management.types.SharedPackagePage;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
 
 /**
- * {@code tokenPlan().sharedPackages()} — shared token packages (ListSubscriptionSharedPackages,
- * the nested {@code Data.Items} page shape); page defaults are 1/20.
+ * {@code tokenPlan().sharedPackages()} — shared token packages (ListSubscriptionSharedPackages, the
+ * nested {@code Data.Items} page shape); page defaults are 1/20.
  */
 public final class SharedPackagesService extends ManagementResource {
   public SharedPackagesService(ManagementTransport transport) {

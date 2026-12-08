@@ -84,8 +84,12 @@ class ManagementSecurityTest {
     // apiKeyId expects Long; Jackson's InvalidFormatException echoes the raw input value, so a
     // mis-typed key field must not surface the plaintext through the message or the cause chain.
     String body =
-        "{\"success\":true,\"apiKey\":{\"apiKeyId\":\"" + KEY + "\","
-            + "\"apiKeyValue\":\"" + KEY + "\"}}";
+        "{\"success\":true,\"apiKey\":{\"apiKeyId\":\""
+            + KEY
+            + "\","
+            + "\"apiKeyValue\":\""
+            + KEY
+            + "\"}}";
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("x-request-id", "r1");
     headers.put("SecurityToken", "sts-token-value");
@@ -93,7 +97,8 @@ class ManagementSecurityTest {
         new ResponseEnvelope(200, headers, JsonSupport.mapper().readTree(body));
     DashScopeException error =
         assertThrows(
-            DashScopeException.class, () -> ManagementParse.parseOne(ApiKey.class, response, "apiKey"));
+            DashScopeException.class,
+            () -> ManagementParse.parseOne(ApiKey.class, response, "apiKey"));
     assertFalse(error.getMessage().contains(KEY));
     for (Throwable t = error; t != null; t = t.getCause()) {
       assertFalse(String.valueOf(t.getMessage()).contains(KEY));
@@ -110,13 +115,13 @@ class ManagementSecurityTest {
     // A secret without the sk- shape is only caught by dropping the raw Jackson message, not by
     // the sk- text masker (the sanitized diagnostic keeps locations/types only).
     String secret = "plain-secret-value-123";
-    String body =
-        "{\"success\":true,\"apiKey\":{\"apiKeyId\":\"" + secret + "\"}}";
+    String body = "{\"success\":true,\"apiKey\":{\"apiKeyId\":\"" + secret + "\"}}";
     ResponseEnvelope response =
         new ResponseEnvelope(200, new LinkedHashMap<>(), JsonSupport.mapper().readTree(body));
     DashScopeException error =
         assertThrows(
-            DashScopeException.class, () -> ManagementParse.parseOne(ApiKey.class, response, "apiKey"));
+            DashScopeException.class,
+            () -> ManagementParse.parseOne(ApiKey.class, response, "apiKey"));
     for (Throwable t = error; t != null; t = t.getCause()) {
       assertFalse(String.valueOf(t.getMessage()).contains(secret));
       assertFalse(t.toString().contains(secret));

@@ -25,12 +25,7 @@ public final class ListOrganizationMembersParams {
   }
 
   public Builder toBuilder() {
-    return builder()
-        .name(name)
-        .status(status)
-        .hasSeat(hasSeat)
-        .pageNum(pageNum)
-        .pageSize(pageSize);
+    return builder().name(name).status(status).hasSeat(hasSeat).pageNum(pageNum).pageSize(pageSize);
   }
 
   public String getName() {

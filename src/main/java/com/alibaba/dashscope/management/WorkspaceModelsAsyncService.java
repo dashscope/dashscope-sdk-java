@@ -34,11 +34,13 @@ public final class WorkspaceModelsAsyncService {
     return AsyncFutures.supplyAsync(
         () ->
             sync.list(p, options)
-                .bindAsyncPagination(token -> list(p.toBuilder().nextToken(token).build(), options)),
+                .bindAsyncPagination(
+                    token -> list(p.toBuilder().nextToken(token).build(), options)),
         executor);
   }
 
-  public CompletableFuture<ResponseEnvelope> listRaw(ListModelsParams params, RequestOptions options) {
+  public CompletableFuture<ResponseEnvelope> listRaw(
+      ListModelsParams params, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.listRaw(params, options), executor);
   }
 }

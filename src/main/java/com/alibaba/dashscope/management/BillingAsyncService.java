@@ -47,7 +47,8 @@ public final class BillingAsyncService {
     return trend(params, RequestOptions.NONE);
   }
 
-  public CompletableFuture<BillingTrend> trend(GetBillingTrendParams params, RequestOptions options) {
+  public CompletableFuture<BillingTrend> trend(
+      GetBillingTrendParams params, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.trend(params, options), executor);
   }
 

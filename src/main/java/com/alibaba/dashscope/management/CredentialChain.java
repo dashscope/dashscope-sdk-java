@@ -5,9 +5,9 @@ import com.alibaba.dashscope.errors.AuthenticationException;
 
 /**
  * The built-in management credential chain (design §2.1), hand-written with zero new runtime
- * dependencies: explicit AK/STS first, then the {@code ALIBABA_CLOUD_*} environment variables,
- * then a clear diagnostic. ECS RAM role / OIDC / credentials URI are deliberately not built in —
- * bridge the official {@code credentials-java} through {@link CredentialProvider} instead.
+ * dependencies: explicit AK/STS first, then the {@code ALIBABA_CLOUD_*} environment variables, then
+ * a clear diagnostic. ECS RAM role / OIDC / credentials URI are deliberately not built in — bridge
+ * the official {@code credentials-java} through {@link CredentialProvider} instead.
  *
  * <p>A <em>partial</em> explicit credential (id without secret, or a lone token) is rejected
  * immediately and never falls through to the environment: silently signing with ambient host
@@ -58,7 +58,8 @@ final class CredentialChain {
           null,
           null);
     }
-    return new ManagementCredential(id, secret, blankToNull(System.getenv(ENV_SECURITY_TOKEN)), "env");
+    return new ManagementCredential(
+        id, secret, blankToNull(System.getenv(ENV_SECURITY_TOKEN)), "env");
   }
 
   private static boolean notBlank(String value) {

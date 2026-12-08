@@ -25,7 +25,9 @@ public final class SeatsService extends ManagementResource {
     return list(params, RequestOptions.NONE);
   }
 
-  /** List subscription seats, offset-paginated by {@code pageNo}/{@code pageSize} (defaults 1/20). */
+  /**
+   * List subscription seats, offset-paginated by {@code pageNo}/{@code pageSize} (defaults 1/20).
+   */
   public SeatPage list(GetSubscriptionSeatDetailsParams params, RequestOptions options) {
     GetSubscriptionSeatDetailsParams p =
         params != null ? params : GetSubscriptionSeatDetailsParams.builder().build();

@@ -186,7 +186,8 @@ class ManagementTransportTest {
     server.enqueue(
         new MockResponse()
             .setResponseCode(400)
-            .setBody("{\"Code\":\"InvalidParameter.Bad\",\"Message\":\"bad\",\"RequestId\":\"r3\"}"));
+            .setBody(
+                "{\"Code\":\"InvalidParameter.Bad\",\"Message\":\"bad\",\"RequestId\":\"r3\"}"));
     BadRequestException e =
         assertThrows(BadRequestException.class, () -> listWorkspaces(null, null));
     assertEquals("InvalidParameter.Bad", e.getCode());
@@ -237,7 +238,9 @@ class ManagementTransportTest {
     ApiTimeoutException e =
         assertThrows(
             ApiTimeoutException.class,
-            () -> listWorkspaces(null, RequestOptions.builder().timeout(Duration.ofMillis(300)).build()));
+            () ->
+                listWorkspaces(
+                    null, RequestOptions.builder().timeout(Duration.ofMillis(300)).build()));
     assertNotNull(e.getRequestId());
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals(request.getHeader("x-dashscope-client-request-id"), e.getRequestId());
@@ -258,9 +261,7 @@ class ManagementTransportTest {
     server.enqueue(new MockResponse().setResponseCode(503).setBody("{}"));
     assertThrows(
         ServiceUnavailableException.class,
-        () ->
-            transport.execute(
-                "CreateWorkspace", "POST", "/modelstudio/workspaces", null, null));
+        () -> transport.execute("CreateWorkspace", "POST", "/modelstudio/workspaces", null, null));
     assertEquals(1, server.getRequestCount());
     assertTrue(sleeps.isEmpty());
   }
@@ -290,8 +291,7 @@ class ManagementTransportTest {
   @Test
   void callerExtraHeadersAreSigned() throws Exception {
     server.enqueue(okJson("{\"success\":true,\"workspaces\":[]}"));
-    listWorkspaces(
-        null, RequestOptions.builder().header("X-Custom", "v1").build());
+    listWorkspaces(null, RequestOptions.builder().header("X-Custom", "v1").build());
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("v1", request.getHeader("X-Custom"));
     assertTrue(request.getHeader("Authorization").contains("x-custom"));

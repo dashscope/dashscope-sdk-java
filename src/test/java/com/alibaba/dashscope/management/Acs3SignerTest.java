@@ -14,10 +14,10 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * ACS3 signer parity with the official {@code alibabacloud_openapi_util} signer (design §5#1).
- * The expected signatures below are oracle vectors recomputed by that official Alibaba Cloud
- * OpenAPI signing library with the fixed date/nonce injected here, so a drift in canonicalization
- * fails the build.
+ * ACS3 signer parity with the official {@code alibabacloud_openapi_util} signer (design §5#1). The
+ * expected signatures below are oracle vectors recomputed by that official Alibaba Cloud OpenAPI
+ * signing library with the fixed date/nonce injected here, so a drift in canonicalization fails the
+ * build.
  */
 class Acs3SignerTest {
   private static final String HOST = "modelstudio.cn-beijing.aliyuncs.com";
@@ -73,8 +73,7 @@ class Acs3SignerTest {
         "https://modelstudio.cn-beijing.aliyuncs.com/modelstudio/workspaces"
             + "?maxResults=20&nextToken=abc%3D%2B%2Fdef~ghi%20jkl",
         signed.getUrl());
-    assertSignature(
-        signed, "c92f436a65744d10f3fa307cac6229b1a64322fad2a37ddf3779da6365a17a5e");
+    assertSignature(signed, "c92f436a65744d10f3fa307cac6229b1a64322fad2a37ddf3779da6365a17a5e");
   }
 
   @Test
@@ -90,8 +89,7 @@ class Acs3SignerTest {
             null);
     assertEquals("/modelstudio/apikeys/key%20id%3Fx%23y", signed.getEncodedPath());
     assertEquals("", signed.getCanonicalQuery());
-    assertSignature(
-        signed, "cbc0c3b9acd031044fc64bf011e31b6855cd2b405a65de086fd528e6c27f7972");
+    assertSignature(signed, "cbc0c3b9acd031044fc64bf011e31b6855cd2b405a65de086fd528e6c27f7972");
   }
 
   @Test
@@ -115,8 +113,7 @@ class Acs3SignerTest {
     assertEquals(
         "filter.enabled=true&filter.model=qwen-max&maxResults=10&workspaceId=ws-1",
         signed.getCanonicalQuery());
-    assertSignature(
-        signed, "14f67a3aeb3724b27360d0235621a88b7e7538d4f6ef47d43ac431320a68fca0");
+    assertSignature(signed, "14f67a3aeb3724b27360d0235621a88b7e7538d4f6ef47d43ac431320a68fca0");
   }
 
   @Test
@@ -137,8 +134,7 @@ class Acs3SignerTest {
     assertEquals(
         "PageNo=1&PageSize=20&StatusList.1=ACTIVE&StatusList.2=EXPIRED",
         signed.getCanonicalQuery());
-    assertSignature(
-        signed, "18aa7e4590cf01926e831a4f77d3e6c7f9b291a4afe1d56cabd73d3cb270226e");
+    assertSignature(signed, "18aa7e4590cf01926e831a4f77d3e6c7f9b291a4afe1d56cabd73d3cb270226e");
   }
 
   @Test
@@ -153,14 +149,7 @@ class Acs3SignerTest {
     extra.put("X-Custom", "v1");
     extra.put("Accept", "application/json");
     SignedRequest signed =
-        sign(
-            "GET",
-            "/modelstudio/billing/overview",
-            "GetBillingOverview",
-            query,
-            null,
-            sts,
-            extra);
+        sign("GET", "/modelstudio/billing/overview", "GetBillingOverview", query, null, sts, extra);
     assertEquals(
         "billMonth=2026-11&groupBy=%5B%22ModelName%22%5D&zeroFilter=false",
         signed.getCanonicalQuery());
@@ -168,8 +157,7 @@ class Acs3SignerTest {
     assertEquals("ak-test", signed.getHeaders().get("x-acs-accesskey-id"));
     assertEquals("env", signed.getHeaders().get("x-acs-credentials-provider"));
     assertEquals("v1", signed.getHeaders().get("x-custom"));
-    assertSignature(
-        signed, "165a1bfb22f27a3306f97a7ea092de9b3732cd169b2730f11c9d4a89f62ef24a");
+    assertSignature(signed, "165a1bfb22f27a3306f97a7ea092de9b3732cd169b2730f11c9d4a89f62ef24a");
   }
 
   @Test
@@ -181,20 +169,19 @@ class Acs3SignerTest {
     assertEquals(
         "d7d234f759ec34fd6298b7e32318614760070aaef9f4e92ced928324b49a0602",
         signed.getHeaders().get("x-acs-content-sha256"));
-    assertSignature(
-        signed, "5097c6077c5c43af0f06883ef16d3d6c4112c860194f894a54f5c3a293ec61e9");
+    assertSignature(signed, "5097c6077c5c43af0f06883ef16d3d6c4112c860194f894a54f5c3a293ec61e9");
   }
 
   @Test
   void oracleNoQueryNoBody() {
     SignedRequest signed =
-        sign("GET", "/tokenplan/account", "GetTokenPlanAccountDetail", null, null, CREDENTIAL, null);
+        sign(
+            "GET", "/tokenplan/account", "GetTokenPlanAccountDetail", null, null, CREDENTIAL, null);
     assertEquals("", signed.getCanonicalQuery());
     assertEquals("https://modelstudio.cn-beijing.aliyuncs.com/tokenplan/account", signed.getUrl());
     assertEquals(EMPTY_SHA256, signed.getHeaders().get("x-acs-content-sha256"));
     assertNull(signed.getHeaders().get("content-type"));
-    assertSignature(
-        signed, "2ce6dcf87fd1314912561454b08a0bd77ecdb66816f31528a84c7d297b7a080e");
+    assertSignature(signed, "2ce6dcf87fd1314912561454b08a0bd77ecdb66816f31528a84c7d297b7a080e");
   }
 
   @Test
@@ -235,7 +222,14 @@ class Acs3SignerTest {
     extra.put("X-Acs-Action", "Overridden");
     extra.put("USER-AGENT", "custom-agent");
     SignedRequest signed =
-        sign("GET", "/tokenplan/account", "GetTokenPlanAccountDetail", null, null, CREDENTIAL, extra);
+        sign(
+            "GET",
+            "/tokenplan/account",
+            "GetTokenPlanAccountDetail",
+            null,
+            null,
+            CREDENTIAL,
+            extra);
     assertEquals("Overridden", signed.getHeaders().get("x-acs-action"));
     assertEquals("custom-agent", signed.getHeaders().get("user-agent"));
     assertFalse(signed.getHeaders().containsKey("X-Acs-Action"));
@@ -247,7 +241,8 @@ class Acs3SignerTest {
   @Test
   void fixedHeadersPresent() {
     SignedRequest signed =
-        sign("GET", "/tokenplan/account", "GetTokenPlanAccountDetail", null, null, CREDENTIAL, null);
+        sign(
+            "GET", "/tokenplan/account", "GetTokenPlanAccountDetail", null, null, CREDENTIAL, null);
     assertEquals(HOST, signed.getHeaders().get("host"));
     assertEquals("2026-02-10", signed.getHeaders().get("x-acs-version"));
     assertEquals("GetTokenPlanAccountDetail", signed.getHeaders().get("x-acs-action"));
@@ -255,6 +250,7 @@ class Acs3SignerTest {
     assertEquals(NONCE, signed.getHeaders().get("x-acs-signature-nonce"));
     assertEquals("application/json", signed.getHeaders().get("accept"));
     assertEquals(UA, signed.getHeaders().get("user-agent"));
-    assertEquals("java-sdk/3.1.0-test/management2", signed.getHeaders().get("x-dashscope-sdk-client"));
+    assertEquals(
+        "java-sdk/3.1.0-test/management2", signed.getHeaders().get("x-dashscope-sdk-client"));
   }
 }

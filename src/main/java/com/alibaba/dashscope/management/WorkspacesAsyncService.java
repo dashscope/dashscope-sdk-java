@@ -11,8 +11,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * Async variant of {@link WorkspacesService}. Pages bind async-only pagination: advancing them
- * goes through {@code nextPageAsync()} / {@code iterPagesAsync()}, never a blocking sync walk.
+ * Async variant of {@link WorkspacesService}. Pages bind async-only pagination: advancing them goes
+ * through {@code nextPageAsync()} / {@code iterPagesAsync()}, never a blocking sync walk.
  */
 public final class WorkspacesAsyncService {
   private final WorkspacesService sync;
@@ -55,7 +55,8 @@ public final class WorkspacesAsyncService {
     return AsyncFutures.supplyAsync(
         () ->
             sync.list(p, options)
-                .bindAsyncPagination(token -> list(p.toBuilder().nextToken(token).build(), options)),
+                .bindAsyncPagination(
+                    token -> list(p.toBuilder().nextToken(token).build(), options)),
         executor);
   }
 

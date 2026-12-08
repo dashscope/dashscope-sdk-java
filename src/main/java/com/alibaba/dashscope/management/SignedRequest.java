@@ -6,11 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A fully signed management request ready to send verbatim. The URL is assembled from the
- * canonical path/query so the signed query string is exactly the
- * wire query string; the transport must feed OkHttp {@link #getEncodedPath()} / {@link
- * #getCanonicalQuery()} through {@code encodedPath}/{@code encodedQuery} and never let it
- * re-encode.
+ * A fully signed management request ready to send verbatim. The URL is assembled from the canonical
+ * path/query so the signed query string is exactly the wire query string; the transport must feed
+ * OkHttp {@link #getEncodedPath()} / {@link #getCanonicalQuery()} through {@code
+ * encodedPath}/{@code encodedQuery} and never let it re-encode.
  */
 public final class SignedRequest {
   private final String method;
