@@ -7,7 +7,7 @@ import com.alibaba.dashscope.applications.agentstudio.model.Configs.ModelConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.MultiAgentConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.SkillConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +47,7 @@ public class AgentUpdateParam extends FlattenHalfDuplexParamBase {
       body.addProperty("name", name);
     }
     if (modelConfig != null) {
-      body.add("model", JsonUtils.toJsonElement(modelConfig));
+      body.add("model", AgentStudioJson.toGsonTree(modelConfig));
     }
     if (description != null) {
       body.addProperty("description", description);
@@ -56,19 +56,19 @@ public class AgentUpdateParam extends FlattenHalfDuplexParamBase {
       body.addProperty("system", systemPrompt);
     }
     if (tools != null) {
-      body.add("tools", JsonUtils.toJsonElement(tools));
+      body.add("tools", AgentStudioJson.toGsonTree(tools));
     }
     if (mcpServers != null) {
-      body.add("mcp_servers", JsonUtils.toJsonElement(mcpServers));
+      body.add("mcp_servers", AgentStudioJson.toGsonTree(mcpServers));
     }
     if (skills != null) {
-      body.add("skills", JsonUtils.toJsonElement(skills));
+      body.add("skills", AgentStudioJson.toGsonTree(skills));
     }
     if (multiagent != null) {
-      body.add("multiagent", JsonUtils.toJsonElement(multiagent));
+      body.add("multiagent", AgentStudioJson.toGsonTree(multiagent));
     }
     if (metadata != null && !metadata.isEmpty()) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.add("metadata", AgentStudioJson.toGsonTree(metadata));
     }
     addExtraBody(body);
     return body;

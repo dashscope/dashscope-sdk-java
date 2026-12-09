@@ -7,7 +7,7 @@ import com.alibaba.dashscope.applications.agentstudio.model.Configs.ModelConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.MultiAgentConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.SkillConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
 import lombok.Data;
@@ -16,52 +16,52 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Agent extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("name")
+  @JsonProperty("name")
   private String name;
 
-  @SerializedName("description")
+  @JsonProperty("description")
   private String description;
 
-  @SerializedName("model")
+  @JsonProperty("model")
   private ModelConfig model;
 
-  @SerializedName("system")
+  @JsonProperty("system")
   private String system;
 
-  @SerializedName("tools")
+  @JsonProperty("tools")
   private List<ToolConfig> tools;
 
-  @SerializedName("skills")
+  @JsonProperty("skills")
   private List<SkillConfig> skills;
 
-  @SerializedName("mcp_servers")
+  @JsonProperty("mcp_servers")
   private List<McpServerConfig> mcpServers;
 
-  @SerializedName("multiagent")
+  @JsonProperty("multiagent")
   private MultiAgentConfig multiagent;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private Integer version;
 
-  @SerializedName("metadata")
+  @JsonProperty("metadata")
   private Map<String, String> metadata;
 
-  @SerializedName("workspace_id")
+  @JsonProperty("workspace_id")
   private String workspaceId;
 
-  @SerializedName("archived_at")
+  @JsonProperty("archived_at")
   private String archivedAt;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 
   public String getSystemPrompt() {

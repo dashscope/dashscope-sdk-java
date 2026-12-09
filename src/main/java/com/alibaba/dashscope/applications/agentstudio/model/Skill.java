@@ -2,55 +2,55 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Skill extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("name")
+  @JsonProperty("name")
   private String name;
 
-  @SerializedName("description")
+  @JsonProperty("description")
   private String description;
 
-  @SerializedName("source")
+  @JsonProperty("source")
   private String source;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("latest_version")
+  @JsonProperty("latest_version")
   private String latestVersion;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private String version;
 
-  @SerializedName("file_id")
+  @JsonProperty("file_id")
   private String fileId;
 
-  @SerializedName("scope")
+  @JsonProperty("scope")
   private Scope scope;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 
   @Data
   public static class Scope {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("id")
+    @JsonProperty("id")
     private String id;
   }
 }

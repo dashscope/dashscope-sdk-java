@@ -2,7 +2,8 @@
 package com.alibaba.dashscope.applications.agentstudio.base;
 
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
-import com.alibaba.dashscope.applications.agentstudio.utils.GsonExclude;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.gson.JsonObject;
 import java.nio.ByteBuffer;
 import java.util.Map;
@@ -19,15 +20,15 @@ public abstract class HalfDuplexParamBase {
   private String apiKey;
 
   /** Open security check */
-  @GsonExclude @Builder.Default private boolean securityCheck = false;
+  @Builder.Default private boolean securityCheck = false;
 
   /** workspace */
-  @GsonExclude private String workspace;
+  private String workspace;
 
-  @GsonExclude @Builder.Default private Boolean enableEncrypt = false;
+  @Builder.Default private Boolean enableEncrypt = false;
 
   /** The extra parameters. */
-  @GsonExclude @Singular protected Map<String, Object> parameters;
+  @Singular protected Map<String, Object> parameters;
 
   public abstract String getModel();
 
@@ -39,7 +40,7 @@ public abstract class HalfDuplexParamBase {
   public abstract Map<String, Object> getParameters();
 
   /** The custom http header. */
-  @GsonExclude @Singular protected Map<String, Object> headers;
+  @Singular protected Map<String, Object> headers;
 
   /**
    * The custom http header.
@@ -55,6 +56,12 @@ public abstract class HalfDuplexParamBase {
    * @return The http request body
    */
   public abstract JsonObject getHttpBody();
+
+  /** Internal Jackson view. Honor subclasses overriding the public 3.0 Gson contract. */
+  public ObjectNode getHttpBodyNode() {
+    JsonObject body = getHttpBody();
+    return body == null ? null : (ObjectNode) AgentBridge.toJsonNode(body);
+  }
 
   /**
    * Whether explicitly added JSON null values should be preserved when serializing the HTTP body.

@@ -1,17 +1,17 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 @Data
 public class DeploymentResource {
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("file_id")
+  @JsonProperty("file_id")
   private String fileId;
 
-  @SerializedName("mount_path")
+  @JsonProperty("mount_path")
   private String mountPath;
 }

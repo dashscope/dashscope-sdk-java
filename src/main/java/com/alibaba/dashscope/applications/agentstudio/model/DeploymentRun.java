@@ -2,40 +2,40 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class DeploymentRun extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("deployment_id")
+  @JsonProperty("deployment_id")
   private String deploymentId;
 
-  @SerializedName("agent")
+  @JsonProperty("agent")
   private DeploymentAgentReference agent;
 
-  @SerializedName("session_id")
+  @JsonProperty("session_id")
   private String sessionId;
 
-  @SerializedName("trigger_source")
+  @JsonProperty("trigger_source")
   private String triggerSource;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("error")
+  @JsonProperty("error")
   private DeploymentError error;
 
-  @SerializedName("started_at")
+  @JsonProperty("started_at")
   private String startedAt;
 
-  @SerializedName("finished_at")
+  @JsonProperty("finished_at")
   private String finishedAt;
 }

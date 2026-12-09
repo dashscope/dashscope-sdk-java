@@ -2,41 +2,41 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.gson.JsonElement;
-import com.google.gson.annotations.SerializedName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class SkillVersion extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("skill_id")
+  @JsonProperty("skill_id")
   private String skillId;
 
-  @SerializedName("name")
+  @JsonProperty("name")
   private String name;
 
-  @SerializedName("description")
+  @JsonProperty("description")
   private String description;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private String version;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("additional_properties")
+  @JsonProperty("additional_properties")
   private JsonElement additionalProperties;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 }

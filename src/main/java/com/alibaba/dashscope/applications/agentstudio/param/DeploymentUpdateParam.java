@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -52,7 +52,7 @@ public class DeploymentUpdateParam extends FlattenHalfDuplexParamBase {
       body.addProperty("description", description);
     }
     if (agent != null) {
-      body.add("agent", JsonUtils.toJsonElement(agent));
+      body.add("agent", AgentStudioJson.toGsonTree(agent));
     }
     if (environmentId != null) {
       body.addProperty("environment_id", environmentId);
@@ -60,7 +60,7 @@ public class DeploymentUpdateParam extends FlattenHalfDuplexParamBase {
       body.add("environment_id", JsonNull.INSTANCE);
     }
     if (schedule != null) {
-      body.add("schedule", JsonUtils.toJsonElement(schedule));
+      body.add("schedule", AgentStudioJson.toGsonTree(schedule));
     } else if (Boolean.TRUE.equals(clearSchedule)) {
       body.add("schedule", JsonNull.INSTANCE);
     }
@@ -74,7 +74,7 @@ public class DeploymentUpdateParam extends FlattenHalfDuplexParamBase {
     if (resources != null) {
       JsonArray resourceItems = new JsonArray();
       for (DeploymentResourceParam resource : resources) {
-        resourceItems.add(JsonUtils.toJsonElement(resource));
+        resourceItems.add(AgentStudioJson.toGsonTree(resource));
       }
       body.add("resources", resourceItems);
     }
@@ -88,10 +88,10 @@ public class DeploymentUpdateParam extends FlattenHalfDuplexParamBase {
     if (environmentVariables != null) {
       body.add(
           "environment_variables",
-          JsonUtils.toJsonElement(new LinkedHashMap<>(environmentVariables)));
+          AgentStudioJson.toGsonTree(new LinkedHashMap<>(environmentVariables)));
     }
     if (metadata != null) {
-      body.add("metadata", JsonUtils.toJsonElement(new LinkedHashMap<>(metadata)));
+      body.add("metadata", AgentStudioJson.toGsonTree(new LinkedHashMap<>(metadata)));
     }
     addExtraBody(body);
     return body;

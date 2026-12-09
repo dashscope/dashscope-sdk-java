@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -14,47 +14,47 @@ public class DynamicWorkflow extends FlattenResultBase {
   /** Public Workflow resource type. */
   public enum Type {
     /** A reusable JavaScript Workflow definition. */
-    @SerializedName("dynamic_workflow")
+    @JsonProperty("dynamic_workflow")
     DYNAMIC_WORKFLOW
   }
 
   /** Publication status, independent of whether the definition is archived. */
   public enum Status {
     /** The version is published and immutable. */
-    @SerializedName("published")
+    @JsonProperty("published")
     PUBLISHED
   }
 
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private Type type;
 
-  @SerializedName("name")
+  @JsonProperty("name")
   private String name;
 
-  @SerializedName("description")
+  @JsonProperty("description")
   private String description;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private Status status;
 
-  @SerializedName("archived")
+  @JsonProperty("archived")
   private Boolean archived;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private Integer version;
 
-  @SerializedName("script")
+  @JsonProperty("script")
   private String script;
 
-  @SerializedName("input_schema")
+  @JsonProperty("input_schema")
   private Map<String, Object> inputSchema;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 }

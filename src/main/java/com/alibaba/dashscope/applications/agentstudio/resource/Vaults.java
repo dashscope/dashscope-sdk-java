@@ -1,10 +1,6 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.model.AgentStudioDeletionStatus;
 import com.alibaba.dashscope.applications.agentstudio.model.Credential;
 import com.alibaba.dashscope.applications.agentstudio.model.Vault;
@@ -16,25 +12,23 @@ import com.alibaba.dashscope.applications.agentstudio.param.VaultCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.VaultListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.VaultUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.utils.StringUtils;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Vaults {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final AgentStudioTransport transport;
   private final Credentials credentials;
 
   public Vaults(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public Vaults(AgentStudioTransport transport) {
+    this.transport = transport;
     this.credentials = new Credentials();
   }
 
@@ -79,10 +73,8 @@ public final class Vaults {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(HttpMethod.POST, "vaults", baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Vault.class));
+    return AgentStudioHttp.post(transport, "vaults", param)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
   public CompletableFuture<Vault> retrieveAsync(String vaultId) {
@@ -94,18 +86,8 @@ public final class Vaults {
     if (vaultId == null || vaultId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("vaultId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, StringUtils.format("vaults/%s", vaultId), baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Vault.class));
+    return AgentStudioHttp.get(transport, String.format("vaults/%s", vaultId), apiKey, headers)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
   public CompletableFuture<Vault> updateAsync(String vaultId, VaultUpdateParam param) {
@@ -115,11 +97,8 @@ public final class Vaults {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("vaults/%s", vaultId), baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Vault.class));
+    return AgentStudioHttp.post(transport, String.format("vaults/%s", vaultId), param)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
   public CompletableFuture<CursorPage<Vault>> listAsync(VaultListParam param) {
@@ -128,13 +107,11 @@ public final class Vaults {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "vaults" : "vaults?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<Vault>>() {}.getType();
-              CursorPage<Vault> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<Vault> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -151,12 +128,11 @@ public final class Vaults {
     if (vaultId == null || vaultId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("vaultId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, StringUtils.format("vaults/%s/archive", vaultId), baseUrl);
-    return AsyncHelper.callAsync(
-            api, AgentStudioConstants.withApiKey(apiKey, VaultUpdateParam.builder().build()), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Vault.class));
+    return AgentStudioHttp.post(
+            transport,
+            String.format("vaults/%s/archive", vaultId),
+            VaultUpdateParam.builder().build())
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
   public CompletableFuture<AgentStudioDeletionStatus> deleteAsync(String vaultId) {
@@ -168,18 +144,8 @@ public final class Vaults {
     if (vaultId == null || vaultId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("vaultId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.DELETE, StringUtils.format("vaults/%s", vaultId), baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, AgentStudioDeletionStatus.class));
+    return AgentStudioHttp.delete(transport, String.format("vaults/%s", vaultId), apiKey, headers)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 
   public final class Credentials {
@@ -225,11 +191,8 @@ public final class Vaults {
       if (param == null) {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
-      GeneralServiceOption opt =
-          AgentStudioConstants.newServiceOption(
-              HttpMethod.POST, StringUtils.format("vaults/%s/credentials", vaultId), baseUrl);
-      return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-          .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Credential.class));
+      return AgentStudioHttp.post(transport, String.format("vaults/%s/credentials", vaultId), param)
+          .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
     public CompletableFuture<Credential> retrieveAsync(String vaultId, String credentialId) {
@@ -242,20 +205,12 @@ public final class Vaults {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("vaultId and credentialId are required!"));
       }
-      GeneralServiceOption opt =
-          AgentStudioConstants.newServiceOption(
-              HttpMethod.GET,
-              StringUtils.format("vaults/%s/credentials/%s", vaultId, credentialId),
-              baseUrl);
-      String resolvedKey = apiKey != null ? apiKey : Vaults.this.apiKey;
-      return AsyncHelper.callAsync(
-              api,
-              GeneralGetParam.builder()
-                  .apiKey(resolvedKey)
-                  .headers(headers != null ? headers : new HashMap<>())
-                  .build(),
-              opt)
-          .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Credential.class));
+      return AgentStudioHttp.get(
+              transport,
+              String.format("vaults/%s/credentials/%s", vaultId, credentialId),
+              apiKey,
+              headers)
+          .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
     public CompletableFuture<Credential> updateAsync(
@@ -267,13 +222,9 @@ public final class Vaults {
       if (param == null) {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
-      GeneralServiceOption opt =
-          AgentStudioConstants.newServiceOption(
-              HttpMethod.POST,
-              StringUtils.format("vaults/%s/credentials/%s", vaultId, credentialId),
-              baseUrl);
-      return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-          .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Credential.class));
+      return AgentStudioHttp.post(
+              transport, String.format("vaults/%s/credentials/%s", vaultId, credentialId), param)
+          .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
     public CompletableFuture<CursorPage<Credential>> listAsync(
@@ -285,18 +236,13 @@ public final class Vaults {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
       String query = param.toQueryString();
-      String path = StringUtils.format("vaults/%s/credentials", vaultId);
-      if (!query.isEmpty()) {
-        path = path + "?" + query;
-      }
-      GeneralServiceOption opt =
-          AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-      return AsyncHelper.callAsync(
-              api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+      String basePath = String.format("vaults/%s/credentials", vaultId);
+      String path = query.isEmpty() ? basePath : basePath + "?" + query;
+      return AgentStudioHttp.get(transport, path, null, null)
           .thenApply(
-              r -> {
+              env -> {
                 Type type = new TypeToken<CursorPage<Credential>>() {}.getType();
-                CursorPage<Credential> page = AgentStudioJson.fromDashScopeResult(r, type);
+                CursorPage<Credential> page = AgentStudioJson.fromEnvelope(env, type);
                 page.setFetchNext(
                     cursor ->
                         listAsync(
@@ -315,16 +261,11 @@ public final class Vaults {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("vaultId and credentialId are required!"));
       }
-      GeneralServiceOption opt =
-          AgentStudioConstants.newServiceOption(
-              HttpMethod.POST,
-              StringUtils.format("vaults/%s/credentials/%s/archive", vaultId, credentialId),
-              baseUrl);
-      return AsyncHelper.callAsync(
-              api,
-              AgentStudioConstants.withApiKey(apiKey, CredentialUpdateParam.builder().build()),
-              opt)
-          .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Credential.class));
+      return AgentStudioHttp.post(
+              transport,
+              String.format("vaults/%s/credentials/%s/archive", vaultId, credentialId),
+              CredentialUpdateParam.builder().build())
+          .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
     public CompletableFuture<AgentStudioDeletionStatus> deleteAsync(
@@ -338,20 +279,12 @@ public final class Vaults {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("vaultId and credentialId are required!"));
       }
-      GeneralServiceOption opt =
-          AgentStudioConstants.newServiceOption(
-              HttpMethod.DELETE,
-              StringUtils.format("vaults/%s/credentials/%s", vaultId, credentialId),
-              baseUrl);
-      String resolvedKey = apiKey != null ? apiKey : Vaults.this.apiKey;
-      return AsyncHelper.callAsync(
-              api,
-              GeneralGetParam.builder()
-                  .apiKey(resolvedKey)
-                  .headers(headers != null ? headers : new HashMap<>())
-                  .build(),
-              opt)
-          .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, AgentStudioDeletionStatus.class));
+      return AgentStudioHttp.delete(
+              transport,
+              String.format("vaults/%s/credentials/%s", vaultId, credentialId),
+              apiKey,
+              headers)
+          .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
     }
   }
 }

@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
@@ -38,19 +38,19 @@ public class SessionUpdateParam extends FlattenHalfDuplexParamBase {
       body.addProperty("title", title);
     }
     if (metadata != null) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.add("metadata", AgentStudioJson.toGsonTree(metadata));
     }
     if (vaultIds != null) {
-      body.add("vault_ids", JsonUtils.toJsonElement(vaultIds));
+      body.add("vault_ids", AgentStudioJson.toGsonTree(vaultIds));
     }
     if (environmentVariables != null) {
-      body.add("environment_variables", JsonUtils.toJsonElement(environmentVariables));
+      body.add("environment_variables", AgentStudioJson.toGsonTree(environmentVariables));
     }
     if (agent != null) {
       body.add("agent", SessionAgent.toJsonElement(agent));
     }
     if (mcpConfigs != null) {
-      body.add("mcp_configs", JsonUtils.toJsonElement(mcpConfigs));
+      body.add("mcp_configs", AgentStudioJson.toGsonTree(mcpConfigs));
     }
     addExtraBody(body);
     return body;

@@ -2,10 +2,12 @@
 package com.alibaba.dashscope.applications.agentstudio.message;
 
 import com.alibaba.dashscope.applications.agentstudio.model.Session;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.annotations.SerializedName;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,62 +15,62 @@ import lombok.Data;
 
 @Data
 public class Message {
-  @SerializedName("object")
+  @JsonProperty("object")
   private String object;
 
-  @SerializedName("status")
+  @JsonProperty("status")
   private String status;
 
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("role")
+  @JsonProperty("role")
   private String role;
 
-  @SerializedName("content")
+  @JsonProperty("content")
   private List<ContentBlock> content;
 
-  @SerializedName("metadata")
+  @JsonProperty("metadata")
   private Map<String, Object> metadata;
 
-  @SerializedName("is_error")
+  @JsonProperty("is_error")
   private Boolean isError;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("sequence_number")
+  @JsonProperty("sequence_number")
   private Long sequenceNumber;
 
-  @SerializedName("session_thread_id")
+  @JsonProperty("session_thread_id")
   private String sessionThreadId;
 
   /** Thread this event belongs to; server sends it on all {@code thread_*} events. */
-  @SerializedName("thread_id")
+  @JsonProperty("thread_id")
   private String threadId;
 
-  @SerializedName("code")
+  @JsonProperty("code")
   private String code;
 
-  @SerializedName("message")
+  @JsonProperty("message")
   private String message;
 
   // ── delta-protocol frame fields (opt-in via event_deltas) ──
-  @SerializedName("error")
+  @JsonProperty("error")
   private JsonObject errorPayload;
 
-  @SerializedName("event")
+  @JsonProperty("event")
   private JsonObject eventPayload;
 
-  @SerializedName("event_id")
+  @JsonProperty("event_id")
   private String deltaEventId;
 
   // Held as a JsonElement because a frame whose `delta` is not an object would otherwise fail
   // deserialization, and one failed frame ends the whole stream.
-  @SerializedName("delta")
+  @JsonProperty("delta")
   private JsonElement deltaPayload;
 
   /**
@@ -87,7 +89,8 @@ public class Message {
       if (block instanceof ContentBlock.DataContent) {
         JsonObject data = ((ContentBlock.DataContent) block).getData();
         if (data != null && data.has("stop_reason") && !data.get("stop_reason").isJsonNull()) {
-          return JsonUtils.fromJson(data.get("stop_reason"), Session.StopReason.class);
+          JsonNode stopReason = AgentBridge.toJsonNode(data.get("stop_reason"));
+          return AgentStudioJson.mapper().convertValue(stopReason, Session.StopReason.class);
         }
       }
     }

@@ -1,14 +1,14 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 @Data
 public class DeploymentPausedReason {
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("error")
+  @JsonProperty("error")
   private DeploymentError error;
 }

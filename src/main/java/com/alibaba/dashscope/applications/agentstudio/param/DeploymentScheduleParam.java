@@ -1,7 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.param;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NonNull;
@@ -12,14 +12,14 @@ public class DeploymentScheduleParam {
   public static final String TYPE_CRON = "cron";
 
   @NonNull
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
   @NonNull
-  @SerializedName("expression")
+  @JsonProperty("expression")
   private String expression;
 
   @NonNull
-  @SerializedName("timezone")
+  @JsonProperty("timezone")
   private String timezone;
 }

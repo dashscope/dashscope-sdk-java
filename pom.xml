@@ -347,8 +347,8 @@
                                 <arg>-XDcompilePolicy=simple</arg>
                                 <arg>--should-stop=ifError=FLOW</arg>
                                 <!-- javac only honors -Xep flags inside the -Xplugin arg string. -->
-                                <!-- Frozen 2.x and shared AgentStudio packages are excluded wholesale. -->
-                                <arg>-Xplugin:ErrorProne -Xep:EmptyCatch:ERROR -Xep:CatchAndPrintStackTrace:ERROR -Xep:DeadException:ERROR -XepExcludedPaths:.*/com/alibaba/dashscope/(legacy_2x|applications/agentstudio)/.*</arg>
+                                <!-- Frozen 2.x packages are excluded wholesale; agentstudio is under the gate since the 3.0 re-platform. -->
+                                <arg>-Xplugin:ErrorProne -Xep:EmptyCatch:ERROR -Xep:CatchAndPrintStackTrace:ERROR -Xep:DeadException:ERROR -XepExcludedPaths:.*/com/alibaba/dashscope/legacy_2x/.*</arg>
                             </compilerArgs>
                             <annotationProcessorPaths>
                                 <path>

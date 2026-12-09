@@ -1,15 +1,13 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.message;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonDeserializer;
-import com.google.gson.JsonElement;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.annotations.SerializedName;
-import java.lang.reflect.Type;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,115 +16,116 @@ import lombok.EqualsAndHashCode;
 
 @Data
 public abstract class ContentBlock {
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Text extends ContentBlock {
-    @SerializedName("text")
+    @JsonProperty("text")
     private String text;
 
-    @SerializedName("citations")
+    @JsonProperty("citations")
     private List<Citation> citations;
   }
 
   @Data
   public static class Citation {
-    @SerializedName("url")
+    @JsonProperty("url")
     private String url;
 
-    @SerializedName("title")
+    @JsonProperty("title")
     private String title;
 
-    @SerializedName("cited_text")
+    @JsonProperty("cited_text")
     private String citedText;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Image extends ContentBlock {
-    @SerializedName("image_url")
+    @JsonProperty("image_url")
     private String imageUrl;
 
-    @SerializedName("file_id")
+    @JsonProperty("file_id")
     private String fileId;
 
-    @SerializedName("image_data")
+    @JsonProperty("image_data")
     private String imageData;
 
-    @SerializedName("media_type")
+    @JsonProperty("media_type")
     private String mediaType;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Audio extends ContentBlock {
-    @SerializedName("data")
+    @JsonProperty("data")
     private String data;
 
-    @SerializedName("format")
+    @JsonProperty("format")
     private String format;
 
-    @SerializedName("file_id")
+    @JsonProperty("file_id")
     private String fileId;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class DataContent extends ContentBlock {
-    @SerializedName("data")
+    @JsonProperty("data")
     private JsonObject data;
 
-    @SerializedName("name")
+    @JsonProperty("name")
     private String name;
 
-    @SerializedName("title")
+    @JsonProperty("title")
     private String title;
 
-    @SerializedName("context")
+    @JsonProperty("context")
     private String context;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class File extends ContentBlock {
-    @SerializedName("file_url")
+    @JsonProperty("file_url")
     private String fileUrl;
 
-    @SerializedName("file_id")
+    @JsonProperty("file_id")
     private String fileId;
 
-    @SerializedName("file_data")
+    @JsonProperty("file_data")
     private String fileData;
 
-    @SerializedName("media_type")
+    @JsonProperty("media_type")
     private String mediaType;
 
-    @SerializedName("filename")
+    @JsonProperty("filename")
     private String filename;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Refusal extends ContentBlock {
-    @SerializedName("refusal")
+    @JsonProperty("refusal")
     private String refusal;
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class Error extends ContentBlock {
-    @SerializedName("error_code")
+    @JsonProperty("error_code")
     private String errorCode;
 
-    @SerializedName("message")
+    @JsonProperty("message")
     private String message;
   }
 
-  public static class Deserializer implements JsonDeserializer<ContentBlock> {
+  /** Polymorphic reader: {@code type} selects the concrete class, {@code data} is the fallback. */
+  public static class Deserializer extends StdDeserializer<ContentBlock> {
+    private static final long serialVersionUID = 1L;
     private static final Map<String, Class<? extends ContentBlock>> REGISTRY = new HashMap<>();
-    private static final Gson PLAIN_GSON = new GsonBuilder().create();
 
     static {
       REGISTRY.put("text", Text.class);
@@ -138,23 +137,22 @@ public abstract class ContentBlock {
       REGISTRY.put("error", Error.class);
     }
 
+    public Deserializer() {
+      super(ContentBlock.class);
+    }
+
     @Override
-    public ContentBlock deserialize(
-        JsonElement json, Type typeOfT, JsonDeserializationContext context)
-        throws JsonParseException {
-      if (!json.isJsonObject()) {
+    public ContentBlock deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
+      JsonNode node = p.readValueAsTree();
+      if (node == null || !node.isObject()) {
         return null;
       }
-      JsonObject obj = json.getAsJsonObject();
-      String type = null;
-      if (obj.has("type") && obj.get("type").isJsonPrimitive()) {
-        type = obj.get("type").getAsString();
-      }
+      String type = node.path("type").isTextual() ? node.path("type").asText() : null;
       Class<? extends ContentBlock> clazz = type != null ? REGISTRY.get(type) : null;
       if (clazz == null) {
         clazz = DataContent.class;
       }
-      return PLAIN_GSON.fromJson(obj, clazz);
+      return (ContentBlock) p.getCodec().treeToValue(node, clazz);
     }
   }
 }

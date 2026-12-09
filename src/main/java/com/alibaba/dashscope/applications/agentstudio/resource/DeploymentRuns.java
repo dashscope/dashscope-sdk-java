@@ -1,31 +1,25 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.model.DeploymentRun;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentRunListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.utils.StringUtils;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 
 public final class DeploymentRuns {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final AgentStudioTransport transport;
 
   public DeploymentRuns(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public DeploymentRuns(AgentStudioTransport transport) {
+    this.transport = transport;
   }
 
   public DeploymentRun retrieve(String deploymentRunId) {
@@ -40,11 +34,9 @@ public final class DeploymentRuns {
     if (deploymentRunId == null || deploymentRunId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("deploymentRunId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, StringUtils.format("deployment_runs/%s", deploymentRunId), baseUrl);
-    return AsyncHelper.callAsync(api, getParam(), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, DeploymentRun.class));
+    return AgentStudioHttp.get(
+            transport, String.format("deployment_runs/%s", deploymentRunId), null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, DeploymentRun.class));
   }
 
   public CompletableFuture<CursorPage<DeploymentRun>> listAsync(DeploymentRunListParam param) {
@@ -53,12 +45,11 @@ public final class DeploymentRuns {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "deployment_runs" : "deployment_runs?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(api, getParam(), opt)
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<DeploymentRun>>() {}.getType();
-              CursorPage<DeploymentRun> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<DeploymentRun> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -68,9 +59,5 @@ public final class DeploymentRuns {
                               .build()));
               return page;
             });
-  }
-
-  private GeneralGetParam getParam() {
-    return GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build();
   }
 }

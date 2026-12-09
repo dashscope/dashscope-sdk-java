@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -10,66 +10,66 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Credential extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("vault_id")
+  @JsonProperty("vault_id")
   private String vaultId;
 
-  @SerializedName("display_name")
+  @JsonProperty("display_name")
   private String displayName;
 
-  @SerializedName("auth")
+  @JsonProperty("auth")
   private CredentialAuth auth;
 
-  @SerializedName("metadata")
+  @JsonProperty("metadata")
   private Map<String, Object> metadata;
 
-  @SerializedName("archived_at")
+  @JsonProperty("archived_at")
   private String archivedAt;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("updated_at")
+  @JsonProperty("updated_at")
   private String updatedAt;
 
   @Data
   public static class Networking {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
   }
 
   @Data
   public static class CredentialAuth {
-    @SerializedName("type")
+    @JsonProperty("type")
     private String type;
 
-    @SerializedName("token")
+    @JsonProperty("token")
     private String token;
 
-    @SerializedName("secret_name")
+    @JsonProperty("secret_name")
     private String secretName;
 
-    @SerializedName("secret_value")
+    @JsonProperty("secret_value")
     private String secretValue;
 
-    @SerializedName("mcp_server_url")
+    @JsonProperty("mcp_server_url")
     private String mcpServerUrl;
 
-    @SerializedName("access_token")
+    @JsonProperty("access_token")
     private String accessToken;
 
-    @SerializedName("expires_at")
+    @JsonProperty("expires_at")
     private String expiresAt;
 
-    @SerializedName("refresh")
+    @JsonProperty("refresh")
     private String refresh;
 
-    @SerializedName("networking")
+    @JsonProperty("networking")
     private Networking networking;
   }
 }

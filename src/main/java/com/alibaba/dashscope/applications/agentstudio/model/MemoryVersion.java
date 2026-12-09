@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -16,36 +16,36 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class MemoryVersion extends FlattenResultBase {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("memory_store_id")
+  @JsonProperty("memory_store_id")
   private String memoryStoreId;
 
-  @SerializedName("memory_id")
+  @JsonProperty("memory_id")
   private String memoryId;
 
-  @SerializedName("operation")
+  @JsonProperty("operation")
   private String operation;
 
-  @SerializedName("path")
+  @JsonProperty("path")
   private String path;
 
-  @SerializedName("content")
+  @JsonProperty("content")
   private String content;
 
-  @SerializedName("content_sha256")
+  @JsonProperty("content_sha256")
   private String contentSha256;
 
-  @SerializedName("content_size_bytes")
+  @JsonProperty("content_size_bytes")
   private Long contentSizeBytes;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
-  @SerializedName("redacted_at")
+  @JsonProperty("redacted_at")
   private String redactedAt;
 }

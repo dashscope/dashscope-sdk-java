@@ -1,31 +1,26 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SecurityListAgentLogsParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.google.gson.annotations.SerializedName;
-import java.util.HashMap;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 public final class Security {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final AgentStudioTransport transport;
 
   public Security(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public Security(AgentStudioTransport transport) {
+    this.transport = transport;
   }
 
   // ── sync ──
@@ -41,11 +36,8 @@ public final class Security {
   // ── async ──
 
   public CompletableFuture<SecurityOverview> overviewAsync() {
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(HttpMethod.GET, "security/overview", baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, SecurityOverview.class));
+    return AgentStudioHttp.get(transport, "security/overview", null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, SecurityOverview.class));
   }
 
   public CompletableFuture<SecurityAlertList> listAgentLogsAsync(SecurityListAgentLogsParam param) {
@@ -54,45 +46,43 @@ public final class Security {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "security/agent_logs" : "security/agent_logs?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, SecurityAlertList.class));
+    return AgentStudioHttp.get(transport, path, null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, SecurityAlertList.class));
   }
 
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class SecurityOverview extends FlattenResultBase {
-    @SerializedName("capabilities")
+    @JsonProperty("capabilities")
     private List<SecurityOverview.SecurityCapability> capabilities;
 
-    @SerializedName("protection")
+    @JsonProperty("protection")
     private List<SecurityOverview.SecurityCapability> protection;
 
-    @SerializedName("content_safety")
+    @JsonProperty("content_safety")
     private SecurityOverview.SecurityScanStat contentSafety;
 
-    @SerializedName("file_scan")
+    @JsonProperty("file_scan")
     private SecurityOverview.SecurityScanStat fileScan;
 
-    @SerializedName("skill_scan")
+    @JsonProperty("skill_scan")
     private SecurityOverview.SecurityScanStat skillScan;
 
     @Data
     public static class SecurityCapability {
-      @SerializedName("key")
+      @JsonProperty("key")
       private String key;
 
-      @SerializedName("enabled")
+      @JsonProperty("enabled")
       private Boolean enabled;
     }
 
     @Data
     public static class SecurityScanStat {
-      @SerializedName("hit")
+      @JsonProperty("hit")
       private Long hit;
 
-      @SerializedName("scanned")
+      @JsonProperty("scanned")
       private Long scanned;
     }
   }
@@ -100,72 +90,72 @@ public final class Security {
   @Data
   @EqualsAndHashCode(callSuper = true)
   public static class SecurityAlertList extends FlattenResultBase {
-    @SerializedName("stats")
+    @JsonProperty("stats")
     private SecurityAlertList.SecurityAlertStats stats;
 
-    @SerializedName("data")
+    @JsonProperty("data")
     private List<SecurityAlertList.SecurityAlert> data;
 
-    @SerializedName("next_page")
+    @JsonProperty("next_page")
     private String nextPage;
 
     @Data
     public static class SecurityAlertStats {
-      @SerializedName("total")
+      @JsonProperty("total")
       private Long total;
 
-      @SerializedName("high")
+      @JsonProperty("high")
       private Long high;
 
-      @SerializedName("medium")
+      @JsonProperty("medium")
       private Long medium;
 
-      @SerializedName("low")
+      @JsonProperty("low")
       private Long low;
     }
 
     @Data
     public static class SecurityAlert {
-      @SerializedName("alert_id")
+      @JsonProperty("alert_id")
       private String alertId;
 
-      @SerializedName("risk_level")
+      @JsonProperty("risk_level")
       private String riskLevel;
 
-      @SerializedName("risk_name")
+      @JsonProperty("risk_name")
       private String riskName;
 
-      @SerializedName("risk_desc")
+      @JsonProperty("risk_desc")
       private String riskDesc;
 
-      @SerializedName("asset_type")
+      @JsonProperty("asset_type")
       private String assetType;
 
-      @SerializedName("asset_name")
+      @JsonProperty("asset_name")
       private String assetName;
 
-      @SerializedName("app_id")
+      @JsonProperty("app_id")
       private String appId;
 
-      @SerializedName("app_name")
+      @JsonProperty("app_name")
       private String appName;
 
-      @SerializedName("agent_name")
+      @JsonProperty("agent_name")
       private String agentName;
 
-      @SerializedName("status")
+      @JsonProperty("status")
       private String status;
 
-      @SerializedName("source")
+      @JsonProperty("source")
       private String source;
 
-      @SerializedName("check_time")
+      @JsonProperty("check_time")
       private String checkTime;
 
-      @SerializedName("handle_time")
+      @JsonProperty("handle_time")
       private String handleTime;
 
-      @SerializedName("vendor")
+      @JsonProperty("vendor")
       private String vendor;
     }
   }

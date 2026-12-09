@@ -2,10 +2,8 @@
 package com.alibaba.dashscope.applications.agentstudio.base;
 
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonElement;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
@@ -76,26 +74,15 @@ public abstract class FlattenHalfDuplexParamBase extends HalfDuplexParamBase {
     headers.put(key, value);
   }
 
-  protected void addExtraBody(JsonObject requestObject) {
-    if (parameters != null && !parameters.isEmpty()) {
-      for (Entry<String, Object> item : parameters.entrySet()) {
-        JsonElement element = JsonUtils.toJsonElement(item.getValue());
-        if (element.isJsonPrimitive()) {
-          JsonPrimitive jsonPrimitive = (JsonPrimitive) element;
-          if (jsonPrimitive.isString()) {
-            requestObject.addProperty(item.getKey(), jsonPrimitive.getAsString());
-          } else if (jsonPrimitive.isNumber()) {
-            requestObject.addProperty(item.getKey(), jsonPrimitive.getAsNumber());
-          } else if (jsonPrimitive.isBoolean()) {
-            requestObject.addProperty(item.getKey(), jsonPrimitive.getAsBoolean());
-          }
-        } else if (element.isJsonNull()) {
-          requestObject.add(item.getKey(), element.getAsJsonNull());
-        } else if (element.isJsonArray()) {
-          requestObject.add(item.getKey(), JsonUtils.toJsonArray(item.getValue()));
-        } else {
-          requestObject.add(item.getKey(), JsonUtils.toJsonObject(item.getValue()));
-        }
+  /**
+   * Merges the {@code parameters} map into the body; a null value becomes an explicit JSON null
+   * only when {@link #shouldSerializeExplicitNulls()} is set.
+   */
+  protected void addExtraBody(JsonObject target) {
+    if (parameters == null) return;
+    for (Entry<String, Object> e : parameters.entrySet()) {
+      if (e.getValue() != null || shouldSerializeExplicitNulls()) {
+        target.add(e.getKey(), AgentStudioJson.toGsonTree(e.getValue()));
       }
     }
   }

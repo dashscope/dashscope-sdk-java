@@ -1,3 +1,4 @@
+// Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -5,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
-import com.alibaba.dashscope.applications.agentstudio.TestUtils;
 import com.alibaba.dashscope.applications.agentstudio.message.ClientEvents;
 import com.alibaba.dashscope.applications.agentstudio.model.Deployment;
 import com.alibaba.dashscope.applications.agentstudio.model.DeploymentRun;
@@ -17,15 +17,16 @@ import com.alibaba.dashscope.applications.agentstudio.param.DeploymentResourcePa
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentRunListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentScheduleParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentUpdateParam;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.alibaba.dashscope.applications.agentstudio.resource.DeploymentRuns;
 import com.alibaba.dashscope.applications.agentstudio.resource.Deployments;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
-import com.google.gson.JsonObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Collections;
+import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
@@ -33,11 +34,22 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
+/** Wire-contract tests for the deployments and deployment-run resources. */
+@ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
+@ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
+@ClearEnvironmentVariable(key = "DASHSCOPE_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_API_REGION")
+@ClearEnvironmentVariable(key = "DASHSCOPE_AGENTSTUDIO_URL")
+@ClearEnvironmentVariable(key = "AGENTSTUDIO_URL")
+@SetEnvironmentVariable(key = "DASHSCOPE_CONFIG", value = "/nonexistent/dashscope-config.toml")
 @Execution(ExecutionMode.SAME_THREAD)
-public class TestAgentStudioDeployments {
+class AgentStudioDeploymentsMockTest {
   private static MockWebServer mockServer;
-  private static JsonObject fixtures;
+  private static JsonNode fixtures;
   private static String baseUrl;
 
   @BeforeAll
@@ -46,7 +58,7 @@ public class TestAgentStudioDeployments {
     mockServer.start();
     baseUrl = mockServer.url("/api/v1/agentstudio/").toString();
     byte[] content = Files.readAllBytes(Paths.get("./src/test/resources/agentstudio.json"));
-    fixtures = JsonUtils.parse(new String(content, StandardCharsets.UTF_8));
+    fixtures = AgentStudioJson.mapper().readTree(new String(content, StandardCharsets.UTF_8));
   }
 
   @AfterAll
@@ -54,9 +66,13 @@ public class TestAgentStudioDeployments {
     mockServer.close();
   }
 
-  private void enqueue(String fixtureKey) {
-    JsonObject response = fixtures.get(fixtureKey).getAsJsonObject();
-    mockServer.enqueue(TestUtils.createMockResponse(JsonUtils.toJson(response), 200));
+  private void enqueue(String fixtureKey) throws Exception {
+    JsonNode response = fixtures.get(fixtureKey);
+    mockServer.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "application/json")
+            .setBody(AgentStudioJson.mapper().writeValueAsString(response)));
   }
 
   @Test
@@ -88,18 +104,15 @@ public class TestAgentStudioDeployments {
                     .build());
 
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(request.getPath().endsWith("/deployments"));
-    assertEquals("agent_01", body.getAsJsonObject("agent").get("id").getAsString());
-    assertEquals("Asia/Shanghai", body.getAsJsonObject("schedule").get("timezone").getAsString());
+    assertEquals("agent_01", body.get("agent").get("id").asText());
+    assertEquals("Asia/Shanghai", body.get("schedule").get("timezone").asText());
+    assertEquals("message", body.get("initial_events").get(0).get("type").asText());
     assertEquals(
-        "message",
-        body.getAsJsonArray("initial_events").get(0).getAsJsonObject().get("type").getAsString());
-    assertEquals(
-        "https://example.test",
-        body.getAsJsonObject("environment_variables").get("API_BASE_URL").getAsString());
-    assertEquals("summary", body.getAsJsonObject("metadata").get("biz").getAsString());
+        "https://example.test", body.get("environment_variables").get("API_BASE_URL").asText());
+    assertEquals("summary", body.get("metadata").get("biz").asText());
 
     assertEquals("depl_01", deployment.getId());
     assertEquals(Integer.valueOf(12), deployment.getAgent().getVersion());
@@ -130,16 +143,16 @@ public class TestAgentStudioDeployments {
     deployments().update("depl_01", updateParam);
 
     RecordedRequest request = mockServer.takeRequest();
-    JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
+    JsonNode body = AgentStudioJson.mapper().readTree(request.getBody().readUtf8());
     assertEquals("POST", request.getMethod());
     assertTrue(request.getPath().endsWith("/deployments/depl_01"));
     assertTrue(body.has("environment_id"), body.toString());
-    assertTrue(body.get("environment_id").isJsonNull());
+    assertTrue(body.get("environment_id").isNull());
     assertTrue(body.has("schedule"), body.toString());
-    assertTrue(body.get("schedule").isJsonNull());
-    assertEquals(0, body.getAsJsonArray("resources").size());
-    assertEquals(0, body.getAsJsonObject("environment_variables").size());
-    assertEquals(0, body.getAsJsonObject("metadata").size());
+    assertTrue(body.get("schedule").isNull());
+    assertEquals(0, body.get("resources").size());
+    assertEquals(0, body.get("environment_variables").size());
+    assertEquals(0, body.get("metadata").size());
   }
 
   @Test

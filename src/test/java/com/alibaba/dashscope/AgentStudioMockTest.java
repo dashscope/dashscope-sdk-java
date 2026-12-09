@@ -12,9 +12,14 @@ import com.alibaba.dashscope.applications.agentstudio.model.Memory;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryListParam;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioTransports;
+import com.alibaba.dashscope.config.ConfigResolver;
+import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.errors.NotFoundException;
-import com.google.gson.JsonObject;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
+import com.alibaba.dashscope.transport.HttpTransport;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -47,14 +52,14 @@ import org.junitpioneer.jupiter.SetEnvironmentVariable;
 @Execution(ExecutionMode.SAME_THREAD)
 public class AgentStudioMockTest {
   private static MockWebServer server;
-  private static JsonObject fixtures;
+  private static JsonNode fixtures;
 
   @BeforeAll
   public static void before() throws Exception {
     server = new MockWebServer();
     server.start();
     byte[] content = Files.readAllBytes(Paths.get("./src/test/resources/agentstudio.json"));
-    fixtures = JsonUtils.parse(new String(content, StandardCharsets.UTF_8));
+    fixtures = AgentStudioJson.mapper().readTree(new String(content, StandardCharsets.UTF_8));
   }
 
   @AfterAll
@@ -62,12 +67,12 @@ public class AgentStudioMockTest {
     server.close();
   }
 
-  private static void enqueue(String fixtureKey) {
+  private static void enqueue(String fixtureKey) throws Exception {
     server.enqueue(
         new MockResponse()
             .setResponseCode(200)
             .addHeader("Content-Type", "application/json")
-            .setBody(JsonUtils.toJson(fixtures.get(fixtureKey).getAsJsonObject())));
+            .setBody(AgentStudioJson.mapper().writeValueAsString(fixtures.get(fixtureKey))));
   }
 
   private AgentStudioClient newClient() {
@@ -148,6 +153,22 @@ public class AgentStudioMockTest {
       assertEquals(
           "https://ws_01.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio", as.getBaseUrl());
       assertNotNull(as.agents());
+    }
+  }
+
+  @Test
+  public void mountedTransportForwardsProgrammaticWorkspace() {
+    ResolvedConfig parentConfig =
+        ConfigResolver.resolve(
+            ClientOptions.builder().apiKey("test-key").workspace("ws_parent").build());
+    try (HttpTransport parent = new HttpTransport(parentConfig)) {
+      AgentStudioTransport derived =
+          AgentStudioTransports.derive(
+              parent,
+              "https://ws_parent.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio",
+              parentConfig.getApiKey(),
+              parentConfig.getTimeout());
+      assertEquals("ws_parent", derived.config().getWorkspace());
     }
   }
 

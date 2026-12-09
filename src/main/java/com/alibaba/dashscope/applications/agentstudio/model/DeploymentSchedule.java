@@ -1,23 +1,23 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 @Data
 public class DeploymentSchedule {
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("expression")
+  @JsonProperty("expression")
   private String expression;
 
-  @SerializedName("timezone")
+  @JsonProperty("timezone")
   private String timezone;
 
-  @SerializedName("last_run_at")
+  @JsonProperty("last_run_at")
   private String lastRunAt;
 
-  @SerializedName("next_run_at")
+  @JsonProperty("next_run_at")
   private String nextRunAt;
 }

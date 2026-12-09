@@ -1,10 +1,6 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.model.AgentStudioDeletionStatus;
 import com.alibaba.dashscope.applications.agentstudio.model.Skill;
 import com.alibaba.dashscope.applications.agentstudio.model.SkillVersion;
@@ -12,28 +8,25 @@ import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.SkillCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SkillListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.utils.StringUtils;
-import com.google.gson.JsonElement;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import java.io.Closeable;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Skills implements Closeable {
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
+  private final AgentStudioTransport transport;
   private final Files files;
 
   public Skills(String baseUrl, ConnectionOptions connectionOptions, String apiKey, Files files) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions), files);
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public Skills(AgentStudioTransport transport, Files files) {
+    this.transport = transport;
     this.files = files;
   }
 
@@ -41,6 +34,9 @@ public final class Skills implements Closeable {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
+    // Reject before the optional file upload, not just before creating the skill.
+    if (Boolean.TRUE.equals(param.getEnableEncrypt()))
+      return AsyncHelper.failedFuture(AgentStudioHttp.encryptionUnsupported());
     if (param.getFileId() != null) {
       return CompletableFuture.completedFuture(param.getFileId());
     }
@@ -102,12 +98,9 @@ public final class Skills implements Closeable {
         .thenCompose(
             fileId -> {
               param.setFileId(fileId);
-              GeneralServiceOption opt =
-                  AgentStudioConstants.newServiceOption(HttpMethod.POST, "skills", baseUrl);
-              return AsyncHelper.callAsync(
-                  api, AgentStudioConstants.withApiKey(apiKey, param), opt);
+              return AgentStudioHttp.post(transport, "skills", param);
             })
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Skill.class));
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Skill.class));
   }
 
   public CompletableFuture<Skill> retrieveAsync(String skillId) {
@@ -119,18 +112,8 @@ public final class Skills implements Closeable {
     if (skillId == null || skillId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("skillId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, StringUtils.format("skills/%s", skillId), baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, Skill.class));
+    return AgentStudioHttp.get(transport, String.format("skills/%s", skillId), apiKey, headers)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, Skill.class));
   }
 
   public CompletableFuture<CursorPage<Skill>> listAsync(SkillListParam param) {
@@ -139,13 +122,11 @@ public final class Skills implements Closeable {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "skills" : "skills?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<Skill>>() {}.getType();
-              CursorPage<Skill> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<Skill> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -167,18 +148,8 @@ public final class Skills implements Closeable {
     if (skillId == null || skillId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("skillId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.DELETE, StringUtils.format("skills/%s", skillId), baseUrl);
-    String resolvedKey = apiKey != null ? apiKey : this.apiKey;
-    return AsyncHelper.callAsync(
-            api,
-            GeneralGetParam.builder()
-                .apiKey(resolvedKey)
-                .headers(headers != null ? headers : new HashMap<>())
-                .build(),
-            opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, AgentStudioDeletionStatus.class));
+    return AgentStudioHttp.delete(transport, String.format("skills/%s", skillId), apiKey, headers)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 
   public CompletableFuture<SkillVersion> createVersionAsync(
@@ -190,13 +161,10 @@ public final class Skills implements Closeable {
         .thenCompose(
             fileId -> {
               param.setFileId(fileId);
-              GeneralServiceOption opt =
-                  AgentStudioConstants.newServiceOption(
-                      HttpMethod.POST, StringUtils.format("skills/%s/versions", skillId), baseUrl);
-              return AsyncHelper.callAsync(
-                  api, AgentStudioConstants.withApiKey(apiKey, param), opt);
+              return AgentStudioHttp.post(
+                  transport, String.format("skills/%s/versions", skillId), param);
             })
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, SkillVersion.class));
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, SkillVersion.class));
   }
 
   public CompletableFuture<CursorPage<SkillVersion>> listVersionsAsync(
@@ -205,16 +173,12 @@ public final class Skills implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("skillId is required!"));
     }
     String query = param != null ? param.toQueryString() : "";
-    String path = StringUtils.format("skills/%s/versions", skillId);
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, query.isEmpty() ? path : path + "?" + query, baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
+    String path = String.format("skills/%s/versions", skillId);
+    return AgentStudioHttp.get(transport, query.isEmpty() ? path : path + "?" + query, null, null)
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<SkillVersion>>() {}.getType();
-              CursorPage<SkillVersion> page = AgentStudioJson.fromDashScopeResult(r, type);
+              CursorPage<SkillVersion> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listVersionsAsync(
@@ -233,12 +197,9 @@ public final class Skills implements Closeable {
       return AsyncHelper.failedFuture(
           new IllegalArgumentException("skillId and version are required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, StringUtils.format("skills/%s/versions/%s", skillId, version), baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
-        .thenApply(r -> AgentStudioJson.fromDashScopeResult(r, SkillVersion.class));
+    return AgentStudioHttp.get(
+            transport, String.format("skills/%s/versions/%s", skillId, version), null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, SkillVersion.class));
   }
 
   public CompletableFuture<JsonObject> downloadVersionAsync(String skillId, String version) {
@@ -246,21 +207,9 @@ public final class Skills implements Closeable {
       return AsyncHelper.failedFuture(
           new IllegalArgumentException("skillId and version are required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET,
-            StringUtils.format("skills/%s/versions/%s/content", skillId, version),
-            baseUrl);
-    return AsyncHelper.callAsync(
-            api, GeneralGetParam.builder().apiKey(apiKey).headers(new HashMap<>()).build(), opt)
-        .thenApply(
-            result -> {
-              Object output = result.getOutput();
-              if (output instanceof JsonElement && ((JsonElement) output).isJsonObject()) {
-                return ((JsonElement) output).getAsJsonObject();
-              }
-              return new JsonObject();
-            });
+    return AgentStudioHttp.get(
+            transport, String.format("skills/%s/versions/%s/content", skillId, version), null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }
 
   @Override
