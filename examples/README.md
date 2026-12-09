@@ -26,7 +26,7 @@ annotations, so javac reports their use as deprecated. Package declarations reta
 ## Setup
 
 ```bash
-# From the repository root, install the SDK locally first (the examples resolve version 3.0.0)
+# From the repository root, install the SDK locally first (the examples resolve version 3.0.1)
 JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...

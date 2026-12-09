@@ -22,7 +22,7 @@ SDK 的 `legacy_2x` 全部公开顶层类型带类型级 `@Deprecated`，使用�
 ## 准备
 
 ```bash
-# 仓库根目录：先把 SDK 装进本地仓库（示例模块按 3.0.0 解析）
+# 仓库根目录：先把 SDK 装进本地仓库（示例模块按 3.0.1 解析）
 JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...

@@ -21,7 +21,7 @@
 <dependency>
     <groupId>com.alibaba</groupId>
     <artifactId>dashscope-sdk-java</artifactId>
-    <version>3.0.0</version>
+    <version>3.0.1</version>
 </dependency>
 ```
 
@@ -259,7 +259,7 @@ HTTP 报文日志（仅环境变量）：将 `DASHSCOPE_NETWORK_LOGGING_LEVEL` �
 本地 Mock 调试）、Agent 配方（工具调用、RAG、AgentStudio）、真实场景 Harness。
 
 ```bash
-# 先从本仓库安装 SDK（示例工程解析 3.0.0 版本）
+# 先从本仓库安装 SDK（示例工程解析 3.0.1 版本）
 mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
