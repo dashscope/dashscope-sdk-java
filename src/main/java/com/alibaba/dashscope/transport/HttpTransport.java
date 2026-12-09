@@ -8,6 +8,7 @@ import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.PublicErrorCode;
 import com.alibaba.dashscope.errors.SdkErrorCode;
+import com.alibaba.dashscope.transport.internal.SdkInterceptors;
 import com.alibaba.dashscope.transport.sse.JobEventStream;
 import com.alibaba.dashscope.transport.sse.SseStream;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,11 +17,9 @@ import java.io.InterruptedIOException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import okhttp3.Call;
 import okhttp3.ConnectionPool;
 import okhttp3.Dispatcher;
 import okhttp3.HttpUrl;
-import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.OkHttpClient;
@@ -28,7 +27,6 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
-import okhttp3.logging.HttpLoggingInterceptor;
 
 /**
  * 3.0 HTTP transport (design §6): one OkHttpClient (pool maxRequests=100 / perHost=20, keepAlive
@@ -48,28 +46,16 @@ public final class HttpTransport implements AutoCloseable {
 
   public HttpTransport(ResolvedConfig config) {
     this.config = config;
+    OkHttpClient.Builder builder;
     if (config.getHttpClient() != null) {
-      // Derive from the injected client rather than using it as-is: the derivation shares the
-      // caller's connection pool and dispatcher (lifecycle stays with the caller) while
-      // guaranteeing auth/UA/retry interceptors run — without them every request would go out
-      // without the Authorization header and fail with 401.
-      this.client =
-          config
-              .getHttpClient()
-              .newBuilder()
-              .readTimeout(config.getTimeout())
-              .callTimeout(config.getTimeout())
-              .addInterceptor(new AuthInterceptor())
-              .addInterceptor(new UserAgentInterceptor())
-              .addInterceptor(new RetryInterceptor())
-              .addInterceptor(loggingInterceptor(config))
-              .build();
+      // A derived client shares its caller's pool and dispatcher; don't close either here.
+      builder = config.getHttpClient().newBuilder();
       this.ownsClient = false;
     } else {
       Dispatcher dispatcher = new Dispatcher();
       dispatcher.setMaxRequests(config.getMaxRequests());
       dispatcher.setMaxRequestsPerHost(config.getMaxRequestsPerHost());
-      this.client =
+      builder =
           new OkHttpClient.Builder()
               .dispatcher(dispatcher)
               .connectionPool(
@@ -79,59 +65,11 @@ public final class HttpTransport implements AutoCloseable {
                       java.util.concurrent.TimeUnit.MILLISECONDS))
               .connectTimeout(CONNECT_TIMEOUT)
               .writeTimeout(WRITE_TIMEOUT)
-              .readTimeout(config.getTimeout())
-              .callTimeout(config.getTimeout())
-              .retryOnConnectionFailure(true)
-              .addInterceptor(new AuthInterceptor())
-              .addInterceptor(new UserAgentInterceptor())
-              .addInterceptor(new RetryInterceptor())
-              .addInterceptor(loggingInterceptor(config))
-              .build();
+              .retryOnConnectionFailure(true);
       this.ownsClient = true;
     }
-  }
-
-  /**
-   * 2.x-parity network logging (DASHSCOPE_NETWORK_LOGGING_LEVEL, default NONE). Added last so it
-   * sees the final auth/UA headers and logs every retry attempt; credentials stay redacted.
-   */
-  private static Interceptor loggingInterceptor(ResolvedConfig config) {
-    HttpLoggingInterceptor.Level level =
-        HttpLoggingInterceptor.Level.valueOf(config.getNetworkLoggingLevel());
-    HttpLoggingInterceptor full = redactingLogging(level);
-    Interceptor delegate;
-    if (level != HttpLoggingInterceptor.Level.BODY) {
-      delegate = full;
-    } else {
-      // BODY buffers the whole response before releasing it, which would stall SSE streams until
-      // they end (forever for open-ended job streams); log those at HEADERS instead. Caller headers
-      // may override Accept, so also match the SDK's own X-DashScope-SSE marker.
-      HttpLoggingInterceptor headersOnly = redactingLogging(HttpLoggingInterceptor.Level.HEADERS);
-      delegate =
-          chain ->
-              ("text/event-stream".equalsIgnoreCase(chain.request().header("Accept"))
-                          || "enable".equalsIgnoreCase(chain.request().header("X-DashScope-SSE"))
-                      ? headersOnly
-                      : full)
-                  .intercept(chain);
-    }
-    // NoLogging requests (sandbox presigned/data-plane URLs) carry credentials in the query
-    // string, which header redaction cannot mask — keep them out of the network log entirely.
-    return chain ->
-        chain.request().tag(RequestTags.NoLogging.class) != null
-            ? chain.proceed(chain.request())
-            : delegate.intercept(chain);
-  }
-
-  private static HttpLoggingInterceptor redactingLogging(HttpLoggingInterceptor.Level level) {
-    HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-    logging.setLevel(level);
-    logging.redactHeader("Authorization");
-    logging.redactHeader("X-DashScope-EncryptionKey");
-    logging.redactHeader("Cookie");
-    logging.redactHeader("Set-Cookie");
-    logging.redactHeader("Proxy-Authorization");
-    return logging;
+    builder.readTimeout(config.getTimeout()).callTimeout(config.getTimeout());
+    this.client = SdkInterceptors.install(builder, config.getNetworkLoggingLevel()).build();
   }
 
   /** Sharing constructor for withOptions()-derived clients: same underlying pool. */
@@ -168,20 +106,6 @@ public final class HttpTransport implements AutoCloseable {
   /** The shared OkHttpClient (same pool + auth/UA/retry interceptors); used by the ws transport. */
   public OkHttpClient okhttp() {
     return client;
-  }
-
-  /**
-   * Low-level escape hatch for callers that bring their own wire semantics (sandbox): issues a call
-   * for a pre-built absolute-URL request on this transport's client. The request is tagged {@link
-   * RequestTags.NoRetry} — raw exchanges are never replayed; auth/UA/logging interceptors still run
-   * (AuthInterceptor skips requests without an Auth tag). Stream mode drops the whole-call timeout
-   * so open-ended bodies are not killed mid-read. The caller owns execution and cancellation of the
-   * returned call.
-   */
-  public Call newRawCall(Request request, boolean stream) {
-    Request tagged =
-        request.newBuilder().tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE).build();
-    return clientFor(RequestOptions.NONE, stream).newCall(tagged);
   }
 
   /** POST {@code path} (relative to the resolved base URL) with a JSON body. */

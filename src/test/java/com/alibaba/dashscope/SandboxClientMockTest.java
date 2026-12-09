@@ -46,6 +46,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junitpioneer.jupiter.SetSystemProperty;
 
 /**
  * Sandbox CRUD, paging and wait paths over HTTP, complementing {@link SandboxMockTest}; no real
@@ -79,6 +80,49 @@ class SandboxClientMockTest {
   void tearDown() throws IOException {
     client.close();
     server.shutdown();
+  }
+
+  @Test
+  @SetSystemProperty(key = "dashscope.region", value = "private-region")
+  @SetSystemProperty(key = "dashscope.ws.ping.interval", value = "not-a-duration")
+  void explicitSandboxEndpointIgnoresInferenceAndWebSocketSettings() throws Exception {
+    try (BailianSandboxClient sandbox =
+        BailianSandboxClient.builder()
+            .baseUrl(server.url("/").toString())
+            .apiKey("platform-key")
+            .build()) {
+      json("[]");
+      sandbox.sandboxes().list();
+      assertEquals(
+          "Bearer platform-key", take("GET", SANDBOX + "/v2/sandboxes").getHeader("Authorization"));
+    }
+  }
+
+  @Test
+  void nativeApiRootsPreserveTheProxyPathWithoutDuplicatingApiV1() throws Exception {
+    for (String prefix : new String[] {"/", "/gateway/"}) {
+      for (String suffix :
+          new String[] {
+            "",
+            "api/v1",
+            "api/v1/",
+            "compatible-mode/v1",
+            "api/v1/agentstudio",
+            SANDBOX.substring(1),
+            AGENT.substring(1),
+            FILES.substring(1)
+          }) {
+        try (BailianSandboxClient sandbox =
+            BailianSandboxClient.builder()
+                .baseUrl(server.url(prefix + suffix).toString())
+                .apiKey("platform-key")
+                .build()) {
+          json("[]");
+          sandbox.sandboxes().list();
+          take("GET", prefix + SANDBOX.substring(1) + "/v2/sandboxes");
+        }
+      }
+    }
   }
 
   @Test

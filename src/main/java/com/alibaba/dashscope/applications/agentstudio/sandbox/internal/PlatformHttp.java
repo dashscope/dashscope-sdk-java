@@ -53,7 +53,10 @@ public final class PlatformHttp implements AutoCloseable {
    */
   public static String resolveBaseUrl(String baseUrl) {
     String value = httpBaseUrl(baseUrl, "baseUrl");
-    for (String prefix : new String[] {AGENT_PREFIX, SANDBOX_PREFIX, FILES_PREFIX, MODEL_PREFIX}) {
+    for (String prefix :
+        new String[] {
+          AGENT_PREFIX, SANDBOX_PREFIX, FILES_PREFIX, "/api/v1/agentstudio", MODEL_PREFIX, "/api/v1"
+        }) {
       if (value.endsWith(prefix)) {
         return value.substring(0, value.length() - prefix.length());
       }

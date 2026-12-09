@@ -18,6 +18,10 @@ try (BailianSandboxClient client = BailianSandboxClient.builder()
 平台认证（`baseUrl` + `apiKey`）与对话模型相互独立：`ModelConfig` 绝不回退复用平台
 Key 或 URL。
 
+可以复用以 `/api/v1` 结尾的原生 SDK `DASHSCOPE_BASE_URL`。例如传入
+`https://gateway.example/proxy/api/v1` 时，沙箱请求发往
+`https://gateway.example/proxy/api/v1/agentstudio/sandbox` 下，不会丢失代理前缀。显式指定的 Sandbox 地址不依赖主 SDK 的 region 或 WebSocket 配置。
+
 ## 资源
 
 | 访问器（`client.*`） | 管理内容 |

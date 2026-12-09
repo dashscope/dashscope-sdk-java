@@ -95,7 +95,7 @@ class NoLoggingParityTest {
             .get()
             .tag(RequestTags.NoLogging.class, RequestTags.NoLogging.INSTANCE)
             .build();
-    try (Response response = transport.newRawCall(request, false).execute()) {
+    try (Response response = transport.okhttp().newCall(request).execute()) {
       assertEquals(200, response.code());
     }
     transport.close();
@@ -114,7 +114,7 @@ class NoLoggingParityTest {
                     .build()));
     server.enqueue(new MockResponse().setBody("{}"));
     Request request = new Request.Builder().url(server.url("/plain")).get().build();
-    try (Response response = transport.newRawCall(request, false).execute()) {
+    try (Response response = transport.okhttp().newCall(request).execute()) {
       assertEquals(200, response.code());
     }
     transport.close();

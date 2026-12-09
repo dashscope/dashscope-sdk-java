@@ -20,6 +20,10 @@ try (BailianSandboxClient client = BailianSandboxClient.builder()
 Platform authentication (`baseUrl` + `apiKey`) is independent from the chat model:
 `ModelConfig` never falls back to the platform key or URL.
 
+You can reuse a native SDK `DASHSCOPE_BASE_URL` ending in `/api/v1`. For example,
+`https://gateway.example/proxy/api/v1` sends sandbox requests under
+`https://gateway.example/proxy/api/v1/agentstudio/sandbox`. The explicit Sandbox endpoint does not depend on the main SDK's region or WebSocket configuration.
+
 ## Resources
 
 | Accessor (`client.*`) | Manages |

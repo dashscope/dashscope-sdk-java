@@ -1,8 +1,7 @@
 package com.alibaba.dashscope.applications.agentstudio.sandbox.internal;
 
-import com.alibaba.dashscope.ClientOptions;
-import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.transport.RequestTags;
+import com.alibaba.dashscope.transport.internal.SdkInterceptors;
 import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -34,37 +33,22 @@ import okio.BufferedSink;
 
 /** HTTP transport shared by the platform client and native Web UI bootstrap. */
 public final class HttpTransport implements AutoCloseable {
-  // Wire-config carrier only: the 3.0 core transport derives its call client from this instance
-  // (shared pool + interceptor chain). execute() applies the deadline. Open SSE streams have no
-  // read timeout.
+  // Sandbox owns the wire policy: one HTTP/1.1 exchange, no redirects or connection retries.
+  // execute() enforces the deadline, not an OkHttp call timeout (SSE may stay open).
+  // No platform or signed URL is logged; no inference gateway or credentials need resolving.
   private final OkHttpClient wireClient =
-      new OkHttpClient.Builder()
-          .protocols(Collections.singletonList(Protocol.HTTP_1_1))
-          .retryOnConnectionFailure(false)
-          .followRedirects(false)
-          .followSslRedirects(false)
-          .connectTimeout(0, TimeUnit.MILLISECONDS)
-          .readTimeout(0, TimeUnit.MILLISECONDS)
-          .writeTimeout(0, TimeUnit.MILLISECONDS)
-          .addNetworkInterceptor(HttpTransport::handleNetworkResponse)
+      SdkInterceptors.install(
+              new OkHttpClient.Builder()
+                  .protocols(Collections.singletonList(Protocol.HTTP_1_1))
+                  .retryOnConnectionFailure(false)
+                  .followRedirects(false)
+                  .followSslRedirects(false)
+                  .connectTimeout(0, TimeUnit.MILLISECONDS)
+                  .readTimeout(0, TimeUnit.MILLISECONDS)
+                  .writeTimeout(0, TimeUnit.MILLISECONDS)
+                  .addNetworkInterceptor(HttpTransport::handleNetworkResponse),
+              "NONE")
           .build();
-
-  // timeout ZERO / maxRetries 0 are explicit pins (ConfigResolver honors explicit values over
-  // env/file): the FutureTask deadline below is the only timeout enforcement, and every raw
-  // request carries NoRetry. baseUrl/wsBaseUrl/apiKey are placeholders — raw requests use
-  // absolute URLs and set their own Authorization; no Auth tag is ever attached. wsBaseUrl is
-  // pinned so this HTTP-only flow never triggers the resolver's legacy WebSocket gateway warning.
-  private final com.alibaba.dashscope.transport.HttpTransport core =
-      new com.alibaba.dashscope.transport.HttpTransport(
-          ConfigResolver.resolve(
-              ClientOptions.builder()
-                  .httpClient(wireClient)
-                  .timeout(Duration.ZERO)
-                  .maxRetries(0)
-                  .baseUrl("https://dashscope.aliyuncs.com/api/v1")
-                  .wsBaseUrl("wss://dashscope.aliyuncs.com/api-ws/v1/inference")
-                  .apiKey("sandbox-raw")
-                  .build()));
   private final Set<Call<?>> calls = new HashSet<>();
   private boolean closed;
 
@@ -135,6 +119,7 @@ public final class HttpTransport implements AutoCloseable {
               .url(uri.toString())
               .headers(headers.build())
               .tag(OriginalHeaders.class, new OriginalHeaders())
+              .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
               .tag(RequestTags.Module.class, new RequestTags.Module("sandbox"))
               // Presigned/data-plane URLs carry credentials in the query string; never log them.
               .tag(RequestTags.NoLogging.class, RequestTags.NoLogging.INSTANCE);
@@ -309,7 +294,6 @@ public final class HttpTransport implements AutoCloseable {
       throws IOException, InterruptedException {
     return execute(
         request,
-        false,
         call -> {
           try (okhttp3.Response response = call.request.execute();
               InputStream input = response.body().byteStream()) {
@@ -329,7 +313,6 @@ public final class HttpTransport implements AutoCloseable {
       throws IOException, InterruptedException {
     return execute(
         request,
-        true,
         call -> {
           okhttp3.Response response = null;
           try {
@@ -390,10 +373,10 @@ public final class HttpTransport implements AutoCloseable {
     }
   }
 
-  private <T> Response<T> execute(Request request, boolean stream, Operation<T> operation)
+  private <T> Response<T> execute(Request request, Operation<T> operation)
       throws IOException, InterruptedException {
     long deadline = System.nanoTime() + request.timeout.toNanos();
-    Call<T> call = new Call<>(core.newRawCall(request.build(), stream), operation);
+    Call<T> call = new Call<>(wireClient.newCall(request.build()), operation);
     synchronized (calls) {
       if (closed) {
         throw new ClosedException(true);
@@ -444,7 +427,6 @@ public final class HttpTransport implements AutoCloseable {
       calls.clear();
     }
     active.forEach(this::abort);
-    core.close(); // no-op while the injected client is caller-owned; kept for contract clarity
     wireClient.connectionPool().evictAll();
   }
 }
