@@ -6,6 +6,8 @@ import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.resources.apps.AppsService;
 import com.alibaba.dashscope.resources.audio.AudioService;
+import com.alibaba.dashscope.resources.batchchat.BatchChatService;
+import com.alibaba.dashscope.resources.batches.BatchesService;
 import com.alibaba.dashscope.resources.chat.ChatService;
 import com.alibaba.dashscope.resources.decision.DecisionService;
 import com.alibaba.dashscope.resources.deployments.DeploymentsService;
@@ -57,6 +59,8 @@ public final class DashScopeClient implements AutoCloseable {
   private final DeploymentsService deployments;
   private final TingWuService tingwu;
   private final TokenizationService tokenization;
+  private final BatchesService batches;
+  private final BatchChatService batchChat;
   private volatile AgentStudioClient agentStudio;
 
   private DashScopeClient(ClientOptions options, HttpTransport transport) {
@@ -78,6 +82,8 @@ public final class DashScopeClient implements AutoCloseable {
     this.deployments = new DeploymentsService(transport);
     this.tingwu = new TingWuService(transport);
     this.tokenization = new TokenizationService(transport);
+    this.batches = new BatchesService(transport);
+    this.batchChat = new BatchChatService(transport);
   }
 
   public static Builder builder() {
@@ -155,6 +161,16 @@ public final class DashScopeClient implements AutoCloseable {
    */
   public TokenizationService tokenization() {
     return tokenization;
+  }
+
+  /** OpenAI-compatible batches: files sub-resource + batch jobs + result downloads. */
+  public BatchesService batches() {
+    return batches;
+  }
+
+  /** Batch chat: queued synchronous discounted inference on the dedicated batch gateway. */
+  public BatchChatService batchChat() {
+    return batchChat;
   }
 
   /**

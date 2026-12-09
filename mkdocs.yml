@@ -94,6 +94,7 @@ plugins:
             Images and Videos: 图像与视频
             Audio (TTS/ASR/Realtime): 语音
             Files and Fine-tuning: 文件与微调
+            Batches and Batch Chat: Batches 与 Batch Chat
             Management (RAM): 管理面（RAM）
             AgentStudio Guide: AgentStudio
             Tokenization: 分词器
@@ -172,6 +173,7 @@ nav:
           - Images and Videos: guides/images-videos.md
           - Audio (TTS/ASR/Realtime): guides/audio.md
           - Files and Fine-tuning: guides/files-finetunes.md
+          - Batches and Batch Chat: guides/batches.md
           - Management (RAM): guides/management.md
           - AgentStudio Guide: guides/agentstudio.md
           - Tokenization: guides/tokenization.md

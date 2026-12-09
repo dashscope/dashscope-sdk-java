@@ -15,6 +15,7 @@ The DashScope Java SDK is a typed, resource-style client for Alibaba Cloud Model
 | Image and video generation | `client.images()`, `client.videos()` | [Images and videos](guides/images-videos.md) |
 | Speech and meetings | `client.audio()`, `client.tingwu()` | [Audio](guides/audio.md) |
 | Files, models, and fine-tuning | `client.files()`, `client.models()`, `client.fineTunes()`, `client.deployments()` | [Files and fine-tuning](guides/files-finetunes.md) |
+| Batch inference and Batch Chat | `client.batches()`, `client.batchChat()` | [Batches and Batch Chat](guides/batches.md) |
 | Managed agents and Workflows | `client.agentStudio()` | [AgentStudio](guides/agentstudio.md) |
 | Token counting | `client.tokenization()` | [Tokenization](guides/tokenization.md) |
 | Applications and decisions | `client.apps()`, `client.decision()` | [Client resources](reference/resources.md) |

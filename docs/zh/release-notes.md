@@ -25,6 +25,18 @@
   `executeGet(path, (Map<String, String>) null, module, options)`。二进制兼容不受影响。
 - **行为变更**：调用方自带的查询 map 若含 null 值（如 `jobs().list(map, …)`），
   现在会跳过这些条目；此前 wire 上会输出不带 `=` 的裸 `key`。
+- Batches：`client.batches()` 提供 OpenAI 兼容批量推理——兼容模式文件子资源
+  （`files().upload/content/list/get/delete`）、批量任务（`create/get/list/cancel/wait`）、
+  本地 `validateInput` 校验、`downloadOutput`/`downloadError` 结果下载。游标分页
+  （`CursorPage`/`AsyncCursorPage`）、小写状态、create 默认不重试。
+  见 [Batches 与 Batch Chat](guides/batches.md)。
+- Batch Chat：`client.batchChat().completions().create(...)`——专用 batch 网关上的
+  排队式同步折扣推理；OpenAI 扁平请求体、非流式、默认 3600s 超时（自定义 60..3600s）、
+  默认不重试。
+- 异步孪生：`DashScopeAsyncClient.batches()/batchChat()`；异步 `wait` 经 daemon
+  调度器延时重 poll，不占用工作线程。
+- **行为变更**：`HttpTransport` 的 GET/DELETE/form 路径接受绝对 URL，绝对 URL 现在
+  绕过解析后的 base URL（兼容模式端点使用）；相对路径行为不变。
 
 ## 3.0 亮点
 

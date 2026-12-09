@@ -27,6 +27,18 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   compatibility is unaffected.
 - **Behavior change**: caller-supplied query maps with null values (e.g. `jobs().list(map, …)`)
   now skip those entries; previously the wire carried a bare `key` without `=`.
+- Batches: OpenAI-compatible batch inference via `client.batches()` — compatible-mode file
+  sub-resource (`files().upload/content/list/get/delete`), batch jobs
+  (`create/get/list/cancel/wait`), local `validateInput`, and `downloadOutput`/`downloadError`
+  result downloads. Cursor pagination (`CursorPage`/`AsyncCursorPage`), lowercase statuses,
+  zero-retry create defaults. See [Batches and Batch Chat](guides/batches.md).
+- Batch Chat: `client.batchChat().completions().create(...)` — queued synchronous discounted
+  inference on the dedicated batch gateway; OpenAI flat body, non-streaming, 3600 s default
+  timeout (custom 60..3600 s), zero retries by default.
+- Async twins: `DashScopeAsyncClient.batches()/batchChat()`; async `wait` re-polls through a
+  daemon scheduler without occupying worker threads.
+- **Behavior change**: `HttpTransport` GET/DELETE/form paths accept absolute URLs, which now
+  bypass the resolved base URL (used by compatible-mode endpoints); relative paths are unchanged.
 
 ## 3.0 highlights
 
