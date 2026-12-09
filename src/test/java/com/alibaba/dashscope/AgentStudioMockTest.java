@@ -17,6 +17,7 @@ import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioTransp
 import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.errors.NotFoundException;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
@@ -161,7 +162,7 @@ public class AgentStudioMockTest {
         ConfigResolver.resolve(
             ClientOptions.builder().apiKey("test-key").workspace("ws_parent").build());
     try (HttpTransport parent = new HttpTransport(parentConfig)) {
-      HttpTransport derived =
+      AgentStudioTransport derived =
           AgentStudioTransports.derive(
               parent,
               "https://ws_parent.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio",

@@ -7,13 +7,13 @@ import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionThreadListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.concurrent.CompletableFuture;
 
 public final class SessionThreads {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
   private final SessionThreadEvents events;
 
   public SessionThreads(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
@@ -21,7 +21,7 @@ public final class SessionThreads {
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public SessionThreads(HttpTransport transport) {
+  public SessionThreads(AgentStudioTransport transport) {
     this.transport = transport;
     this.events = new SessionThreadEvents(transport);
   }
@@ -60,7 +60,7 @@ public final class SessionThreads {
         query.isEmpty()
             ? String.format("sessions/%s/threads", sessionId)
             : String.format("sessions/%s/threads?%s", sessionId, query);
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<Session.SessionThread>>() {}.getType();
@@ -84,13 +84,8 @@ public final class SessionThreads {
     if (threadId == null || threadId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("threadId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport,
-                    String.format("sessions/%s/threads/%s", sessionId, threadId),
-                    null,
-                    null))
+    return AgentStudioHttp.get(
+            transport, String.format("sessions/%s/threads/%s", sessionId, threadId), null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.SessionThread.class));
   }
 
@@ -101,21 +96,17 @@ public final class SessionThreads {
     if (threadId == null || threadId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("threadId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport,
-                    String.format("sessions/%s/threads/%s/archive", sessionId, threadId),
-                    null))
+    return AgentStudioHttp.post(
+            transport, String.format("sessions/%s/threads/%s/archive", sessionId, threadId), null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.SessionThread.class));
   }
 
   // ── nested: thread-scoped events ──
 
   public final class SessionThreadEvents {
-    private final HttpTransport threadTransport;
+    private final AgentStudioTransport threadTransport;
 
-    SessionThreadEvents(HttpTransport transport) {
+    SessionThreadEvents(AgentStudioTransport transport) {
       this.threadTransport = transport;
     }
 
@@ -139,7 +130,7 @@ public final class SessionThreads {
       String query = param.toQueryString();
       String basePath = String.format("sessions/%s/threads/%s/events", sessionId, threadId);
       String path = query.isEmpty() ? basePath : basePath + "?" + query;
-      return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(threadTransport, path, null, null))
+      return AgentStudioHttp.get(threadTransport, path, null, null)
           .thenApply(
               env -> {
                 Type type = new TypeToken<CursorPage<Message>>() {}.getType();

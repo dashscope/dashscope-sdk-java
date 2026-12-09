@@ -3,8 +3,7 @@ package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonObject;
 import lombok.Builder.Default;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -19,8 +18,8 @@ public class AgentListParam extends FlattenHalfDuplexParamBase {
   @Default private Boolean includeArchived = null;
 
   @Override
-  public ObjectNode getHttpBody() {
-    return AgentStudioJson.mapper().createObjectNode();
+  public JsonObject getHttpBody() {
+    return new JsonObject();
   }
 
   public String toQueryString() {

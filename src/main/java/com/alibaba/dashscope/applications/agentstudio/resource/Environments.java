@@ -8,21 +8,21 @@ import com.alibaba.dashscope.applications.agentstudio.param.EnvironmentCreatePar
 import com.alibaba.dashscope.applications.agentstudio.param.EnvironmentListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.EnvironmentUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Environments {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public Environments(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public Environments(HttpTransport transport) {
+  public Environments(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -63,7 +63,7 @@ public final class Environments {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, "environments", param))
+    return AgentStudioHttp.post(transport, "environments", param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Environment.class));
   }
 
@@ -76,10 +76,8 @@ public final class Environments {
     if (environmentId == null || environmentId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("environmentId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, String.format("environments/%s", environmentId), apiKey, headers))
+    return AgentStudioHttp.get(
+            transport, String.format("environments/%s", environmentId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Environment.class));
   }
 
@@ -91,10 +89,7 @@ public final class Environments {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport, String.format("environments/%s", environmentId), param))
+    return AgentStudioHttp.post(transport, String.format("environments/%s", environmentId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Environment.class));
   }
 
@@ -104,7 +99,7 @@ public final class Environments {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "environments" : "environments?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<Environment>>() {}.getType();
@@ -125,12 +120,10 @@ public final class Environments {
     if (environmentId == null || environmentId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("environmentId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport,
-                    String.format("environments/%s/archive", environmentId),
-                    EnvironmentUpdateParam.builder().build()))
+    return AgentStudioHttp.post(
+            transport,
+            String.format("environments/%s/archive", environmentId),
+            EnvironmentUpdateParam.builder().build())
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Environment.class));
   }
 
@@ -143,10 +136,8 @@ public final class Environments {
     if (environmentId == null || environmentId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("environmentId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.delete(
-                    transport, String.format("environments/%s", environmentId), apiKey, headers))
+    return AgentStudioHttp.delete(
+            transport, String.format("environments/%s", environmentId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 }

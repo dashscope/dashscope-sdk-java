@@ -27,7 +27,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pure-unit assertions on the AgentStudio params' {@code getHttpBody()} (Jackson {@link
+ * Pure-unit assertions on the AgentStudio params' {@code getHttpBodyNode()} (Jackson {@link
  * ObjectNode}) shape: agent create/update wire bodies, model-config inference parameters, falsy
  * preservation, explicit-null semantics, model aliases, multiagent rosters, and metadata empty-map
  * rules.
@@ -45,7 +45,7 @@ class AgentStudioParamsTest {
             .description("desc")
             .systemPrompt("be helpful")
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertEquals("my-agent", body.get("name").asText());
     assertEquals("qwen-plus", body.get("model").get("id").asText());
     assertEquals("desc", body.get("description").asText());
@@ -70,7 +70,7 @@ class AgentStudioParamsTest {
             .model("qwen-max")
             .multiagent(roster)
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     ObjectNode ma = (ObjectNode) body.get("multiagent");
     assertEquals("coordinator", ma.get("type").asText());
     assertEquals(2, ma.get("agents").size());
@@ -82,13 +82,13 @@ class AgentStudioParamsTest {
 
     // omitted -> not emitted
     ObjectNode plain =
-        AgentCreateParam.builder().name("plain").model("qwen-max").build().getHttpBody();
+        AgentCreateParam.builder().name("plain").model("qwen-max").build().getHttpBodyNode();
     assertFalse(plain.has("multiagent"));
   }
 
   private static ObjectNode modelBody(Configs.ModelConfig model) {
     return (ObjectNode)
-        AgentCreateParam.builder().name("a").model(model).build().getHttpBody().get("model");
+        AgentCreateParam.builder().name("a").model(model).build().getHttpBodyNode().get("model");
   }
 
   @Test
@@ -122,7 +122,7 @@ class AgentStudioParamsTest {
                 .name("a")
                 .model("qwen-max")
                 .build()
-                .getHttpBody()
+                .getHttpBodyNode()
                 .get("model");
     assertEquals("qwen-max", model.get("id").asText());
     assertFalse(model.has("temperature"));
@@ -215,12 +215,17 @@ class AgentStudioParamsTest {
             .version(4)
             .model(Configs.ModelConfig.builder().id("qwen-plus").temperature(0.2).build())
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertEquals(0.2, withModel.get("model").get("temperature").asDouble(), 1e-9);
     // Only what the object holds is sent; the server replaces the whole config with it.
     assertFalse(withModel.get("model").has("max_tokens"));
     assertFalse(
-        AgentUpdateParam.builder().version(4).name("renamed").build().getHttpBody().has("model"));
+        AgentUpdateParam.builder()
+            .version(4)
+            .name("renamed")
+            .build()
+            .getHttpBodyNode()
+            .has("model"));
   }
 
   @Test
@@ -231,7 +236,7 @@ class AgentStudioParamsTest {
             .model("qwen-turbo")
             .systemPrompt("new prompt")
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertEquals(3, body.get("version").asInt());
     assertEquals("qwen-turbo", body.get("model").get("id").asText());
     assertEquals("new prompt", body.get("system").asText());
@@ -241,7 +246,7 @@ class AgentStudioParamsTest {
   void testAgentModelStringNullStaysUnset() {
     // null keeps the "don't touch the model" meaning instead of an empty config object.
     AgentUpdateParam update = AgentUpdateParam.builder().version(1).model((String) null).build();
-    assertFalse(update.getHttpBody().has("model"));
+    assertFalse(update.getHttpBodyNode().has("model"));
     assertNull(update.getModel());
     assertThrows(
         NullPointerException.class,
@@ -253,13 +258,13 @@ class AgentStudioParamsTest {
     AgentUpdateParam update = AgentUpdateParam.builder().version(1).build();
     update.setModel("qwen-max");
     assertEquals("qwen-max", update.getModel());
-    assertFalse(update.getHttpBody().get("model").has("temperature"));
+    assertFalse(update.getHttpBodyNode().get("model").has("temperature"));
     update.setModelConfig(Configs.ModelConfig.builder().id("qwen3-max").temperature(0.7).build());
     assertEquals("qwen3-max", update.getModel());
     assertEquals("qwen3-max", update.getModelConfig().getId());
-    assertEquals(0.7, update.getHttpBody().get("model").get("temperature").asDouble(), 1e-9);
+    assertEquals(0.7, update.getHttpBodyNode().get("model").get("temperature").asDouble(), 1e-9);
     update.setModel(null);
-    assertFalse(update.getHttpBody().has("model"));
+    assertFalse(update.getHttpBodyNode().has("model"));
 
     AgentCreateParam create = AgentCreateParam.builder().name("a").model("qwen-max").build();
     create.setModelConfig(Configs.ModelConfig.of("qwen3-max"));
@@ -286,7 +291,7 @@ class AgentStudioParamsTest {
             .model("qwen-max")
             .tools(Arrays.asList(tool))
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
 
     ObjectNode dcJson = (ObjectNode) body.get("tools").get(0).get("default_config");
     assertTrue(dcJson.has("permission_policy"));
@@ -312,7 +317,7 @@ class AgentStudioParamsTest {
             .model("qwen-max")
             .tools(Arrays.asList(tool))
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     ObjectNode perToolJson = (ObjectNode) body.get("tools").get(0).get("configs").get(0);
     assertEquals("aid_demo", perToolJson.get("params").get("knowledge_application_id").asText());
 
@@ -334,14 +339,14 @@ class AgentStudioParamsTest {
             .model("qwen-max")
             .metadata(Collections.emptyMap())
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertFalse(body.has("metadata"));
     assertFalse(
         AgentUpdateParam.builder()
             .version(1)
             .metadata(Collections.emptyMap())
             .build()
-            .getHttpBody()
+            .getHttpBodyNode()
             .has("metadata"));
   }
 
@@ -355,7 +360,7 @@ class AgentStudioParamsTest {
             .environmentVariables(new HashMap<String, String>())
             .mcpConfigs(Collections.emptyList())
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertTrue(body.has("vault_ids"));
     assertTrue(body.get("vault_ids").isArray());
     assertEquals(0, body.get("vault_ids").size());
@@ -377,7 +382,7 @@ class AgentStudioParamsTest {
             .mcpConfigs(Collections.emptyList())
             .metadata(Collections.emptyMap())
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertFalse(body.has("vault_ids"));
     assertFalse(body.has("environment_variables"));
     assertFalse(body.has("mcp_configs"));
@@ -402,7 +407,7 @@ class AgentStudioParamsTest {
             .agent(SessionAgent.ofOverride(agent))
             .environmentVariables(Collections.singletonMap("LANG", "zh_CN.UTF-8"))
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     assertTrue(body.has("agent"));
     ObjectNode agentNode = (ObjectNode) body.get("agent");
     assertEquals("agent_with_overrides", agentNode.get("type").asText());
@@ -429,7 +434,7 @@ class AgentStudioParamsTest {
             .title("更新后")
             .agent(SessionAgent.ofOverride(agentPatch))
             .build()
-            .getHttpBody();
+            .getHttpBodyNode();
     ObjectNode agent = (ObjectNode) body.get("agent");
     assertTrue(agent.has("tools"));
     assertTrue(agent.get("tools").isNull());

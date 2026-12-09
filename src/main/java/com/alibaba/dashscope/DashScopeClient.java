@@ -168,7 +168,7 @@ public final class DashScopeClient implements AutoCloseable {
       synchronized (this) {
         c = agentStudio;
         if (c == null) {
-          c = new AgentStudioClient(transport, config);
+          c = AgentStudioClient.fromParent(transport, config);
           agentStudio = c;
         }
       }

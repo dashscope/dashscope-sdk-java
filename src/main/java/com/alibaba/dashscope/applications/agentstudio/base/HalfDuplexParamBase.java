@@ -2,7 +2,9 @@
 package com.alibaba.dashscope.applications.agentstudio.base;
 
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonObject;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import lombok.Builder;
@@ -53,7 +55,13 @@ public abstract class HalfDuplexParamBase {
    *
    * @return The http request body
    */
-  public abstract ObjectNode getHttpBody();
+  public abstract JsonObject getHttpBody();
+
+  /** Internal Jackson view. Honor subclasses overriding the public 3.0 Gson contract. */
+  public ObjectNode getHttpBodyNode() {
+    JsonObject body = getHttpBody();
+    return body == null ? null : (ObjectNode) AgentBridge.toJsonNode(body);
+  }
 
   /**
    * Whether explicitly added JSON null values should be preserved when serializing the HTTP body.

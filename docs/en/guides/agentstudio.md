@@ -171,18 +171,15 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 
 ## Migration notes (3.0 re-platform)
 
-- `getHttpBody()` now returns Jackson `ObjectNode` (was Gson `JsonObject`).
-- Public API and wire format unchanged; no auto-retry.
+- `getHttpBody()` still returns a Gson `JsonObject`; callers compiled against 3.0.0 do not need to recompile to use it.
 - Internal protocol/utils classes removed; `User-Agent` uses the 3.0 format.
 - CRUD calls carry a whole-call timeout equal to the read timeout (the fork had none); uploads are exempt.
-- File uploads buffer the whole content in memory (transient heap peak up to ~3× the file size
-  for the stream overload; the fork streamed uploads). The read runs on an async worker thread,
-  so `uploadAsync` stays non-blocking.
+- Files and input streams are streamed as multipart bodies, not buffered in heap. Async requests use the global and per-host limits of the OkHttp dispatcher.
 - Response fields exposed as Gson trees (`ContentBlock.DataContent.data`, `Message` raw payloads,
   `SessionEvents.send` results) round floating-point numbers through `double`: decimals beyond
   ~17 significant digits lose precision (the fork kept the raw number text). Request-side
   serialization keeps full precision.
+- When standalone `Files` or `SessionEvents` is constructed without a `baseUrl`, transfers and SSE honor `DASHSCOPE_AGENTSTUDIO_URL` (then `AGENTSTUDIO_URL`) ahead of their defaults. Ordinary CRUD endpoint resolution is unchanged.
 - `SessionEvents.stream()` now raises open failures synchronously at call time (the fork raised
   them during iteration); wrap the `stream(...)` call itself in try/catch.
-- `enableEncrypt(true)` on AgentStudio params is a no-op: the shared encryption layer expects an
-  `input` object, while AgentStudio bodies are flat. The flag is ignored, not rejected.
+- AgentStudio does not support application-layer request encryption. Writes with `enableEncrypt(true)` fail before sending; the SDK does not silently send an unencrypted body.

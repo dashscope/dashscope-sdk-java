@@ -27,6 +27,11 @@ public final class AgentStudioJson {
 
   private AgentStudioJson() {}
 
+  /** Serialize nested SDK model fields with their wire names into the public Gson body. */
+  public static JsonElement toGsonTree(Object value) {
+    return AgentBridge.toJsonElement(MAPPER.valueToTree(value));
+  }
+
   private static ObjectMapper buildMapper() {
     ObjectMapper mapper =
         new ObjectMapper()

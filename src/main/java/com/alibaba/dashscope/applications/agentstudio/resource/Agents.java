@@ -8,21 +8,21 @@ import com.alibaba.dashscope.applications.agentstudio.param.AgentCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.AgentUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Agents {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public Agents(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public Agents(HttpTransport transport) {
+  public Agents(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -72,7 +72,7 @@ public final class Agents {
     } catch (IllegalArgumentException e) {
       return AsyncHelper.failedFuture(e);
     }
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, "agents", param))
+    return AgentStudioHttp.post(transport, "agents", param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
@@ -98,7 +98,7 @@ public final class Agents {
         version != null
             ? String.format("agents/%s?version=%d", agentId, version)
             : String.format("agents/%s", agentId);
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, apiKey, headers))
+    return AgentStudioHttp.get(transport, path, apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
@@ -114,8 +114,7 @@ public final class Agents {
     } catch (IllegalArgumentException e) {
       return AsyncHelper.failedFuture(e);
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, String.format("agents/%s", agentId), param))
+    return AgentStudioHttp.post(transport, String.format("agents/%s", agentId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
@@ -125,7 +124,7 @@ public final class Agents {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "agents" : "agents?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<Agent>>() {}.getType();
@@ -146,12 +145,10 @@ public final class Agents {
     if (agentId == null || agentId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("agentId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport,
-                    String.format("agents/%s/archive", agentId),
-                    AgentUpdateParam.builder().build()))
+    return AgentStudioHttp.post(
+            transport,
+            String.format("agents/%s/archive", agentId),
+            AgentUpdateParam.builder().build())
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Agent.class));
   }
 
@@ -162,10 +159,7 @@ public final class Agents {
     }
     String query = param != null ? param.toQueryString() : "";
     String path = String.format("agents/%s/versions", agentId);
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, query.isEmpty() ? path : path + "?" + query, null, null))
+    return AgentStudioHttp.get(transport, query.isEmpty() ? path : path + "?" + query, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<AgentVersion>>() {}.getType();

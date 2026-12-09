@@ -6,9 +6,8 @@ import com.alibaba.dashscope.applications.agentstudio.model.AgentStudioFile;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.FileListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
-import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
@@ -16,17 +15,36 @@ import java.io.InputStream;
 import java.lang.reflect.Type;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import okhttp3.MediaType;
+import okhttp3.RequestBody;
+import okio.BufferedSink;
+import okio.Okio;
 
 public final class Files implements Closeable {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
+
+  private final boolean defaultTransferRoot;
 
   public Files(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+    this(
+        AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions),
+        baseUrl == null || baseUrl.isEmpty());
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public Files(HttpTransport transport) {
+  public Files(AgentStudioTransport transport) {
+    this(transport, false);
+  }
+
+  private Files(AgentStudioTransport transport, boolean defaultTransferRoot) {
     this.transport = transport;
+    this.defaultTransferRoot = defaultTransferRoot;
+  }
+
+  private String transferRoot() {
+    return defaultTransferRoot
+        ? AgentStudioTransports.specialRoot(true)
+        : transport.config().getBaseUrl();
   }
 
   public AgentStudioFile upload(String filePath, String mimeType) {
@@ -72,9 +90,11 @@ public final class Files implements Closeable {
     if (fileId == null || fileId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("fileId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.getBytes(transport, String.format("files/%s/content", fileId)))
-        .thenApply(FileContent::new);
+    try {
+      return transport.download(transferRoot(), fileId).thenApply(FileContent::new);
+    } catch (RuntimeException e) {
+      return AsyncHelper.failedFuture(e);
+    }
   }
 
   public CompletableFuture<AgentStudioFile> uploadAsync(String filePath, String mimeType) {
@@ -86,16 +106,11 @@ public final class Files implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("file not found: " + filePath));
     }
     String mt = mimeType != null ? mimeType : guessContentType(filePath);
-    // Read off the caller thread so uploadAsync stays non-blocking (the fork streamed the file).
-    return AsyncHelper.supplyAsync(
-            () -> {
-              try {
-                return java.nio.file.Files.readAllBytes(file.toPath());
-              } catch (IOException e) {
-                throw AgentStudioErrors.translate(e);
-              }
-            })
-        .thenCompose(content -> uploadRequestAsync(file.getName(), content, mt));
+    try {
+      return uploadRequestAsync(file.getName(), RequestBody.create(file, MediaType.get(mt)));
+    } catch (RuntimeException e) {
+      return AsyncHelper.failedFuture(e);
+    }
   }
 
   public CompletableFuture<AgentStudioFile> uploadAsync(
@@ -107,16 +122,42 @@ public final class Files implements Closeable {
       return AsyncHelper.failedFuture(new IllegalArgumentException("inputStream is required!"));
     }
     String mt = mimeType != null ? mimeType : "application/octet-stream";
-    // Read off the caller thread so uploadAsync stays non-blocking (the fork streamed the body).
-    return AsyncHelper.supplyAsync(
-            () -> {
-              try {
-                return readAllBytes(inputStream);
-              } catch (IOException e) {
-                throw AgentStudioErrors.translate(e);
-              }
-            })
-        .thenCompose(content -> uploadRequestAsync(filename, content, mt));
+    CompletableFuture<AgentStudioFile> upload;
+    try {
+      MediaType type = MediaType.get(mt);
+      RequestBody body =
+          new RequestBody() {
+            @Override
+            public MediaType contentType() {
+              return type;
+            }
+
+            @Override
+            public boolean isOneShot() {
+              return true;
+            }
+
+            @Override
+            public void writeTo(BufferedSink sink) throws IOException {
+              sink.writeAll(Okio.source(inputStream));
+            }
+          };
+      upload = uploadRequestAsync(filename, body);
+    } catch (RuntimeException e) {
+      upload = AsyncHelper.failedFuture(e);
+    }
+    CompletableFuture<AgentStudioFile> result = new CompletableFuture<>();
+    upload.whenComplete(
+        (value, error) -> {
+          try {
+            inputStream.close();
+          } catch (IOException ignored) {
+            /* best effort */
+          }
+          if (error != null) result.completeExceptionally(error);
+          else result.complete(value);
+        });
+    return result;
   }
 
   public CompletableFuture<AgentStudioFile> retrieveAsync(String fileId) {
@@ -128,9 +169,7 @@ public final class Files implements Closeable {
     if (fileId == null || fileId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("fileId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(transport, String.format("files/%s", fileId), apiKey, headers))
+    return AgentStudioHttp.get(transport, String.format("files/%s", fileId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioFile.class));
   }
 
@@ -140,7 +179,7 @@ public final class Files implements Closeable {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "files" : "files?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<AgentStudioFile>>() {}.getType();
@@ -166,17 +205,13 @@ public final class Files implements Closeable {
     if (fileId == null || fileId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("fileId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.delete(
-                    transport, String.format("files/%s", fileId), apiKey, headers))
+    return AgentStudioHttp.delete(transport, String.format("files/%s", fileId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 
-  private CompletableFuture<AgentStudioFile> uploadRequestAsync(
-      String filename, byte[] content, String mimeType) {
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.postForm(transport, "files", filename, content, mimeType))
+  private CompletableFuture<AgentStudioFile> uploadRequestAsync(String filename, RequestBody body) {
+    return transport
+        .upload(transferRoot(), filename, body)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioFile.class));
   }
 
@@ -197,17 +232,5 @@ public final class Files implements Closeable {
     if (lower.endsWith(".txt")) return "text/plain";
     if (lower.endsWith(".json")) return "application/json";
     return "application/octet-stream";
-  }
-
-  private static byte[] readAllBytes(InputStream inputStream) throws IOException {
-    try (InputStream is = inputStream) {
-      ByteArrayOutputStream out = new ByteArrayOutputStream();
-      byte[] buffer = new byte[8192];
-      int n;
-      while ((n = is.read(buffer)) != -1) {
-        out.write(buffer, 0, n);
-      }
-      return out.toByteArray();
-    }
   }
 }

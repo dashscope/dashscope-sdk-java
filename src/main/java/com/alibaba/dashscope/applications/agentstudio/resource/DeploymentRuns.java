@@ -5,20 +5,20 @@ import com.alibaba.dashscope.applications.agentstudio.model.DeploymentRun;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentRunListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.concurrent.CompletableFuture;
 
 public final class DeploymentRuns {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public DeploymentRuns(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public DeploymentRuns(HttpTransport transport) {
+  public DeploymentRuns(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -34,10 +34,8 @@ public final class DeploymentRuns {
     if (deploymentRunId == null || deploymentRunId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("deploymentRunId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, String.format("deployment_runs/%s", deploymentRunId), null, null))
+    return AgentStudioHttp.get(
+            transport, String.format("deployment_runs/%s", deploymentRunId), null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, DeploymentRun.class));
   }
 
@@ -47,7 +45,7 @@ public final class DeploymentRuns {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "deployment_runs" : "deployment_runs?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<DeploymentRun>>() {}.getType();

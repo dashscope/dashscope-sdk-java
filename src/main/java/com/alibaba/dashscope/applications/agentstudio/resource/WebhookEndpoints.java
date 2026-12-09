@@ -10,7 +10,7 @@ import com.alibaba.dashscope.applications.agentstudio.param.WebhookEndpointCreat
 import com.alibaba.dashscope.applications.agentstudio.param.WebhookEndpointUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.WebhookEventListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
@@ -21,14 +21,14 @@ public final class WebhookEndpoints {
   /** Relative path of the webhook endpoint collection. */
   private static final String RESOURCE_PATH = "webhook_endpoints";
 
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public WebhookEndpoints(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public WebhookEndpoints(HttpTransport transport) {
+  public WebhookEndpoints(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -84,7 +84,7 @@ public final class WebhookEndpoints {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, RESOURCE_PATH, param))
+    return AgentStudioHttp.post(transport, RESOURCE_PATH, param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookEndpoint.class));
   }
 
@@ -92,10 +92,8 @@ public final class WebhookEndpoints {
     if (isEmpty(webhookId)) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("webhookId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, String.format("%s/%s", RESOURCE_PATH, webhookId), null, null))
+    return AgentStudioHttp.get(
+            transport, String.format("%s/%s", RESOURCE_PATH, webhookId), null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookEndpoint.class));
   }
 
@@ -104,7 +102,7 @@ public final class WebhookEndpoints {
   }
 
   public CompletableFuture<WebhookEndpointList> listAsync() {
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, RESOURCE_PATH, null, null))
+    return AgentStudioHttp.get(transport, RESOURCE_PATH, null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookEndpointList.class));
   }
 
@@ -116,10 +114,7 @@ public final class WebhookEndpoints {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.put(
-                    transport, String.format("%s/%s", RESOURCE_PATH, webhookId), param))
+    return AgentStudioHttp.put(transport, String.format("%s/%s", RESOURCE_PATH, webhookId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookEndpoint.class));
   }
 
@@ -127,10 +122,8 @@ public final class WebhookEndpoints {
     if (isEmpty(webhookId)) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("webhookId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.delete(
-                    transport, String.format("%s/%s", RESOURCE_PATH, webhookId), null, null))
+    return AgentStudioHttp.delete(
+            transport, String.format("%s/%s", RESOURCE_PATH, webhookId), null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }
 
@@ -146,8 +139,7 @@ public final class WebhookEndpoints {
     if (isEmpty(webhookId)) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("webhookId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, actionPath(webhookId, "test"), null))
+    return AgentStudioHttp.post(transport, actionPath(webhookId, "test"), null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookEvent.class));
   }
 
@@ -155,8 +147,7 @@ public final class WebhookEndpoints {
     if (isEmpty(webhookId)) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("webhookId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, actionPath(webhookId, "reset_secret"), null))
+    return AgentStudioHttp.post(transport, actionPath(webhookId, "reset_secret"), null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookSecretReset.class));
   }
 
@@ -174,10 +165,7 @@ public final class WebhookEndpoints {
     }
     String query = param.toQueryString();
     String path = String.format("%s/%s/events", RESOURCE_PATH, webhookId);
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, query.isEmpty() ? path : path + "?" + query, null, null))
+    return AgentStudioHttp.get(transport, query.isEmpty() ? path : path + "?" + query, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<WebhookEvent>>() {}.getType();
@@ -198,8 +186,7 @@ public final class WebhookEndpoints {
     if (isEmpty(webhookId)) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("webhookId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, actionPath(webhookId, action), null))
+    return AgentStudioHttp.post(transport, actionPath(webhookId, action), null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, WebhookEndpoint.class));
   }
 

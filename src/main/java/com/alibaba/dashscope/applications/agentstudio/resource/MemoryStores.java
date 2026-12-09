@@ -14,7 +14,7 @@ import com.alibaba.dashscope.applications.agentstudio.param.MemoryStoreUpdatePar
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.MemoryVersionListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -54,7 +54,7 @@ public final class MemoryStores {
   // this SDK's own generalization over the flat listing.
   static final int MAX_WIRE_DEPTH = 1;
 
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
   private final Memories memories;
   private final MemoryVersions memoryVersions;
 
@@ -63,7 +63,7 @@ public final class MemoryStores {
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public MemoryStores(HttpTransport transport) {
+  public MemoryStores(AgentStudioTransport transport) {
     this.transport = transport;
     this.memories = new Memories();
     this.memoryVersions = new MemoryVersions();
@@ -114,7 +114,7 @@ public final class MemoryStores {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, "memory_stores", param))
+    return AgentStudioHttp.post(transport, "memory_stores", param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, MemoryStore.class));
   }
 
@@ -127,10 +127,8 @@ public final class MemoryStores {
     if (storeId == null || storeId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("storeId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, String.format("memory_stores/%s", storeId), apiKey, headers))
+    return AgentStudioHttp.get(
+            transport, String.format("memory_stores/%s", storeId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, MemoryStore.class));
   }
 
@@ -141,9 +139,7 @@ public final class MemoryStores {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(transport, String.format("memory_stores/%s", storeId), param))
+    return AgentStudioHttp.post(transport, String.format("memory_stores/%s", storeId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, MemoryStore.class));
   }
 
@@ -153,7 +149,7 @@ public final class MemoryStores {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "memory_stores" : "memory_stores?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<MemoryStore>>() {}.getType();
@@ -174,12 +170,10 @@ public final class MemoryStores {
     if (storeId == null || storeId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("storeId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport,
-                    String.format("memory_stores/%s/archive", storeId),
-                    MemoryStoreUpdateParam.builder().build()))
+    return AgentStudioHttp.post(
+            transport,
+            String.format("memory_stores/%s/archive", storeId),
+            MemoryStoreUpdateParam.builder().build())
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, MemoryStore.class));
   }
 
@@ -192,10 +186,8 @@ public final class MemoryStores {
     if (storeId == null || storeId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("storeId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.delete(
-                    transport, String.format("memory_stores/%s", storeId), apiKey, headers))
+    return AgentStudioHttp.delete(
+            transport, String.format("memory_stores/%s", storeId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 
@@ -273,10 +265,8 @@ public final class MemoryStores {
       if (param == null) {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.post(
-                      transport, String.format("memory_stores/%s/memories", storeId), param))
+      return AgentStudioHttp.post(
+              transport, String.format("memory_stores/%s/memories", storeId), param)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Memory.class));
     }
 
@@ -290,13 +280,11 @@ public final class MemoryStores {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("storeId and memoryId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.get(
-                      transport,
-                      String.format("memory_stores/%s/memories/%s", storeId, memoryId),
-                      apiKey,
-                      headers))
+      return AgentStudioHttp.get(
+              transport,
+              String.format("memory_stores/%s/memories/%s", storeId, memoryId),
+              apiKey,
+              headers)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Memory.class));
     }
 
@@ -309,12 +297,8 @@ public final class MemoryStores {
       if (param == null) {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.post(
-                      transport,
-                      String.format("memory_stores/%s/memories/%s", storeId, memoryId),
-                      param))
+      return AgentStudioHttp.post(
+              transport, String.format("memory_stores/%s/memories/%s", storeId, memoryId), param)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Memory.class));
     }
 
@@ -340,7 +324,7 @@ public final class MemoryStores {
       String query = wireParam.toQueryString();
       String basePath = String.format("memory_stores/%s/memories", storeId);
       String path = query.isEmpty() ? basePath : basePath + "?" + query;
-      return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+      return AgentStudioHttp.get(transport, path, null, null)
           .thenApply(
               env -> {
                 Type type = new TypeToken<CursorPage<Memory>>() {}.getType();
@@ -374,13 +358,11 @@ public final class MemoryStores {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("storeId and memoryId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.delete(
-                      transport,
-                      String.format("memory_stores/%s/memories/%s", storeId, memoryId),
-                      apiKey,
-                      headers))
+      return AgentStudioHttp.delete(
+              transport,
+              String.format("memory_stores/%s/memories/%s", storeId, memoryId),
+              apiKey,
+              headers)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
     }
   }
@@ -416,7 +398,7 @@ public final class MemoryStores {
       String query = param.toQueryString();
       String basePath = String.format("memory_stores/%s/memory_versions", storeId);
       String path = query.isEmpty() ? basePath : basePath + "?" + query;
-      return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+      return AgentStudioHttp.get(transport, path, null, null)
           .thenApply(
               env -> {
                 Type type = new TypeToken<CursorPage<MemoryVersion>>() {}.getType();
@@ -448,13 +430,11 @@ public final class MemoryStores {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("storeId and versionId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.get(
-                      transport,
-                      String.format("memory_stores/%s/memory_versions/%s", storeId, versionId),
-                      apiKey,
-                      headers))
+      return AgentStudioHttp.get(
+              transport,
+              String.format("memory_stores/%s/memory_versions/%s", storeId, versionId),
+              apiKey,
+              headers)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, MemoryVersion.class));
     }
 
@@ -464,13 +444,10 @@ public final class MemoryStores {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("storeId and versionId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.post(
-                      transport,
-                      String.format(
-                          "memory_stores/%s/memory_versions/%s/redact", storeId, versionId),
-                      MemoryUpdateParam.builder().build()))
+      return AgentStudioHttp.post(
+              transport,
+              String.format("memory_stores/%s/memory_versions/%s/redact", storeId, versionId),
+              MemoryUpdateParam.builder().build())
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, MemoryVersion.class));
     }
   }

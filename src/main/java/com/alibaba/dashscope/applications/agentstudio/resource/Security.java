@@ -4,7 +4,7 @@ package com.alibaba.dashscope.applications.agentstudio.resource;
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
 import com.alibaba.dashscope.applications.agentstudio.param.SecurityListAgentLogsParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -12,14 +12,14 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 public final class Security {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public Security(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public Security(HttpTransport transport) {
+  public Security(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -36,8 +36,7 @@ public final class Security {
   // ── async ──
 
   public CompletableFuture<SecurityOverview> overviewAsync() {
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.get(transport, "security/overview", null, null))
+    return AgentStudioHttp.get(transport, "security/overview", null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, SecurityOverview.class));
   }
 
@@ -47,7 +46,7 @@ public final class Security {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "security/agent_logs" : "security/agent_logs?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, SecurityAlertList.class));
   }
 

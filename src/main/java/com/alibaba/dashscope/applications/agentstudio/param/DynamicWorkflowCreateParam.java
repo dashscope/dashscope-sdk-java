@@ -2,9 +2,6 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.gson.JsonObject;
 import lombok.Builder.Default;
 import lombok.Data;
@@ -18,15 +15,15 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 public class DynamicWorkflowCreateParam extends FlattenHalfDuplexParamBase {
   @Override
-  public ObjectNode getHttpBody() {
-    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
-    body.put("name", name);
-    body.put("script", script);
+  public JsonObject getHttpBody() {
+    JsonObject body = new JsonObject();
+    body.addProperty("name", name);
+    body.addProperty("script", script);
     if (description != null) {
-      body.put("description", description);
+      body.addProperty("description", description);
     }
     if (inputSchema != null) {
-      body.set("input_schema", AgentBridge.toJsonNode(inputSchema));
+      body.add("input_schema", inputSchema);
     }
     addExtraBody(body);
     return body;

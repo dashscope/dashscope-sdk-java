@@ -9,21 +9,21 @@ import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowListP
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowVersionListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.concurrent.CompletableFuture;
 
 /** Published Workflow definitions. Execution is initiated by an Agent's Workflow tools. */
 public final class DynamicWorkflows {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public DynamicWorkflows(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public DynamicWorkflows(HttpTransport transport) {
+  public DynamicWorkflows(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -60,8 +60,7 @@ public final class DynamicWorkflows {
     if (param == null) {
       return AsyncHelper.failedFuture(new InputRequiredException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, "dynamic_workflows", param))
+    return AgentStudioHttp.post(transport, "dynamic_workflows", param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
@@ -69,8 +68,7 @@ public final class DynamicWorkflows {
     if (workflowId == null || workflowId.isEmpty()) {
       return AsyncHelper.failedFuture(new InputRequiredException("workflowId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.get(transport, "dynamic_workflows/" + workflowId, null, null))
+    return AgentStudioHttp.get(transport, "dynamic_workflows/" + workflowId, null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
@@ -80,8 +78,7 @@ public final class DynamicWorkflows {
       return AsyncHelper.failedFuture(
           new InputRequiredException("workflowId and param are required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, "dynamic_workflows/" + workflowId, param))
+    return AgentStudioHttp.post(transport, "dynamic_workflows/" + workflowId, param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
@@ -91,10 +88,8 @@ public final class DynamicWorkflows {
     }
     DynamicWorkflowUpdateParam.DynamicWorkflowUpdateParamBuilder<?, ?> builder =
         DynamicWorkflowUpdateParam.builder();
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport, "dynamic_workflows/" + workflowId + "/archive", builder.build()))
+    return AgentStudioHttp.post(
+            transport, "dynamic_workflows/" + workflowId + "/archive", builder.build())
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
@@ -104,7 +99,7 @@ public final class DynamicWorkflows {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "dynamic_workflows" : "dynamic_workflows?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<DynamicWorkflow>>() {}.getType();
@@ -128,10 +123,7 @@ public final class DynamicWorkflows {
     }
     String query = param != null ? param.toQueryString() : "";
     String path = "dynamic_workflows/" + workflowId + "/versions";
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, query.isEmpty() ? path : path + "?" + query, null, null))
+    return AgentStudioHttp.get(transport, query.isEmpty() ? path : path + "?" + query, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<DynamicWorkflow>>() {}.getType();
@@ -154,13 +146,8 @@ public final class DynamicWorkflows {
       return AsyncHelper.failedFuture(
           new InputRequiredException("workflowId and a positive version are required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport,
-                    "dynamic_workflows/" + workflowId + "/versions/" + version,
-                    null,
-                    null))
+    return AgentStudioHttp.get(
+            transport, "dynamic_workflows/" + workflowId + "/versions/" + version, null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 }

@@ -110,6 +110,9 @@ public final class AgentBridge {
     if (node.isIntegralNumber() || node.isLong() || node.isInt() || node.isShort()) {
       return new JsonPrimitive(node.asLong());
     }
+    if (node.isBigDecimal()) {
+      return new JsonPrimitive(node.decimalValue());
+    }
     if (node.isNumber()) {
       return new JsonPrimitive(node.asDouble());
     }

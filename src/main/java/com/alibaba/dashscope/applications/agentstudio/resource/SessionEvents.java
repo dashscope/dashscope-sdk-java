@@ -8,7 +8,7 @@ import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventSendParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.alibaba.dashscope.transport.sse.SseStream;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
@@ -19,17 +19,23 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public final class SessionEvents implements Closeable {
-  private final HttpTransport transport;
-  private final String apiKey;
+  private final AgentStudioTransport transport;
+  private final boolean defaultStreamRoot;
 
   public SessionEvents(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+    this(
+        AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions),
+        baseUrl == null || baseUrl.isEmpty());
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public SessionEvents(HttpTransport transport) {
+  public SessionEvents(AgentStudioTransport transport) {
+    this(transport, false);
+  }
+
+  SessionEvents(AgentStudioTransport transport, boolean defaultStreamRoot) {
     this.transport = transport;
-    this.apiKey = transport.config().getApiKey();
+    this.defaultStreamRoot = defaultStreamRoot;
   }
 
   public JsonObject send(String sessionId, List<JsonObject> events) {
@@ -49,10 +55,7 @@ public final class SessionEvents implements Closeable {
           new IllegalArgumentException("events must contain at least 1 entry"));
     }
     SessionEventSendParam param = SessionEventSendParam.builder().input(events).build();
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport, String.format("sessions/%s/events", sessionId), param))
+    return AgentStudioHttp.post(transport, String.format("sessions/%s/events", sessionId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }
 
@@ -66,10 +69,7 @@ public final class SessionEvents implements Closeable {
     }
     String query = param.toQueryString();
     String path = String.format("sessions/%s/events", sessionId);
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, query.isEmpty() ? path : path + "?" + query, null, null))
+    return AgentStudioHttp.get(transport, query.isEmpty() ? path : path + "?" + query, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<Message>>() {}.getType();
@@ -124,10 +124,11 @@ public final class SessionEvents implements Closeable {
       path += qs;
     }
     RequestOptions.Builder options = RequestOptions.builder().timeout(Duration.ofMillis(timeoutMs));
-    if (apiKey != null) {
-      options.apiKey(apiKey);
-    }
-    SseStream sse = transport.executeGetStream(path, null, AgentStudioHttp.MODULE, options.build());
+    String root =
+        defaultStreamRoot
+            ? AgentStudioTransports.specialRoot(false)
+            : transport.config().getBaseUrl();
+    SseStream sse = transport.stream(root, path, options.build());
     return new AgentStudioEventStream(sse, timeoutMs);
   }
 

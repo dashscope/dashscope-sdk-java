@@ -12,14 +12,14 @@ import com.alibaba.dashscope.applications.agentstudio.param.VaultCreateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.VaultListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.VaultUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class Vaults {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
   private final Credentials credentials;
 
   public Vaults(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
@@ -27,7 +27,7 @@ public final class Vaults {
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public Vaults(HttpTransport transport) {
+  public Vaults(AgentStudioTransport transport) {
     this.transport = transport;
     this.credentials = new Credentials();
   }
@@ -73,7 +73,7 @@ public final class Vaults {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.post(transport, "vaults", param))
+    return AgentStudioHttp.post(transport, "vaults", param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
@@ -86,10 +86,7 @@ public final class Vaults {
     if (vaultId == null || vaultId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("vaultId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport, String.format("vaults/%s", vaultId), apiKey, headers))
+    return AgentStudioHttp.get(transport, String.format("vaults/%s", vaultId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
@@ -100,8 +97,7 @@ public final class Vaults {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () -> AgentStudioHttp.post(transport, String.format("vaults/%s", vaultId), param))
+    return AgentStudioHttp.post(transport, String.format("vaults/%s", vaultId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
@@ -111,7 +107,7 @@ public final class Vaults {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "vaults" : "vaults?" + query;
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<Vault>>() {}.getType();
@@ -132,12 +128,10 @@ public final class Vaults {
     if (vaultId == null || vaultId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("vaultId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport,
-                    String.format("vaults/%s/archive", vaultId),
-                    VaultUpdateParam.builder().build()))
+    return AgentStudioHttp.post(
+            transport,
+            String.format("vaults/%s/archive", vaultId),
+            VaultUpdateParam.builder().build())
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Vault.class));
   }
 
@@ -150,10 +144,7 @@ public final class Vaults {
     if (vaultId == null || vaultId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("vaultId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.delete(
-                    transport, String.format("vaults/%s", vaultId), apiKey, headers))
+    return AgentStudioHttp.delete(transport, String.format("vaults/%s", vaultId), apiKey, headers)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 
@@ -200,10 +191,7 @@ public final class Vaults {
       if (param == null) {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.post(
-                      transport, String.format("vaults/%s/credentials", vaultId), param))
+      return AgentStudioHttp.post(transport, String.format("vaults/%s/credentials", vaultId), param)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
@@ -217,13 +205,11 @@ public final class Vaults {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("vaultId and credentialId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.get(
-                      transport,
-                      String.format("vaults/%s/credentials/%s", vaultId, credentialId),
-                      apiKey,
-                      headers))
+      return AgentStudioHttp.get(
+              transport,
+              String.format("vaults/%s/credentials/%s", vaultId, credentialId),
+              apiKey,
+              headers)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
@@ -236,12 +222,8 @@ public final class Vaults {
       if (param == null) {
         return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.post(
-                      transport,
-                      String.format("vaults/%s/credentials/%s", vaultId, credentialId),
-                      param))
+      return AgentStudioHttp.post(
+              transport, String.format("vaults/%s/credentials/%s", vaultId, credentialId), param)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
@@ -256,7 +238,7 @@ public final class Vaults {
       String query = param.toQueryString();
       String basePath = String.format("vaults/%s/credentials", vaultId);
       String path = query.isEmpty() ? basePath : basePath + "?" + query;
-      return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+      return AgentStudioHttp.get(transport, path, null, null)
           .thenApply(
               env -> {
                 Type type = new TypeToken<CursorPage<Credential>>() {}.getType();
@@ -279,12 +261,10 @@ public final class Vaults {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("vaultId and credentialId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.post(
-                      transport,
-                      String.format("vaults/%s/credentials/%s/archive", vaultId, credentialId),
-                      CredentialUpdateParam.builder().build()))
+      return AgentStudioHttp.post(
+              transport,
+              String.format("vaults/%s/credentials/%s/archive", vaultId, credentialId),
+              CredentialUpdateParam.builder().build())
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, Credential.class));
     }
 
@@ -299,13 +279,11 @@ public final class Vaults {
         return AsyncHelper.failedFuture(
             new IllegalArgumentException("vaultId and credentialId are required!"));
       }
-      return AsyncHelper.supplyAsync(
-              () ->
-                  AgentStudioHttp.delete(
-                      transport,
-                      String.format("vaults/%s/credentials/%s", vaultId, credentialId),
-                      apiKey,
-                      headers))
+      return AgentStudioHttp.delete(
+              transport,
+              String.format("vaults/%s/credentials/%s", vaultId, credentialId),
+              apiKey,
+              headers)
           .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
     }
   }

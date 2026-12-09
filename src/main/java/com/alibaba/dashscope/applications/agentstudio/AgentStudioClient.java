@@ -17,6 +17,7 @@ import com.alibaba.dashscope.applications.agentstudio.resource.Usage;
 import com.alibaba.dashscope.applications.agentstudio.resource.Vaults;
 import com.alibaba.dashscope.applications.agentstudio.resource.WebhookEndpoints;
 import com.alibaba.dashscope.config.ResolvedConfig;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.alibaba.dashscope.transport.HttpTransport;
 import java.io.Closeable;
 import java.util.concurrent.CompletableFuture;
@@ -62,8 +63,9 @@ public class AgentStudioClient implements Closeable {
   }
 
   /** Mounted mode: derives from the parent client's transport. Internal, not stable surface. */
-  public AgentStudioClient(HttpTransport parentTransport, ResolvedConfig parentConfig) {
-    this(
+  public static AgentStudioClient fromParent(
+      HttpTransport parentTransport, ResolvedConfig parentConfig) {
+    return new AgentStudioClient(
         resolveBaseUrl(null, parentConfig.getWorkspace(), parentConfig.getRegion()),
         AgentStudioTransports.derive(
             parentTransport,
@@ -72,7 +74,7 @@ public class AgentStudioClient implements Closeable {
             parentConfig.getTimeout()));
   }
 
-  private AgentStudioClient(String baseUrl, HttpTransport transport) {
+  private AgentStudioClient(String baseUrl, AgentStudioTransport transport) {
     this.baseUrl = baseUrl;
     this.agents = new Agents(transport);
     this.deployments = new Deployments(transport);

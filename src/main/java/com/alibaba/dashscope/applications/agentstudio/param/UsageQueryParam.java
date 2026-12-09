@@ -2,8 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonObject;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -32,20 +31,20 @@ public class UsageQueryParam extends FlattenHalfDuplexParamBase {
   }
 
   @Override
-  public ObjectNode getHttpBody() {
-    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
-    body.put("dimension", dimension);
-    if (agentId != null) body.put("agent_id", agentId);
-    if (agentVersion != null) body.put("agent_version", agentVersion);
-    if (sessionId != null) body.put("session_id", sessionId);
-    if (granularity != null) body.put("granularity", granularity);
-    if (pageSize != null) body.put("page_size", pageSize);
-    if (pageToken != null) body.put("page_token", pageToken);
+  public JsonObject getHttpBody() {
+    JsonObject body = new JsonObject();
+    body.addProperty("dimension", dimension);
+    if (agentId != null) body.addProperty("agent_id", agentId);
+    if (agentVersion != null) body.addProperty("agent_version", agentVersion);
+    if (sessionId != null) body.addProperty("session_id", sessionId);
+    if (granularity != null) body.addProperty("granularity", granularity);
+    if (pageSize != null) body.addProperty("page_size", pageSize);
+    if (pageToken != null) body.addProperty("page_token", pageToken);
     if (timeRange != null) {
-      ObjectNode range = AgentStudioJson.mapper().createObjectNode();
-      range.put("start_time", timeRange.getStartTime());
-      range.put("end_time", timeRange.getEndTime());
-      body.set("time_range", range);
+      JsonObject range = new JsonObject();
+      range.addProperty("start_time", timeRange.getStartTime());
+      range.addProperty("end_time", timeRange.getEndTime());
+      body.add("time_range", range);
     }
     addExtraBody(body);
     return body;

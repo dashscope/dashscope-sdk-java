@@ -125,7 +125,7 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   /** Sharing constructor for withOptions()-derived clients: same underlying pool. */
-  private HttpTransport(ResolvedConfig config, OkHttpClient shared) {
+  HttpTransport(ResolvedConfig config, OkHttpClient shared) {
     this.config = config;
     this.client =
         shared
@@ -202,13 +202,44 @@ public final class HttpTransport implements AutoCloseable {
   /** GET {@code path} with query parameters (jobs fetch/cancel/list). */
   public ResponseEnvelope executeGet(
       String path, Map<String, String> query, String module, RequestOptions options) {
+    Request request =
+        bodyless(
+            "GET",
+            config.getBaseUrl() + path,
+            query,
+            module,
+            options,
+            "application/json; charset=utf-8");
+    return handleResponse(send(request, options, false));
+  }
+
+  /** DELETE an SDK resource. */
+  public ResponseEnvelope executeDelete(String path, String module, RequestOptions options) {
+    Request request =
+        bodyless(
+            "DELETE",
+            config.getBaseUrl() + path,
+            null,
+            module,
+            options,
+            "application/json; charset=utf-8");
+    return handleResponse(send(request, options, false));
+  }
+
+  Request bodyless(
+      String method,
+      String url,
+      Map<String, String> query,
+      String module,
+      RequestOptions options,
+      String accept) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
       throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
     }
     String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    HttpUrl.Builder urlBuilder = HttpUrl.get(config.getBaseUrl() + path).newBuilder();
+    HttpUrl.Builder urlBuilder = HttpUrl.get(url).newBuilder();
     if (query != null) {
       for (Map.Entry<String, String> e : query.entrySet()) {
         urlBuilder.addQueryParameter(e.getKey(), e.getValue());
@@ -217,49 +248,21 @@ public final class HttpTransport implements AutoCloseable {
     Request.Builder builder =
         new Request.Builder()
             .url(urlBuilder.build())
-            .get()
+            .method(method, null)
             .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
             .tag(
                 RequestTags.MaxRetries.class,
                 new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
-            .header("Accept", "application/json; charset=utf-8");
+                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()));
+    if ("DELETE".equals(method)) builder.delete();
+    if (accept != null) builder.header("Accept", accept);
     if (module != null && !module.isEmpty()) {
       builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
     }
     for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
       builder.header(e.getKey(), e.getValue());
     }
-    Response response = send(builder.build(), opts, false);
-    return handleResponse(response);
-  }
-
-  /** DELETE {@code path} (files/fine-tunes/deployments CRUD). */
-  public ResponseEnvelope executeDelete(String path, String module, RequestOptions options) {
-    RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
-    if (apiKey == null || apiKey.isEmpty()) {
-      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
-    }
-    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    Request.Builder builder =
-        new Request.Builder()
-            .url(config.getBaseUrl() + path)
-            .delete()
-            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
-            .tag(
-                RequestTags.MaxRetries.class,
-                new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
-            .header("Accept", "application/json; charset=utf-8");
-    if (module != null && !module.isEmpty()) {
-      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
-    }
-    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
-      builder.header(e.getKey(), e.getValue());
-    }
-    Response response = send(builder.build(), opts, false);
-    return handleResponse(response);
+    return builder.build();
   }
 
   /**
@@ -276,21 +279,26 @@ public final class HttpTransport implements AutoCloseable {
       String contentType,
       String module,
       RequestOptions options) {
-    return executeForm(
-        path, fields, fileField, fileName, content, contentType, module, options, false);
+    Request request =
+        formRequest(
+            config.getBaseUrl() + path,
+            fields,
+            fileField,
+            fileName,
+            RequestBody.create(content, MediaType.get(contentType)),
+            module,
+            options);
+    return handleResponse(send(request, options, false));
   }
 
-  /** {@link #executeForm} without a whole-call timeout: the read timeout bounds packet gaps. */
-  public ResponseEnvelope executeForm(
-      String path,
+  Request formRequest(
+      String url,
       Map<String, String> fields,
       String fileField,
       String fileName,
-      byte[] content,
-      String contentType,
+      RequestBody content,
       String module,
-      RequestOptions options,
-      boolean noCallTimeout) {
+      RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
@@ -301,11 +309,10 @@ public final class HttpTransport implements AutoCloseable {
     if (fields != null) {
       fields.forEach(body::addFormDataPart);
     }
-    body.addFormDataPart(
-        fileField, fileName, RequestBody.create(content, MediaType.get(contentType)));
+    body.addFormDataPart(fileField, fileName, content);
     Request.Builder builder =
         new Request.Builder()
-            .url(config.getBaseUrl() + path)
+            .url(url)
             .post(body.build())
             .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
             .tag(
@@ -319,8 +326,7 @@ public final class HttpTransport implements AutoCloseable {
     for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
       builder.header(e.getKey(), e.getValue());
     }
-    Response response = send(builder.build(), opts, noCallTimeout);
-    return handleResponse(response);
+    return builder.build();
   }
 
   /**
@@ -416,38 +422,17 @@ public final class HttpTransport implements AutoCloseable {
    */
   public SseStream executeGetStream(
       String path, Map<String, String> query, String module, RequestOptions options) {
-    RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
-    if (apiKey == null || apiKey.isEmpty()) {
-      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
-    }
-    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    HttpUrl.Builder urlBuilder = HttpUrl.get(config.getBaseUrl() + path).newBuilder();
-    if (query != null) {
-      for (Map.Entry<String, String> e : query.entrySet()) {
-        urlBuilder.addQueryParameter(e.getKey(), e.getValue());
-      }
-    }
+    return openGetStream(config.getBaseUrl() + path, query, module, options);
+  }
+
+  SseStream openGetStream(
+      String url, Map<String, String> query, String module, RequestOptions options) {
+    Request request = bodyless("GET", url, query, module, options, "text/event-stream");
     Request.Builder builder =
-        new Request.Builder()
-            .url(urlBuilder.build())
-            .get()
-            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
-            .tag(
-                RequestTags.MaxRetries.class,
-                new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
-            .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
-            .header("Accept", "text/event-stream")
-            .header("Cache-Control", "no-cache")
-            .header("X-Accel-Buffering", "no");
-    if (module != null && !module.isEmpty()) {
-      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
-    }
-    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
-      builder.header(e.getKey(), e.getValue());
-    }
-    Response response = send(builder.build(), opts, true);
+        request.newBuilder().tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE);
+    if (request.header("Cache-Control") == null) builder.header("Cache-Control", "no-cache");
+    if (request.header("X-Accel-Buffering") == null) builder.header("X-Accel-Buffering", "no");
+    Response response = send(builder.build(), options, true);
     if (!response.isSuccessful()) {
       String text = readBodyText(response);
       response.close();
@@ -460,6 +445,16 @@ public final class HttpTransport implements AutoCloseable {
           JsonSupport.toPlainValue(errorBody),
           headersOf(response));
     }
+    MediaType type = response.body() == null ? null : response.body().contentType();
+    if (type == null
+        || !"text".equalsIgnoreCase(type.type())
+        || !"event-stream".equalsIgnoreCase(type.subtype())) {
+      response.close();
+      throw Errors.fromSdkErrorCode(
+          SdkErrorCode.SDK_AGENTSTUDIO_STREAM_ERROR.getCode(),
+          "Expected text/event-stream; received " + type,
+          null);
+    }
     return new SseStream(response);
   }
 
@@ -469,29 +464,15 @@ public final class HttpTransport implements AutoCloseable {
    * header is set. Raises on open failure.
    */
   public byte[] executeGetBytes(String path, String module, RequestOptions options) {
-    RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
-    if (apiKey == null || apiKey.isEmpty()) {
-      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
-    }
-    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    Request.Builder builder =
-        new Request.Builder()
-            .url(config.getBaseUrl() + path)
-            .get()
-            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
-            .tag(
-                RequestTags.MaxRetries.class,
-                new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
-            .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE);
-    if (module != null && !module.isEmpty()) {
-      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
-    }
-    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
-      builder.header(e.getKey(), e.getValue());
-    }
-    Response response = send(builder.build(), opts, true);
+    Request request =
+        bodyless("GET", config.getBaseUrl() + path, null, module, options, null)
+            .newBuilder()
+            .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
+            .build();
+    return readBytes(send(request, options, true));
+  }
+
+  static byte[] readBytes(Response response) {
     if (!response.isSuccessful()) {
       String text = readBodyText(response);
       response.close();
@@ -511,7 +492,7 @@ public final class HttpTransport implements AutoCloseable {
     }
   }
 
-  private Request buildRequest(
+  Request buildRequest(
       String path,
       JsonNode body,
       String module,
@@ -623,6 +604,10 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   private ResponseEnvelope handleResponse(Response response) {
+    return handleResponse(response, true);
+  }
+
+  ResponseEnvelope handleResponse(Response response, boolean checkBusinessCode) {
     String text = readBodyText(response);
     Map<String, String> headers = headersOf(response);
     boolean raiseOnError = config.isRaiseOnError();
@@ -655,7 +640,7 @@ public final class HttpTransport implements AutoCloseable {
 
     JsonNode body = text.isEmpty() ? null : JsonSupport.readTree(text, headers);
     body = decryptBody(body, response, headers);
-    if (JsonSupport.isErrorFrame(body)) {
+    if (checkBusinessCode && JsonSupport.isErrorFrame(body)) {
       ApiStatusException error =
           Errors.fromBusinessCode(
               JsonSupport.errorCode(body),
@@ -723,7 +708,7 @@ public final class HttpTransport implements AutoCloseable {
     return message != null ? message : fallback;
   }
 
-  private static RuntimeException toException(IOException e) {
+  static RuntimeException toException(IOException e) {
     if (e instanceof InterruptedIOException) {
       return Errors.timeout(SdkErrorCode.SDK_TIMEOUT, "request: " + e.getMessage(), e);
     }

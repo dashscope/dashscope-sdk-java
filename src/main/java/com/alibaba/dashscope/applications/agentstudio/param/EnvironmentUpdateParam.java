@@ -3,7 +3,7 @@ package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonObject;
 import java.util.Map;
 import lombok.Builder.Default;
 import lombok.Data;
@@ -21,22 +21,22 @@ public class EnvironmentUpdateParam extends FlattenHalfDuplexParamBase {
   @Default private Map<String, String> metadata = null;
 
   @Override
-  public ObjectNode getHttpBody() {
-    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+  public JsonObject getHttpBody() {
+    JsonObject body = new JsonObject();
     if (name != null) {
-      body.put("name", name);
+      body.addProperty("name", name);
     }
     if (description != null) {
-      body.put("description", description);
+      body.addProperty("description", description);
     }
     if (config != null) {
-      body.set("config", AgentStudioJson.mapper().valueToTree(config));
+      body.add("config", AgentStudioJson.toGsonTree(config));
     }
     if (scope != null) {
-      body.put("scope", scope);
+      body.addProperty("scope", scope);
     }
     if (metadata != null) {
-      body.set("metadata", AgentStudioJson.mapper().valueToTree(metadata));
+      body.add("metadata", AgentStudioJson.toGsonTree(metadata));
     }
     addExtraBody(body);
     return body;

@@ -2,9 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import lombok.Builder.Default;
 import lombok.Data;
@@ -22,29 +20,29 @@ public class DynamicWorkflowUpdateParam extends FlattenHalfDuplexParamBase {
   }
 
   @Override
-  public ObjectNode getHttpBody() {
+  public JsonObject getHttpBody() {
     if (description != null && Boolean.TRUE.equals(clearDescription)) {
       throw new IllegalArgumentException("description and clearDescription cannot both be set");
     }
     if (inputSchema != null && Boolean.TRUE.equals(clearInputSchema)) {
       throw new IllegalArgumentException("inputSchema and clearInputSchema cannot both be set");
     }
-    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    JsonObject body = new JsonObject();
     if (name != null) {
-      body.put("name", name);
+      body.addProperty("name", name);
     }
     if (script != null) {
-      body.put("script", script);
+      body.addProperty("script", script);
     }
     if (description != null) {
-      body.put("description", description);
+      body.addProperty("description", description);
     } else if (Boolean.TRUE.equals(clearDescription)) {
-      body.putNull("description");
+      body.add("description", JsonNull.INSTANCE);
     }
     if (inputSchema != null) {
-      body.set("input_schema", AgentBridge.toJsonNode(inputSchema));
+      body.add("input_schema", inputSchema);
     } else if (Boolean.TRUE.equals(clearInputSchema)) {
-      body.putNull("input_schema");
+      body.add("input_schema", JsonNull.INSTANCE);
     }
     addExtraBody(body);
     return body;

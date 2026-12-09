@@ -6,6 +6,7 @@ import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
 import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.shared.EnvNames;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.alibaba.dashscope.transport.HttpTransport;
 import java.time.Duration;
 import java.util.Collections;
@@ -35,7 +36,8 @@ public final class AgentStudioTransports {
    * null {@code ConnectionOptions} means the legacy defaults. Internal, not part of the stable
    * surface.
    */
-  public static HttpTransport forResource(String baseUrl, String apiKey, ConnectionOptions opts) {
+  public static AgentStudioTransport forResource(
+      String baseUrl, String apiKey, ConnectionOptions opts) {
     ConnectionOptions co = opts != null ? opts : ConnectionOptions.builder().build();
     String url =
         (baseUrl != null && !baseUrl.isEmpty())
@@ -50,11 +52,11 @@ public final class AgentStudioTransports {
     if (apiKey != null) {
       builder.apiKey(apiKey);
     }
-    return new HttpTransport(ConfigResolver.resolve(builder.build()));
+    return new AgentStudioTransport(new HttpTransport(ConfigResolver.resolve(builder.build())));
   }
 
   /** Derives a transport sharing the parent client's pool. Internal, not stable surface. */
-  public static HttpTransport derive(
+  public static AgentStudioTransport derive(
       HttpTransport parent, String baseUrl, String apiKey, Duration timeout) {
     ClientOptions.Builder builder =
         ClientOptions.builder()
@@ -67,7 +69,20 @@ public final class AgentStudioTransports {
     if (apiKey != null) {
       builder.apiKey(apiKey);
     }
-    return parent.derive(ConfigResolver.resolve(builder.build()));
+    return new AgentStudioTransport(parent.derive(ConfigResolver.resolve(builder.build())));
+  }
+
+  // The legacy standalone binary and SSE paths use the AgentStudio URL override; ordinary
+  // CRUD uses the general HTTP root. Without an override only file transfers require a workspace.
+  static String specialRoot(boolean file) {
+    String url = System.getenv(AgentStudioConstants.ENV_BASE_URL);
+    if (url == null || url.isEmpty()) url = System.getenv(AgentStudioConstants.ENV_BASE_URL_ALT);
+    if (url == null || url.isEmpty())
+      url =
+          file
+              ? AgentStudioConstants.resolveBaseUrl(null, null)
+              : AgentStudioConstants.defaultHttpBaseUrl();
+    return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
   }
 
   /** Per-resource client: custom timeouts and proxy on top of the shared pool. */

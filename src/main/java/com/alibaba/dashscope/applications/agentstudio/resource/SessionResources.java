@@ -7,20 +7,20 @@ import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionResourceAddParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionResourceListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.concurrent.CompletableFuture;
 
 public final class SessionResources {
-  private final HttpTransport transport;
+  private final AgentStudioTransport transport;
 
   public SessionResources(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
   }
 
   // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
-  public SessionResources(HttpTransport transport) {
+  public SessionResources(AgentStudioTransport transport) {
     this.transport = transport;
   }
 
@@ -51,10 +51,7 @@ public final class SessionResources {
     if (param == null) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("param is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.post(
-                    transport, String.format("sessions/%s/resources", sessionId), param))
+    return AgentStudioHttp.post(transport, String.format("sessions/%s/resources", sessionId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.SessionResource.class));
   }
 
@@ -66,13 +63,8 @@ public final class SessionResources {
     if (resourceId == null || resourceId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("resourceId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.get(
-                    transport,
-                    String.format("sessions/%s/resources/%s", sessionId, resourceId),
-                    null,
-                    null))
+    return AgentStudioHttp.get(
+            transport, String.format("sessions/%s/resources/%s", sessionId, resourceId), null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, Session.SessionResource.class));
   }
 
@@ -90,7 +82,7 @@ public final class SessionResources {
         query.isEmpty()
             ? String.format("sessions/%s/resources", sessionId)
             : String.format("sessions/%s/resources?%s", sessionId, query);
-    return AsyncHelper.supplyAsync(() -> AgentStudioHttp.get(transport, path, null, null))
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
             env -> {
               Type type = new TypeToken<CursorPage<Session.SessionResource>>() {}.getType();
@@ -115,13 +107,8 @@ public final class SessionResources {
     if (resourceId == null || resourceId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("resourceId is required!"));
     }
-    return AsyncHelper.supplyAsync(
-            () ->
-                AgentStudioHttp.delete(
-                    transport,
-                    String.format("sessions/%s/resources/%s", sessionId, resourceId),
-                    null,
-                    null))
+    return AgentStudioHttp.delete(
+            transport, String.format("sessions/%s/resources/%s", sessionId, resourceId), null, null)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, AgentStudioDeletionStatus.class));
   }
 }

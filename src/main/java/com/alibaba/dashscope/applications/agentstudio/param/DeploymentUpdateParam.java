@@ -2,10 +2,9 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,61 +37,61 @@ public class DeploymentUpdateParam extends FlattenHalfDuplexParamBase {
   }
 
   @Override
-  public ObjectNode getHttpBody() {
+  public JsonObject getHttpBody() {
     if (environmentId != null && Boolean.TRUE.equals(clearEnvironment)) {
       throw new IllegalArgumentException("environmentId and clearEnvironment cannot both be set");
     }
     if (schedule != null && Boolean.TRUE.equals(clearSchedule)) {
       throw new IllegalArgumentException("schedule and clearSchedule cannot both be set");
     }
-    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
+    JsonObject body = new JsonObject();
     if (name != null) {
-      body.put("name", name);
+      body.addProperty("name", name);
     }
     if (description != null) {
-      body.put("description", description);
+      body.addProperty("description", description);
     }
     if (agent != null) {
-      body.set("agent", AgentStudioJson.mapper().valueToTree(agent));
+      body.add("agent", AgentStudioJson.toGsonTree(agent));
     }
     if (environmentId != null) {
-      body.put("environment_id", environmentId);
+      body.addProperty("environment_id", environmentId);
     } else if (Boolean.TRUE.equals(clearEnvironment)) {
-      body.putNull("environment_id");
+      body.add("environment_id", JsonNull.INSTANCE);
     }
     if (schedule != null) {
-      body.set("schedule", AgentStudioJson.mapper().valueToTree(schedule));
+      body.add("schedule", AgentStudioJson.toGsonTree(schedule));
     } else if (Boolean.TRUE.equals(clearSchedule)) {
-      body.putNull("schedule");
+      body.add("schedule", JsonNull.INSTANCE);
     }
     if (initialEvents != null) {
-      ArrayNode events = AgentStudioJson.mapper().createArrayNode();
+      JsonArray events = new JsonArray();
       for (JsonObject event : initialEvents) {
-        events.add(AgentBridge.toJsonNode(event));
+        events.add(event);
       }
-      body.set("initial_events", events);
+      body.add("initial_events", events);
     }
     if (resources != null) {
-      ArrayNode resourceItems = AgentStudioJson.mapper().createArrayNode();
+      JsonArray resourceItems = new JsonArray();
       for (DeploymentResourceParam resource : resources) {
-        resourceItems.add(AgentStudioJson.mapper().valueToTree(resource));
+        resourceItems.add(AgentStudioJson.toGsonTree(resource));
       }
-      body.set("resources", resourceItems);
+      body.add("resources", resourceItems);
     }
     if (vaultIds != null) {
-      ArrayNode vaultItems = AgentStudioJson.mapper().createArrayNode();
+      JsonArray vaultItems = new JsonArray();
       for (String vaultId : vaultIds) {
         vaultItems.add(vaultId);
       }
-      body.set("vault_ids", vaultItems);
+      body.add("vault_ids", vaultItems);
     }
     if (environmentVariables != null) {
-      body.set(
+      body.add(
           "environment_variables",
-          AgentStudioJson.mapper().valueToTree(new LinkedHashMap<>(environmentVariables)));
+          AgentStudioJson.toGsonTree(new LinkedHashMap<>(environmentVariables)));
     }
     if (metadata != null) {
-      body.set("metadata", AgentStudioJson.mapper().valueToTree(new LinkedHashMap<>(metadata)));
+      body.add("metadata", AgentStudioJson.toGsonTree(new LinkedHashMap<>(metadata)));
     }
     addExtraBody(body);
     return body;

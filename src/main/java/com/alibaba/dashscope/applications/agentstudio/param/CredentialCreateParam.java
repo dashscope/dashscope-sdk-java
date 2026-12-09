@@ -2,9 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.gson.JsonObject;
 import java.util.Map;
 import lombok.Builder.Default;
@@ -22,14 +20,14 @@ public class CredentialCreateParam extends FlattenHalfDuplexParamBase {
   @Default private Map<String, Object> metadata = null;
 
   @Override
-  public ObjectNode getHttpBody() {
-    ObjectNode body = AgentStudioJson.mapper().createObjectNode();
-    body.set("auth", AgentBridge.toJsonNode(auth));
+  public JsonObject getHttpBody() {
+    JsonObject body = new JsonObject();
+    body.add("auth", auth);
     if (displayName != null) {
-      body.put("display_name", displayName);
+      body.addProperty("display_name", displayName);
     }
     if (metadata != null && !metadata.isEmpty()) {
-      body.set("metadata", AgentStudioJson.mapper().valueToTree(metadata));
+      body.add("metadata", AgentStudioJson.toGsonTree(metadata));
     }
     addExtraBody(body);
     return body;

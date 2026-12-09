@@ -3,8 +3,7 @@ package com.alibaba.dashscope.applications.agentstudio.base;
 
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.gson.JsonObject;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
@@ -79,17 +78,11 @@ public abstract class FlattenHalfDuplexParamBase extends HalfDuplexParamBase {
    * Merges the {@code parameters} map into the body; a null value becomes an explicit JSON null
    * only when {@link #shouldSerializeExplicitNulls()} is set.
    */
-  protected void addExtraBody(ObjectNode requestObject) {
-    if (parameters != null && !parameters.isEmpty()) {
-      for (Entry<String, Object> item : parameters.entrySet()) {
-        if (item.getValue() == null) {
-          if (shouldSerializeExplicitNulls()) {
-            requestObject.putNull(item.getKey());
-          }
-          continue;
-        }
-        JsonNode node = AgentStudioJson.mapper().valueToTree(item.getValue());
-        requestObject.set(item.getKey(), node);
+  protected void addExtraBody(JsonObject target) {
+    if (parameters == null) return;
+    for (Entry<String, Object> e : parameters.entrySet()) {
+      if (e.getValue() != null || shouldSerializeExplicitNulls()) {
+        target.add(e.getKey(), AgentStudioJson.toGsonTree(e.getValue()));
       }
     }
   }
