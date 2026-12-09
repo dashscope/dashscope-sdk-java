@@ -26,7 +26,7 @@ annotations, so javac reports their use as deprecated. Package declarations reta
 ## Setup
 
 ```bash
-# From the repository root, install the SDK locally first (the examples resolve version 3.0.0)
+# From the repository root, install the SDK locally first (the examples resolve version 3.0.1)
 JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
@@ -65,7 +65,7 @@ mvn -f examples/pom.xml clean test
 > Formatting checks remain separate: the `./*/src/.*java` filters in `lint.sh` and `linter.yml`
 > match the three files under `examples/src/test/java/` (`ExamplesDryRunTest`,
 > `DryRunDispatcher`, and `MockWs`), which must comply with google-java-format (100-column limit).
-> The other 113 files (47 active four-layer files: 45 runnable examples plus the two shared support
+> The other 116 files (50 active four-layer files: 48 runnable examples plus the two shared support
 > classes `ExampleSupport`/`AudioCommon`, and 66 archived `legacy_2x/` examples) are outside this
 > formatting gate; the archived examples are not compiled.
 
@@ -136,13 +136,16 @@ through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
 | AgentStudio Dynamic Workflows | `agentstudio.AgentStudioDynamicWorkflows` | Published definitions, versions, explicit nulls, Agent bindings and archive cleanup |
 | Sandbox lifecycle | `agentstudio.SandboxCreate` | Official image enum → template/build/instance → release and template cleanup |
 | Sandbox Agent chat | `agentstudio.SandboxAgentChat` | Managed Harness chat and instance release; keep the template (optional: `OPENCLAW`) |
+| Sandbox instance management | `agentstudio.SandboxManage` | `sandboxes().list/get/pause/resume/release` + paged template listing; cleans up on exit |
+| Sandbox template files | `agentstudio.SandboxTemplateFiles` | Multipart upload + signed `prepareUpload/uploadContent/complete`, download verification, delete |
+| Sandbox Agent browsing | `agentstudio.SandboxAgentBrowse` | `templateConfigInfo`, cursor-paged instances/sessions, turn history; releases instance, keeps template |
 | Native Sandbox Web UI | `agentstudio.SandboxWebUiOpen` | Open local UI and close on Enter (optional argument: `OPENCLAW`) |
 
 Sandbox examples require `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY`. Model settings are independent: optional
 `DASHSCOPE_MODEL_BASE_URL`, `DASHSCOPE_MODEL_API_KEY`, and `DASHSCOPE_MODEL`; configure a working model for chat.
 For Web UI, optionally set `DASHSCOPE_SANDBOX_ID` to reuse an instance or `DASHSCOPE_SANDBOX_TEMPLATE_ID` to create
 an instance from a template. Closing preserves borrowed resources. Native UI requires Node and a real Sandbox;
-CI verifies its waiting/cleanup branches, while the other two examples run against MockWebServer.
+CI verifies its waiting/cleanup branches, while the other five examples run against MockWebServer.
 
 The other AgentStudio recipes use the shared business package under
 `com.alibaba.dashscope.applications.agentstudio`. The `applications` package is only a grouping;

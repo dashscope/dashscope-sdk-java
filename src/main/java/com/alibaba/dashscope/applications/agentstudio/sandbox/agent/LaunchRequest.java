@@ -29,7 +29,9 @@ public final class LaunchRequest {
     return new Builder(OfficialImage.OPENCLAW.imageName());
   }
 
-  /** 通过官方枚举选择 Harness；普通镜像请使用 templates() 与 sandboxes()。 */
+  /**
+   * Selects a Harness via the official enum; for regular images use templates() and sandboxes().
+   */
   public static Builder image(OfficialImage image) {
     Objects.requireNonNull(image, "image");
     if (!image.supportsAgent()) {
@@ -92,7 +94,7 @@ public final class LaunchRequest {
       return this;
     }
 
-    /** 替换完整模型配置，同时覆盖之前通过 agentApiKey 设置的 Key。 */
+    /** Replaces the entire model config, also overriding any key previously set via agentApiKey. */
     public Builder modelConfig(ModelConfig value) {
       ObjectNode model = value.json();
       if (model.isEmpty()) {
@@ -103,7 +105,9 @@ public final class LaunchRequest {
       return this;
     }
 
-    /** 仅设置模型 Key，保留已有模型 URL 和 ID，空值清除 Key。 */
+    /**
+     * Sets only the model key, keeping the existing model URL and ID; a blank value clears the key.
+     */
     public Builder agentApiKey(String value) {
       ObjectNode model = (ObjectNode) fields.get("model_config");
       if (value == null || Java8.isBlank(value)) {

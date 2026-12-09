@@ -58,7 +58,8 @@ final class PreviewSandboxBootstrap {
           "SH",
           "chmod 700 \"$wrapper/dsh\"",
           "export PATH=\"$wrapper:$PATH\" DSH_PREVIEW_PATCH=\"$1\" DSH_PREVIEW_FRESH=\"$3\"",
-          "# 仅供镜像脚本启动检查。启动 DSH 进程前移除占位值。",
+          "# Only for the image script's startup check. Remove the placeholder before starting the"
+              + " DSH process.",
           "export DSH_PREVIEW_PLACEHOLDER=unused-preview-placeholder",
           "DEEPSEEK_API_KEY=\"${DEEPSEEK_API_KEY:-$DSH_PREVIEW_PLACEHOLDER}\"    "
               + " /opt/deepseek-harness/start.sh --trusted-host \"$2\"",
@@ -67,6 +68,12 @@ final class PreviewSandboxBootstrap {
   private final String sandboxId;
   private final SandboxConnection connection;
   private final URI envd;
+  // One transport per bootstrap: a fresh client per send would re-run config resolution and
+  // tear down the connection pool every time. Closed by Route owners (or on prepare failure).
+  private HttpTransport transport;
+  // Sticky: a late pairing-thread send after close must fail, not resurrect a transport that
+  // nobody would ever close.
+  private boolean closed;
 
   private PreviewSandboxBootstrap(String sandboxId, SandboxConnection connection)
       throws IOException {
@@ -147,11 +154,17 @@ final class PreviewSandboxBootstrap {
       throw new IOException("Invalid Sandbox Web endpoint");
     }
     PreviewSandboxBootstrap bootstrap = new PreviewSandboxBootstrap(sandboxId, connection);
-    String token =
-        openClaw
-            ? OpenClawWebUiBootstrap.start(
-                bootstrap, "https://" + host, fresh, modelUrl, modelId, modelKey, modelApi)
-            : bootstrap.startDsh(host, fresh, modelUrl, modelId, modelKey);
+    String token;
+    try {
+      token =
+          openClaw
+              ? OpenClawWebUiBootstrap.start(
+                  bootstrap, "https://" + host, fresh, modelUrl, modelId, modelKey, modelApi)
+              : bootstrap.startDsh(host, fresh, modelUrl, modelId, modelKey);
+    } catch (IOException | InterruptedException | RuntimeException failure) {
+      bootstrap.close();
+      throw failure;
+    }
     Map<String, String> headers = new LinkedHashMap<>();
     String trafficToken = connection.trafficAccessToken();
     if (trafficToken != null && !Java8.isBlank(trafficToken)) {
@@ -195,13 +208,14 @@ final class PreviewSandboxBootstrap {
 
   private void configureModel(String url, String model, String key)
       throws IOException, InterruptedException {
-    // Key 留空时只写模型配置，保留 DSH 自己的凭据文件。
+    // When the key is empty, write only the model config and keep DSH's own credentials file.
     if (key.isEmpty()) {
       command(
           Arrays.asList(
               "/bin/sh", "-ec", "umask 077; set -C; : > \"$1\"", "model-config", MODEL_PATCH));
     } else {
-      // 平台初始化可能已创建凭据文件；显式 Key 可更新该普通文件，预览配置仍只创建一次。
+      // Platform initialization may have created the credentials file; an explicit key may update
+      // that regular file, while the preview config is still created only once.
       command(
           Arrays.asList(
               "/bin/sh",
@@ -367,8 +381,8 @@ final class PreviewSandboxBootstrap {
   }
 
   private byte[] send(HttpTransport.Request request) throws IOException, InterruptedException {
-    try (HttpTransport transport = new HttpTransport()) {
-      return transport
+    try {
+      return transport()
           .send(
               request,
               (status, input) -> {
@@ -390,6 +404,24 @@ final class PreviewSandboxBootstrap {
       }
       // Do not expose endpoint or the request's data-plane credentials in exceptions.
       throw new IOException("Sandbox data-plane request failed");
+    }
+  }
+
+  private synchronized HttpTransport transport() throws IOException {
+    if (closed) {
+      throw new IOException("Sandbox bootstrap is closed");
+    }
+    if (transport == null) {
+      transport = new HttpTransport();
+    }
+    return transport;
+  }
+
+  synchronized void close() {
+    closed = true;
+    if (transport != null) {
+      transport.close();
+      transport = null;
     }
   }
 

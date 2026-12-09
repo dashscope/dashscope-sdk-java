@@ -1,6 +1,9 @@
 package com.alibaba.dashscope.applications.agentstudio.sandbox;
 
-/** 普通实例操作句柄；释放必须显式调用，关闭统一客户端不会释放实例。 */
+/**
+ * Operation handle for a regular instance; release must be called explicitly, and closing the
+ * shared client does not release the instance.
+ */
 public final class SandboxHandle {
   private final SandboxesClient client;
   private final String id;

@@ -26,7 +26,10 @@ public final class ModelConfig {
     return new Builder();
   }
 
-  /** 显式序列化请求配置；返回副本，包含填写的模型凭据。 */
+  /**
+   * Explicitly serializes the request configuration; returns a copy that includes the supplied
+   * model credential.
+   */
   public ObjectNode json() {
     return fields.deepCopy();
   }

@@ -154,6 +154,7 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 
 ## 更多示例
 
+- 沙箱实例与托管 Agent Harness：[Sandbox 指南](sandbox.md)。
 - [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
   —— 定时部署。
 - Javadoc：

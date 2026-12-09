@@ -9,3 +9,4 @@
 | {{ javadoc("Pagination", "applications/agentstudio/pagination/package-summary.html") }} | Cursor-based page types. |
 
 See the [AgentStudio guide](../guides/agentstudio.md) for authentication, sessions and Dynamic Workflow.
+Sandbox instances and managed Agent harnesses live in the separate [Sandbox API](sandbox.md).

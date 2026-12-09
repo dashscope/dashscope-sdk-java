@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-/** 个人模板管理；接口路由版本封装在分面内部。 */
+/** Personal template management; API route versions are encapsulated inside the facet. */
 public final class TemplatesClient {
   private final PlatformHttp http;
 
@@ -20,7 +20,7 @@ public final class TemplatesClient {
     this.http = Objects.requireNonNull(http, "http");
   }
 
-  /** 模板列表首页的查询条件。 */
+  /** Query criteria for the first page of the template list. */
   public static final class Query {
     private final Integer limit;
 
@@ -62,7 +62,10 @@ public final class TemplatesClient {
     }
   }
 
-  /** 构建失败保留完整状态和服务端 reason，方便调用方准确呈现原因。 */
+  /**
+   * Build failures keep the full status and the server-side reason so callers can present the cause
+   * accurately.
+   */
   public static final class BuildFailedException extends SandboxApiException {
     private final BuildStatus buildStatus;
 
@@ -105,7 +108,8 @@ public final class TemplatesClient {
       return fields;
     }
     if (image.supportsAgent()) {
-      // FC 模板使用 dsh；托管 Agent API 的 deepseek-harness 协议保持不变。
+      // FC templates use dsh; the deepseek-harness protocol of the managed Agent API stays
+      // unchanged.
       String harnessType = image == OfficialImage.DEEPSEEK_HARNESS ? "dsh" : "openclaw";
       if (fields.has("harnessType") && !harnessType.equals(fields.path("harnessType").asText())) {
         throw new IllegalArgumentException("harnessType does not match the selected image");
@@ -120,7 +124,8 @@ public final class TemplatesClient {
     if (exactUrl != null) {
       route += "?imageUrl=" + Java8.urlEncode(exactUrl);
     }
-    // 先完成只读解析；旧平台或目录配置异常时，不提交可能选错镜像的创建请求。
+    // Finish the read-only resolution first; on legacy platforms or catalog misconfiguration, do
+    // not submit a creation request that might pick the wrong image.
     JsonNode resolved = http.get(PlatformHttp.SANDBOX_PREFIX, route, http.requestTimeout);
     JsonNode url = resolved.path("imageUrl");
     if (!image.imageName().equals(resolved.path("imageName").asText(null))
@@ -149,7 +154,10 @@ public final class TemplatesClient {
     return list(new Query(limit));
   }
 
-  /** 查询指定页，页码从 1 开始。平台每页最多返回 100 条。 */
+  /**
+   * Queries a specific page, with page numbers starting at 1. The platform returns at most 100
+   * items per page.
+   */
   public List<TemplateInfo> list(int limit, int pageNo) {
     if (limit <= 0 || pageNo <= 0) {
       throw new IllegalArgumentException("limit and pageNo must be positive");
@@ -198,7 +206,10 @@ public final class TemplatesClient {
     http.write("DELETE", PlatformHttp.SANDBOX_PREFIX, path(templateId), null, http.requestTimeout);
   }
 
-  /** 每次 HTTP 请求与轮询间隔共同消耗总预算，不重发构建请求。 */
+  /**
+   * Each HTTP request and poll interval together consume the total budget; the build request is
+   * never re-sent.
+   */
   public BuildStatus awaitReady(String templateId, String buildId, Duration wait) {
     PlatformHttp.id(templateId);
     PlatformHttp.id(buildId);

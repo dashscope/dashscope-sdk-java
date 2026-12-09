@@ -11,7 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** 创建模板只提交构建；通过 TemplatesClient.awaitReady 显式等待就绪。 */
+/**
+ * Creating a template only submits the build; wait for readiness explicitly via
+ * TemplatesClient.awaitReady.
+ */
 public final class TemplateCreateRequest {
   private final ObjectNode fields;
   private final OfficialImage image;
@@ -29,12 +32,17 @@ public final class TemplateCreateRequest {
     return image;
   }
 
-  /** 基础创建字段；枚举镜像由 TemplatesClient 在发送前解析为 fromImage。 */
+  /**
+   * Base creation fields; enum images are resolved to fromImage by TemplatesClient before sending.
+   */
   public ObjectNode json() {
     return fields.deepCopy();
   }
 
-  /** 模板文件 ID 与容器目标路径；文件应已在当前 workspace 上传并可用。 */
+  /**
+   * Template file ID and container target path; the file should already be uploaded and available
+   * in the current workspace.
+   */
   public static final class FileMount {
     private final String originFileId;
     private final String mountPath;
@@ -173,7 +181,9 @@ public final class TemplateCreateRequest {
     }
   }
 
-  /** 字段拼写沿用公开 DTO，避免发送一个服务端不会读取的新字段。 */
+  /**
+   * Field spelling follows the public DTO to avoid sending a new field the server would not read.
+   */
   public static final class HookConfig {
     private final String afterClaimHookScirpt;
 
@@ -264,25 +274,37 @@ public final class TemplateCreateRequest {
       return this;
     }
 
-    /** 选择当前平台官方目录中的镜像；不在 SDK 中固定地址或版本。 */
+    /**
+     * Selects an image from the current platform's official catalog; no address or version is
+     * hard-coded in the SDK.
+     */
     public Builder image(OfficialImage value) {
       image = Objects.requireNonNull(value, "image");
       return this;
     }
 
-    /** 精确镜像地址；与枚举同时设置时，须匹配该镜像的官方目录。 */
+    /**
+     * Exact image address; when set together with the enum, it must match that image's official
+     * catalog entry.
+     */
     public Builder fromImage(String value) {
       fields.put("fromImage", PlatformHttp.required(value, "fromImage"));
       return this;
     }
 
-    /** 直接使用 fromImage 创建 MANAGED 模板时声明 Harness；官方枚举会自动填写。 */
+    /**
+     * Declares the Harness when creating a MANAGED template directly from fromImage; official enums
+     * fill it in automatically.
+     */
     public Builder harnessType(String value) {
       fields.put("harnessType", validatedHarnessType(value));
       return this;
     }
 
-    /** 普通模板的 imageName 仅是展示名称，选择镜像请用 image 或 fromImage。 */
+    /**
+     * For regular templates, imageName is only a display name; use image or fromImage to select an
+     * image.
+     */
     public Builder imageName(String value) {
       fields.put("imageName", PlatformHttp.required(value, "imageName"));
       return this;
@@ -298,7 +320,10 @@ public final class TemplateCreateRequest {
       return this;
     }
 
-    /** 与管控台共用模型配置结构，凭据由平台转换为私有引用。 */
+    /**
+     * Shares the model-config structure with the console; credentials are converted to private
+     * references by the platform.
+     */
     public Builder modelConfig(ModelConfig value) {
       ObjectNode supplied = value.json();
       if (supplied.isEmpty()) {

@@ -10,7 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** 普通 Sandbox 创建参数；templateId 必须是已构建就绪的个人模板公开 ID。 */
+/**
+ * Creation parameters for a regular sandbox; templateId must be the public ID of a personal
+ * template whose build is ready.
+ */
 public final class SandboxCreateRequest {
   private final ObjectNode fields;
 
@@ -26,7 +29,7 @@ public final class SandboxCreateRequest {
     return fields.deepCopy();
   }
 
-  /** 实例网络配置；rules 保留公开协议的扩展结构。 */
+  /** Instance network configuration; rules keep the extensible structure of the public protocol. */
   public static final class NetworkConfig {
     private final List<String> allowOut;
     private final List<String> denyOut;
@@ -154,7 +157,9 @@ public final class SandboxCreateRequest {
       return this;
     }
 
-    /** 实例生命周期序列化为秒，与 HTTP 超时及等待预算分开。 */
+    /**
+     * Instance lifecycle is serialized in seconds, separate from HTTP timeouts and wait budgets.
+     */
     public Builder timeout(Duration value) {
       fields.put("timeout", PlatformHttp.wholeSeconds(value, "timeout"));
       return this;
@@ -200,7 +205,7 @@ public final class SandboxCreateRequest {
       return this;
     }
 
-    /** 挂载协议的 name/path 及供应商扩展按原字段发送。 */
+    /** Mount-protocol name/path and vendor extensions are sent under their original fields. */
     public Builder volumeMounts(List<? extends JsonNode> value) {
       ArrayNode mounts = PlatformHttp.JSON.createArrayNode();
       for (JsonNode mount : value) {
