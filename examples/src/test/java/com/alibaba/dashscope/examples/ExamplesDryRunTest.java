@@ -123,6 +123,8 @@ class ExamplesDryRunTest {
     add(tests, "VideosGenerate", PKG + "atomic.videos.VideosGenerate");
     add(tests, "FilesManage", PKG + "atomic.files.FilesManage");
     add(tests, "ModelsList", PKG + "atomic.models.ModelsList");
+    add(tests, "ModelsCatalog", PKG + "atomic.models.ModelsCatalog");
+    add(tests, "ModelsRegionDiscovery", PKG + "atomic.models.ModelsRegionDiscovery");
     add(tests, "ManagementReadOnly", PKG + "atomic.management.ManagementReadOnly");
     add(tests, "FineTunesCreate", PKG + "atomic.finetunes.FineTunesCreate");
     add(tests, "DeploymentsManage", PKG + "atomic.deployments.DeploymentsManage");

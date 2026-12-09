@@ -222,4 +222,66 @@ class DeploymentsMockTest {
     assertThrows(IllegalArgumentException.class, () -> client.deployments().get(""));
     assertThrows(IllegalArgumentException.class, () -> client.deployments().scale(null, 1));
   }
+
+  @Test
+  void blankDeployedModelRejected() {
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().get("   "));
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().delete(null));
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void pathIdEncodedExactlyOnce() throws Exception {
+    server.enqueue(okJson("{\"output\":{\"deployed_model\":\"dep/a?b#c\"}}"));
+    client.deployments().get("dep/a?b#c");
+    assertEquals("/deployments/dep%2Fa%3Fb%23c", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+    server.enqueue(okJson("{\"output\":{\"deployed_model\":\"a b\"}}"));
+    client.deployments().get("a b");
+    assertEquals("/deployments/a%20b", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+    // 已含 % 的 id 再编码一次（% → %25），绝不二次解码
+    server.enqueue(okJson("{\"output\":{\"deployed_model\":\"x%2Fy\"}}"));
+    client.deployments().get("x%2Fy");
+    assertEquals("/deployments/x%252Fy", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
+  void scaleAndDeleteAndStreamUseEncodedId() throws Exception {
+    server.enqueue(okJson("{\"output\":{\"deployed_model\":\"d/1\",\"capacity\":2}}"));
+    client.deployments().scale("d/1", 2);
+    RecordedRequest scale = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/deployments/d%2F1/scale", scale.getPath());
+    assertEquals("d/1", bodyOf(scale).get("deployed_model").asText()); // body 保留原始 id
+    server.enqueue(okJson("{\"output\":{\"status\":\"SUCCEEDED\"}}"));
+    client.deployments().delete("d/1");
+    assertEquals("/deployments/d%2F1", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
+  void ptuPlanRejectedBeforeSend() {
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                client
+                    .deployments()
+                    .create(
+                        DeploymentCreateParams.builder()
+                            .model("my-ft")
+                            .capacity(1)
+                            .plan("ptu")
+                            .build()));
+    assertEquals(
+        "PTU throughput reservation is deferred and is not available in this release",
+        e.getMessage());
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void normalMuCreateUnaffected() throws Exception {
+    server.enqueue(okJson("{\"output\":{\"deployed_model\":\"dep-mu\",\"status\":\"PENDING\"}}"));
+    client
+        .deployments()
+        .create(DeploymentCreateParams.builder().model("my-ft").capacity(1).plan("mu").build());
+    assertEquals("mu", bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("plan").asText());
+  }
 }

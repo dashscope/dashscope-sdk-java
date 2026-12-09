@@ -120,7 +120,8 @@ public final class FilesService {
     // The gateway reports a missing file as a 400 InvalidParameter; per the error discipline
     // (unmapped wire codes are never guessed, message text is never sniffed) it surfaces as the
     // catalog-driven BadRequestException with the gateway's real status/code/message.
-    return transport.executeGet(BASE_PATH + "/" + fileId, null, MODULE, options);
+    return transport.executeGet(
+        BASE_PATH + "/" + fileId, (Map<String, String>) null, MODULE, options);
   }
 
   private static void requireFileId(String fileId) {

@@ -143,10 +143,10 @@ public class AgentStudioMockTest {
   @Test
   public void syncMountResolvesTemplateBaseUrl() {
     try (DashScopeClient client =
-        DashScopeClient.builder().apiKey("test-key").workspace("ws_01").build()) {
+        DashScopeClient.builder().apiKey("test-key").workspace("ws-01").build()) {
       AgentStudioClient as = client.agentStudio();
       assertEquals(
-          "https://ws_01.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio", as.getBaseUrl());
+          "https://ws-01.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio", as.getBaseUrl());
       assertNotNull(as.agents());
     }
   }
@@ -161,11 +161,11 @@ public class AgentStudioMockTest {
   @Test
   public void asyncMountReturnsSameClientType() {
     try (DashScopeAsyncClient client =
-        DashScopeAsyncClient.builder().apiKey("test-key").workspace("ws_01").build()) {
+        DashScopeAsyncClient.builder().apiKey("test-key").workspace("ws-01").build()) {
       AgentStudioClient as = client.agentStudio();
       assertNotNull(as);
       assertEquals(
-          "https://ws_01.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio", as.getBaseUrl());
+          "https://ws-01.cn-beijing.maas.aliyuncs.com/api/v1/agentstudio", as.getBaseUrl());
     }
   }
 }

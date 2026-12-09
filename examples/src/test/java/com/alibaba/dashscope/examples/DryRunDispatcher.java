@@ -190,6 +190,20 @@ public final class DryRunDispatcher extends Dispatcher {
           "{\"data\":{\"file_id\":\"file-dry\",\"name\":\"dry.jsonl\",\"size\":16,"
               + "\"upload_time\":\"2026-10-01\"},\"request_id\":\"r3\"}");
     }
+    if (path.startsWith("/models/limits")) {
+      return json(
+          200,
+          "{\"output\":{\"quotas\":[{\"model\":\"qwen3.8-max\","
+              + "\"model_limit\":{\"request_limit\":600,\"request_limit_period\":60}}],"
+              + "\"page_no\":1,\"page_size\":20,\"total\":1},\"request_id\":\"r-lim\"}");
+    }
+    if (path.startsWith("/models/permissions")) {
+      return json(
+          200,
+          "{\"output\":{\"permissions\":[{\"model\":\"qwen3.8-max\","
+              + "\"permissions\":{\"inference\":true,\"fine_tune\":false,\"deploy\":false}}],"
+              + "\"page_no\":1,\"page_size\":20,\"total\":1},\"request_id\":\"r-perm\"}");
+    }
     if (path.startsWith("/models")) {
       HttpUrl url = request.getRequestUrl();
       if (url != null && url.queryParameter("model") != null) {

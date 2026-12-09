@@ -6,6 +6,28 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
 
 {{ release_notes }}
 
+## Unreleased
+
+- **Behavior change**: `models().list(pageNo, pageSize, provider, options)` now filters
+  **server-side** (previously client-side on the current page only). `totalCount` reflects the
+  filtered set; matches on other pages are no longer hidden.
+- Models: server-side filter params (`ModelsListParams`), rich metadata (prices as strings,
+  context windows, modalities), page traversal, `iter`/`listAll`/`isAvailable`, injected
+  `servedRegion`/`workspace`/`serviceSite`, read-only `limits()`/`permissions()`, 60 s catalog
+  cache with `refresh`.
+- Config: region whitelist replaced by a safe DNS-label policy (unknown regions pass with a
+  workspace; explicit `baseUrl` bypasses the endpoint mapping).
+- `RegionRouter`/`AsyncRegionRouter`: explicit opt-in cross-region model discovery (no routing,
+  no fallback).
+- Deployments: id trim validation + exactly-once percent-encoding in paths; PTU throughput
+  reservation requests are rejected before send (deferred feature).
+- **Source compatibility**: `HttpTransport.executeGet` gained a `QueryParams` overload; a call
+  passing a bare `null` literal for the query argument is now ambiguous and no longer compiles.
+  Cast it explicitly: `executeGet(path, (Map<String, String>) null, module, options)`. Binary
+  compatibility is unaffected.
+- **Behavior change**: caller-supplied query maps with null values (e.g. `jobs().list(map, …)`)
+  now skip those entries; previously the wire carried a bare `key` without `=`.
+
 ## 3.0 highlights
 
 The first 3.0 release rebuilds the SDK around a typed, resource-style client. Legacy calls remain available through frozen facades moved under `com.alibaba.dashscope.legacy_2x`. AgentStudio and `shared` are outside that frozen layer.

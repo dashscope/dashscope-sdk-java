@@ -146,6 +146,11 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     return models;
   }
 
+  /** The resolved configuration (config chain applied). */
+  public ResolvedConfig config() {
+    return transport.config();
+  }
+
   /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait. */
   public FineTunesAsyncService fineTunes() {
     return fineTunes;

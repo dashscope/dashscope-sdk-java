@@ -138,6 +138,47 @@ class Acs3SignerTest {
   }
 
   @Test
+  void oracleEmptyStringValueKept() {
+    // The official signer keeps empty-string values as "key=" (only nulls are dropped), so the
+    // wire query carries workspaceName= and it is signed verbatim.
+    Map<String, Object> query = new LinkedHashMap<>();
+    query.put("workspaceName", "");
+    query.put("maxResults", 20);
+    SignedRequest signed =
+        sign("GET", "/modelstudio/workspaces", "ListWorkspaces", query, null, CREDENTIAL, null);
+    assertEquals("maxResults=20&workspaceName=", signed.getCanonicalQuery());
+    assertEquals(
+        "https://modelstudio.cn-beijing.aliyuncs.com/modelstudio/workspaces"
+            + "?maxResults=20&workspaceName=",
+        signed.getUrl());
+    assertSignature(signed, "f42ef4d3f44513cdb38310147c1cc69a0d45bf86574d01732b4b6bce3f307b61");
+  }
+
+  @Test
+  void oracleEmptyValueInFlatFilter() {
+    Map<String, Object> filter = new LinkedHashMap<>();
+    filter.put("model", "");
+    filter.put("enabled", "true");
+    Map<String, Object> query = new LinkedHashMap<>();
+    query.put("workspaceId", "ws-1");
+    query.put("filter", filter);
+    query.put("maxResults", 10);
+    SignedRequest signed =
+        sign(
+            "GET",
+            "/modelstudio/models/permissions",
+            "ListModelPermissions",
+            query,
+            null,
+            CREDENTIAL,
+            null);
+    assertEquals(
+        "filter.enabled=true&filter.model=&maxResults=10&workspaceId=ws-1",
+        signed.getCanonicalQuery());
+    assertSignature(signed, "e1582c582fbadd508163a43faf5cccf4336011b079f21a0f96059a329d392c8b");
+  }
+
+  @Test
   void oracleStsProviderAndExtraHeaders() {
     Map<String, Object> query = new LinkedHashMap<>();
     query.put("zeroFilter", "false");

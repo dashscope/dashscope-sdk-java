@@ -64,7 +64,10 @@ public final class PhrasesService {
     CustomizationSupport.requireId(phraseId, "phrase_id");
     return CustomizationSupport.parse(
         transport.executeGet(
-            OUTPUTS_PATH + "/" + phraseId, null, CustomizationSupport.MODULE, options),
+            OUTPUTS_PATH + "/" + phraseId,
+            (Map<String, String>) null,
+            CustomizationSupport.MODULE,
+            options),
         Phrase.class);
   }
 

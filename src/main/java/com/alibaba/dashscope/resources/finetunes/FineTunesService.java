@@ -58,7 +58,7 @@ public final class FineTunesService {
   public FineTune get(String jobId, RequestOptions options) {
     requireJobId(jobId);
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH + "/" + jobId, null, MODULE, options);
+        transport.executeGet(BASE_PATH + "/" + jobId, (Map<String, String>) null, MODULE, options);
     return toFineTune(envelope);
   }
 

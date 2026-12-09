@@ -202,6 +202,14 @@ public final class HttpTransport implements AutoCloseable {
   /** GET {@code path} with query parameters (jobs fetch/cancel/list). */
   public ResponseEnvelope executeGet(
       String path, Map<String, String> query, String module, RequestOptions options) {
+    return executeGet(path, query == null ? null : QueryParams.of(query), module, options);
+  }
+
+  /**
+   * GET {@code path} with ordered multi-value query parameters (repeated keys keep their order).
+   */
+  public ResponseEnvelope executeGet(
+      String path, QueryParams query, String module, RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
@@ -210,7 +218,7 @@ public final class HttpTransport implements AutoCloseable {
     String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
     HttpUrl.Builder urlBuilder = HttpUrl.get(config.getBaseUrl() + path).newBuilder();
     if (query != null) {
-      for (Map.Entry<String, String> e : query.entrySet()) {
+      for (Map.Entry<String, String> e : query.entries()) {
         urlBuilder.addQueryParameter(e.getKey(), e.getValue());
       }
     }

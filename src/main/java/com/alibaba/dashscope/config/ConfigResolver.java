@@ -8,6 +8,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,6 +25,7 @@ public final class ConfigResolver {
   private static final Logger log = LoggerFactory.getLogger(ConfigResolver.class);
   private static final AtomicBoolean LEGACY_HTTP_WARNED = new AtomicBoolean(false);
   private static final AtomicBoolean LEGACY_WS_WARNED = new AtomicBoolean(false);
+  private static final AtomicBoolean UNKNOWN_REGION_WARNED = new AtomicBoolean(false);
 
   static final String SYSPROP_BASE_URL = "dashscope.base.url";
   static final String SYSPROP_WS_BASE_URL = "dashscope.ws.base.url";
@@ -42,10 +45,15 @@ public final class ConfigResolver {
   private static final String NATIVE_API_PATH = "/api/v1";
   private static final String WS_INFERENCE_PATH = "/api-ws/v1/inference";
 
-  /** The MaaS gateway is deployed in six regions. */
-  private static final String[] VALID_REGIONS = {
-    "cn-beijing", "ap-southeast-1", "cn-hongkong", "us-east-1", "eu-central-1", "ap-northeast-1"
-  };
+  private static final Pattern SAFE_LABEL = Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
+
+  /** RFC1123 DNS label: lowercase alphanumerics and inner hyphens, 1–63 chars. */
+  public static boolean isSafeRegionLabel(String label) {
+    return label != null && SAFE_LABEL.matcher(label).matches();
+  }
+
+  // 测试 seam：未知地域警告出口（生产恒为 log::warn）。
+  static volatile Consumer<String> regionWarner = log::warn;
 
   /**
    * Legacy shared gateways (2.x endpoints), per region; used only as the no-workspace fallback so
@@ -76,13 +84,9 @@ public final class ConfigResolver {
     LEGACY_WS_GATEWAY_HOSTS = Collections.unmodifiableMap(ws);
   }
 
+  /** Whether a legacy shared-gateway mapping exists for the region (no-workspace fallback). */
   public static boolean isValidRegion(String region) {
-    for (String r : VALID_REGIONS) {
-      if (r.equals(region)) {
-        return true;
-      }
-    }
-    return false;
+    return region != null && LEGACY_GATEWAY_HOSTS.containsKey(region);
   }
 
   public static ResolvedConfig resolve(ClientOptions options) {
@@ -95,9 +99,11 @@ public final class ConfigResolver {
             System.getenv(EnvNames.DASHSCOPE_REGION),
             file.get(ConfigFile.KEY_REGION));
     region = region == null ? DEFAULT_REGION : region;
-    if (!isValidRegion(region)) {
+    if (!isSafeRegionLabel(region)) {
       throw new IllegalArgumentException(
-          "invalid region '" + region + "', expected one of " + String.join(", ", VALID_REGIONS));
+          "invalid region '"
+              + region
+              + "': expected a lowercase DNS label (letters, digits, hyphens), e.g. 'cn-beijing'");
     }
 
     String workspace =
@@ -106,6 +112,10 @@ public final class ConfigResolver {
             System.getProperty(SYSPROP_WORKSPACE),
             System.getenv(EnvNames.DASHSCOPE_WORKSPACE),
             file.get(ConfigFile.KEY_WORKSPACE));
+    if (workspace != null && !isSafeRegionLabel(workspace)) {
+      throw new IllegalArgumentException(
+          "invalid workspace '" + workspace + "': expected a lowercase DNS label");
+    }
 
     String baseUrl =
         firstNonBlank(
@@ -119,8 +129,18 @@ public final class ConfigResolver {
       if (workspace != null) {
         baseUrl =
             String.format("https://%s.%s.maas.aliyuncs.com", workspace, region) + NATIVE_API_PATH;
+        if (!LEGACY_GATEWAY_HOSTS.containsKey(region)) {
+          warnUnknownRegionOnce(region);
+        }
       } else {
-        baseUrl = LEGACY_GATEWAY_HOSTS.get(region) + NATIVE_API_PATH;
+        String host = LEGACY_GATEWAY_HOSTS.get(region);
+        if (host == null) {
+          throw new IllegalArgumentException(
+              "region '"
+                  + region
+                  + "' has no shared gateway; configure a workspace or an explicit baseUrl");
+        }
+        baseUrl = host + NATIVE_API_PATH;
         warnLegacyOnce(LEGACY_HTTP_WARNED, baseUrl);
       }
     }
@@ -134,8 +154,18 @@ public final class ConfigResolver {
       if (workspace != null) {
         wsBaseUrl =
             String.format("wss://%s.%s.maas.aliyuncs.com", workspace, region) + WS_INFERENCE_PATH;
+        if (!LEGACY_WS_GATEWAY_HOSTS.containsKey(region)) {
+          warnUnknownRegionOnce(region);
+        }
       } else {
-        wsBaseUrl = LEGACY_WS_GATEWAY_HOSTS.get(region) + WS_INFERENCE_PATH;
+        String host = LEGACY_WS_GATEWAY_HOSTS.get(region);
+        if (host == null) {
+          throw new IllegalArgumentException(
+              "region '"
+                  + region
+                  + "' has no shared gateway; configure a workspace or an explicit wsBaseUrl");
+        }
+        wsBaseUrl = host + WS_INFERENCE_PATH;
         warnLegacyOnce(LEGACY_WS_WARNED, wsBaseUrl);
       }
     }
@@ -203,6 +233,16 @@ public final class ConfigResolver {
       return raw;
     }
     return "NONE";
+  }
+
+  private static void warnUnknownRegionOnce(String region) {
+    if (UNKNOWN_REGION_WARNED.compareAndSet(false, true)) {
+      regionWarner.accept(
+          "region '"
+              + region
+              + "' is not a known DashScope region; verify the workspace and API key belong to "
+              + "it. New regions work without an SDK upgrade when a workspace is configured.");
+    }
   }
 
   private static void warnLegacyOnce(AtomicBoolean flag, String url) {
