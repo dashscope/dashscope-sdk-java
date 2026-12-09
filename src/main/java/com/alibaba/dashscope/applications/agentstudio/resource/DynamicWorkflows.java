@@ -1,11 +1,6 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.resource;
 
-import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
-import com.alibaba.dashscope.applications.agentstudio.api.GeneralApi;
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
-import com.alibaba.dashscope.applications.agentstudio.common.GeneralGetParam;
 import com.alibaba.dashscope.applications.agentstudio.exception.InputRequiredException;
 import com.alibaba.dashscope.applications.agentstudio.model.DynamicWorkflow;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
@@ -14,18 +9,22 @@ import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowListP
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowUpdateParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DynamicWorkflowVersionListParam;
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.concurrent.CompletableFuture;
 
 /** Published Workflow definitions. Execution is initiated by an Agent's Workflow tools. */
 public final class DynamicWorkflows {
+  private final AgentStudioTransport transport;
+
   public DynamicWorkflows(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey;
-    this.api = connectionOptions != null ? new GeneralApi<>(connectionOptions) : new GeneralApi<>();
+    this(AgentStudioTransports.forResource(baseUrl, apiKey, connectionOptions));
+  }
+
+  // Internal: mounted mode (AgentStudioClient wiring); not part of the stable surface.
+  public DynamicWorkflows(AgentStudioTransport transport) {
+    this.transport = transport;
   }
 
   public DynamicWorkflow create(DynamicWorkflowCreateParam param) {
@@ -61,21 +60,16 @@ public final class DynamicWorkflows {
     if (param == null) {
       return AsyncHelper.failedFuture(new InputRequiredException("param is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(HttpMethod.POST, "dynamic_workflows", baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> FlattenResultBase.fromDashScopeResult(r, DynamicWorkflow.class));
+    return AgentStudioHttp.post(transport, "dynamic_workflows", param)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
   public CompletableFuture<DynamicWorkflow> retrieveAsync(String workflowId) {
     if (workflowId == null || workflowId.isEmpty()) {
       return AsyncHelper.failedFuture(new InputRequiredException("workflowId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, "dynamic_workflows/" + workflowId, baseUrl);
-    return AsyncHelper.callAsync(api, getRequestParam(), opt)
-        .thenApply(r -> FlattenResultBase.fromDashScopeResult(r, DynamicWorkflow.class));
+    return AgentStudioHttp.get(transport, "dynamic_workflows/" + workflowId, null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
   public CompletableFuture<DynamicWorkflow> updateAsync(
@@ -84,24 +78,19 @@ public final class DynamicWorkflows {
       return AsyncHelper.failedFuture(
           new InputRequiredException("workflowId and param are required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, "dynamic_workflows/" + workflowId, baseUrl);
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, param), opt)
-        .thenApply(r -> FlattenResultBase.fromDashScopeResult(r, DynamicWorkflow.class));
+    return AgentStudioHttp.post(transport, "dynamic_workflows/" + workflowId, param)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
   public CompletableFuture<DynamicWorkflow> archiveAsync(String workflowId) {
     if (workflowId == null || workflowId.isEmpty()) {
       return AsyncHelper.failedFuture(new InputRequiredException("workflowId is required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.POST, "dynamic_workflows/" + workflowId + "/archive", baseUrl);
     DynamicWorkflowUpdateParam.DynamicWorkflowUpdateParamBuilder<?, ?> builder =
         DynamicWorkflowUpdateParam.builder();
-    return AsyncHelper.callAsync(api, AgentStudioConstants.withApiKey(apiKey, builder.build()), opt)
-        .thenApply(r -> FlattenResultBase.fromDashScopeResult(r, DynamicWorkflow.class));
+    return AgentStudioHttp.post(
+            transport, "dynamic_workflows/" + workflowId + "/archive", builder.build())
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
 
   public CompletableFuture<CursorPage<DynamicWorkflow>> listAsync(DynamicWorkflowListParam param) {
@@ -110,12 +99,11 @@ public final class DynamicWorkflows {
     }
     String query = param.toQueryString();
     String path = query.isEmpty() ? "dynamic_workflows" : "dynamic_workflows?" + query;
-    GeneralServiceOption opt = AgentStudioConstants.newServiceOption(HttpMethod.GET, path, baseUrl);
-    return AsyncHelper.callAsync(api, getRequestParam(), opt)
+    return AgentStudioHttp.get(transport, path, null, null)
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<DynamicWorkflow>>() {}.getType();
-              CursorPage<DynamicWorkflow> page = FlattenResultBase.fromDashScopeResult(r, type);
+              CursorPage<DynamicWorkflow> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listAsync(
@@ -135,14 +123,11 @@ public final class DynamicWorkflows {
     }
     String query = param != null ? param.toQueryString() : "";
     String path = "dynamic_workflows/" + workflowId + "/versions";
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, query.isEmpty() ? path : path + "?" + query, baseUrl);
-    return AsyncHelper.callAsync(api, getRequestParam(), opt)
+    return AgentStudioHttp.get(transport, query.isEmpty() ? path : path + "?" + query, null, null)
         .thenApply(
-            r -> {
+            env -> {
               Type type = new TypeToken<CursorPage<DynamicWorkflow>>() {}.getType();
-              CursorPage<DynamicWorkflow> page = FlattenResultBase.fromDashScopeResult(r, type);
+              CursorPage<DynamicWorkflow> page = AgentStudioJson.fromEnvelope(env, type);
               page.setFetchNext(
                   cursor ->
                       listVersionsAsync(
@@ -161,20 +146,8 @@ public final class DynamicWorkflows {
       return AsyncHelper.failedFuture(
           new InputRequiredException("workflowId and a positive version are required!"));
     }
-    GeneralServiceOption opt =
-        AgentStudioConstants.newServiceOption(
-            HttpMethod.GET, "dynamic_workflows/" + workflowId + "/versions/" + version, baseUrl);
-    return AsyncHelper.callAsync(api, getRequestParam(), opt)
-        .thenApply(r -> FlattenResultBase.fromDashScopeResult(r, DynamicWorkflow.class));
+    return AgentStudioHttp.get(
+            transport, "dynamic_workflows/" + workflowId + "/versions/" + version, null, null)
+        .thenApply(env -> AgentStudioJson.fromEnvelope(env, DynamicWorkflow.class));
   }
-
-  private GeneralGetParam getRequestParam() {
-    GeneralGetParam.GeneralGetParamBuilder<?, ?> builder = GeneralGetParam.builder();
-    builder.apiKey(apiKey);
-    return builder.build();
-  }
-
-  private final GeneralApi<HalfDuplexParamBase> api;
-  private final String baseUrl;
-  private final String apiKey;
 }

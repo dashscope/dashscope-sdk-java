@@ -1,7 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.param;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NonNull;
@@ -10,9 +10,9 @@ import lombok.NonNull;
 @Builder
 public class DeploymentAgentParam {
   @NonNull
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private Integer version;
 }

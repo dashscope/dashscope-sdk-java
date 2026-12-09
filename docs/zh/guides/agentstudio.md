@@ -3,9 +3,10 @@
 AgentStudio 是托管智能体平台：环境、智能体、会话、事件、文件、记忆库、凭据库、技能、Webhook
 与定时部署。它由 **2.x 与 3.0 两代 SDK 共享**，不在废弃之列。
 
-`client.agentStudio()` 惰性挂载一个共享的 `AgentStudioClient` —— workspace 与 region 从客户端
-配置转发，但 3.0 的 `baseUrl` **不**作用于它；用 `DASHSCOPE_AGENTSTUDIO_URL` 覆盖其端点。该子区
-自行分配 HTTP client；错误使用 3.0 unchecked 异常族。
+`client.agentStudio()` 惰性挂载一个共享的 `AgentStudioClient`。workspace 与 region 从客户端配置
+转发；3.0 的 `baseUrl` **不**作用于它，用 `DASHSCOPE_AGENTSTUDIO_URL` 覆盖端点。全部资源共享一个
+transport（连接池 + 鉴权/日志拦截器），不做自动重试，错误为 3.0 unchecked 异常族。
+`ConnectionOptions` 仍设置代理与 connect/write/read 超时（默认 120s/60s/300s，可用环境变量调整）。
 
 ## 资源
 
@@ -153,7 +154,19 @@ future。列表项包含完整脚本和输入约束。归档不改变发布状�
 
 ## 更多示例
 
+- 沙箱实例与托管 Agent Harness：[Sandbox 指南](sandbox.md)。
 - [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
   —— 定时部署。
 - Javadoc：
   [AgentStudio API](../reference/agentstudio.md)。
+
+## 迁移注记（3.0 底座重平台化）
+
+- `getHttpBody()` 仍返回 Gson `JsonObject`，已使用 3.0.0 编译的调用方无需重新编译。
+- 内部 protocol/utils 类已移除；`User-Agent` 改用 3.0 格式。
+- CRUD 调用带整调用超时（等于 read 超时，旧版没有）；上传不受限。
+- 文件和 `InputStream` 以 multipart 流式上传，不会将整个文件读入堆内存。异步请求使用 OkHttp Dispatcher 的全局及每主机并发限制。
+- 以 Gson 树暴露的响应字段（`ContentBlock.DataContent.data`、`Message` 原始 payload、`SessionEvents.send` 返回值）中的浮点数会经 `double` 转换：超过约 17 位有效数字的小数会丢失精度（旧版保留原始数字文本）；请求侧序列化不丢精度。
+- 独立构造 `Files` 或 `SessionEvents` 且未传 `baseUrl` 时，上传、下载和 SSE 优先使用 `DASHSCOPE_AGENTSTUDIO_URL`（其次为 `AGENTSTUDIO_URL`），不会改用普通 CRUD 的地址覆盖配置。
+- `SessionEvents.stream()` 的打开失败现在在调用时同步抛出（旧版在迭代时才抛）；请把 `stream(...)` 调用本身包在 try/catch 中。
+- AgentStudio 不支持请求体应用层加密。写请求显式设置 `enableEncrypt(true)` 时，SDK 在发送前报错，不会降级为未加密的请求。

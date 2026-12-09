@@ -22,7 +22,7 @@ SDK 的 `legacy_2x` 全部公开顶层类型带类型级 `@Deprecated`，使用�
 ## 准备
 
 ```bash
-# 仓库根目录：先把 SDK 装进本地仓库（示例模块按 3.0.0 解析）
+# 仓库根目录：先把 SDK 装进本地仓库（示例模块按 3.0.1 解析）
 JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
@@ -57,8 +57,8 @@ mvn -f examples/pom.xml clean test
 >
 > 格式门禁独立保留：`lint.sh` 与 `linter.yml` 的过滤器 `./*/src/.*java` 会命中
 > `examples/src/test/java/` 下的 3 个文件（`ExamplesDryRunTest`、`DryRunDispatcher`、`MockWs`），
-> 它们必须符合 google-java-format（100 列上限）；其余 113 个文件（四层活动示例 47 个文件，含
-> 45 个可运行示例与 2 个公共支撑类 `ExampleSupport`/`AudioCommon`，另加 66 个封存的
+> 它们必须符合 google-java-format（100 列上限）；其余 116 个文件（四层活动示例 50 个文件，含
+> 48 个可运行示例与 2 个公共支撑类 `ExampleSupport`/`AudioCommon`，另加 66 个封存的
 > `legacy_2x/`，后者不参与编译）不在该门禁范围内。
 
 `ExamplesDryRunTest` 用 MockWebServer 扮演全部 HTTP/SSE/WebSocket 端点，把每个示例的
@@ -126,12 +126,15 @@ mvn -f examples/pom.xml clean test
 | AgentStudio Dynamic Workflow | `agentstudio.AgentStudioDynamicWorkflows` | 定义管理、发布版本、显式空值、Agent 绑定和归档清理 |
 | Sandbox 生命周期 | `agentstudio.SandboxCreate` | 枚举创建模板/构建/实例，退出释放并清理模板 |
 | Sandbox Agent 对话 | `agentstudio.SandboxAgentChat` | 托管Harness对话、释放实例并保留模板，可传`OPENCLAW` |
+| Sandbox 实例管理 | `agentstudio.SandboxManage` | `sandboxes().list/get/pause/resume/release` + 模板分页列表，退出清理 |
+| Sandbox 模板文件 | `agentstudio.SandboxTemplateFiles` | multipart 上传 + 签名直传 `prepareUpload/uploadContent/complete`、下载校验、删除 |
+| Sandbox Agent 浏览 | `agentstudio.SandboxAgentBrowse` | `templateConfigInfo`、实例/会话游标分页、回合历史；释放实例并保留模板 |
 | 原生Sandbox Web UI | `agentstudio.SandboxWebUiOpen` | 打开本机页面，按回车关闭，可传`OPENCLAW` |
 
 Sandbox示例填写`DASHSCOPE_BASE_URL`和`DASHSCOPE_API_KEY`。模型配置独立，非必填项为
 `DASHSCOPE_MODEL_BASE_URL`、`DASHSCOPE_MODEL_API_KEY`、`DASHSCOPE_MODEL`；对话需有可用模型。
 Web UI可选`DASHSCOPE_SANDBOX_ID`复用实例，或`DASHSCOPE_SANDBOX_TEMPLATE_ID`从已有模板新建实例；关闭保留复用资源。
-原生UI需要Node和真实Sandbox，CI验证等待/清理分支；另两个示例通过MockWebServer实际干跑。
+原生UI需要Node和真实Sandbox，CI验证等待/清理分支；其余五个示例通过MockWebServer实际干跑。
 
 其余AgentStudio示例使用两代共用业务包，位于 `com.alibaba.dashscope.applications.agentstudio`；
 `applications` 仅作包分组，入口仍为 `client.agentStudio()`。3.0 的 `baseUrl` 不作用于它，

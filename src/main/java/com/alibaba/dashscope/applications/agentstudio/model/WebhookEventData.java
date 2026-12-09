@@ -1,28 +1,28 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 import lombok.Data;
 
 /** Resource data carried by a webhook event envelope. */
 @Data
 public class WebhookEventData {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("type")
+  @JsonProperty("type")
   private String type;
 
-  @SerializedName("workspace_id")
+  @JsonProperty("workspace_id")
   private String workspaceId;
 
-  @SerializedName("session_thread_id")
+  @JsonProperty("session_thread_id")
   private String sessionThreadId;
 
-  @SerializedName("vault_id")
+  @JsonProperty("vault_id")
   private String vaultId;
 
-  @SerializedName("extensions")
+  @JsonProperty("extensions")
   private Map<String, Object> extensions;
 }

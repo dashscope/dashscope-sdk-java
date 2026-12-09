@@ -165,4 +165,40 @@ class AgentStudioHeadersTest {
     assertEquals("my-client/9.9", request.getHeader("x-dashscope-sdk-client"));
     assertNull(request.getHeader("x-dashscope-sdk-session-id"));
   }
+
+  @Test
+  void paramSecurityCheckSendsDataInspectionHeader() throws Exception {
+    createAgent(AgentCreateParam.builder().name("a").model("qwen-max").securityCheck(true).build());
+    RecordedRequest request = server.takeRequest();
+    assertEquals("enable", request.getHeader("X-DashScope-DataInspection"));
+  }
+
+  @Test
+  void callerDataInspectionHeaderWinsOverSecurityCheck() throws Exception {
+    createAgent(
+        AgentCreateParam.builder()
+            .name("a")
+            .model("qwen-max")
+            .securityCheck(true)
+            .header("X-DashScope-DataInspection", "disable")
+            .build());
+    RecordedRequest request = server.takeRequest();
+    assertEquals("disable", request.getHeader("X-DashScope-DataInspection"));
+  }
+
+  @Test
+  void noDataInspectionHeaderWithoutSecurityCheck() throws Exception {
+    createAgent(AgentCreateParam.builder().name("a").model("qwen-max").build());
+    RecordedRequest request = server.takeRequest();
+    assertNull(request.getHeader("X-DashScope-DataInspection"));
+    assertNull(request.getHeader("X-DashScope-WorkSpace"));
+  }
+
+  @Test
+  void paramWorkspaceSendsWorkSpaceHeader() throws Exception {
+    createAgent(
+        AgentCreateParam.builder().name("a").model("qwen-max").workspace("ws_override").build());
+    RecordedRequest request = server.takeRequest();
+    assertEquals("ws_override", request.getHeader("X-DashScope-WorkSpace"));
+  }
 }

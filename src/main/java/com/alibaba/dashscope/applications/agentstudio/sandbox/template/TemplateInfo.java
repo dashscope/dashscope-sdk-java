@@ -11,7 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** 模板公开信息；id 是 templateID/templateCode，不使用数据库或供应商内部 ID。 */
+/**
+ * Public template information; id is the templateID/templateCode, never a database or
+ * vendor-internal ID.
+ */
 public final class TemplateInfo {
   private final JsonNode data;
   private final String id;
@@ -62,12 +65,15 @@ public final class TemplateInfo {
     return data.path("templateType").asText(null);
   }
 
-  /** 镜像类别 BASE / MANAGED，与模板来源 templateType 独立。 */
+  /** Image category BASE / MANAGED, independent of the template source templateType. */
   public String imageType() {
     return data.path("imageType").asText(null);
   }
 
-  /** GET 返回当前版本的构建列表；与 buildStatus() 的指定构建查询分开。 */
+  /**
+   * GET returns the build list of the current version; separate from the specific-build query in
+   * buildStatus().
+   */
   public List<BuildInfo> builds() {
     List<BuildInfo> result = new ArrayList<>();
     for (JsonNode build : data.path("builds")) {

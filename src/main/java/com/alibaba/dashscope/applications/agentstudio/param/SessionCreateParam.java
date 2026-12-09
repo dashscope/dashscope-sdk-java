@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
@@ -38,19 +38,19 @@ public class SessionCreateParam extends FlattenHalfDuplexParamBase {
       body.addProperty("title", title);
     }
     if (resources != null && !resources.isEmpty()) {
-      body.add("resources", JsonUtils.toJsonElement(resources));
+      body.add("resources", AgentStudioJson.toGsonTree(resources));
     }
     if (vaultIds != null && !vaultIds.isEmpty()) {
-      body.add("vault_ids", JsonUtils.toJsonElement(vaultIds));
+      body.add("vault_ids", AgentStudioJson.toGsonTree(vaultIds));
     }
     if (environmentVariables != null && !environmentVariables.isEmpty()) {
-      body.add("environment_variables", JsonUtils.toJsonElement(environmentVariables));
+      body.add("environment_variables", AgentStudioJson.toGsonTree(environmentVariables));
     }
     if (mcpConfigs != null && !mcpConfigs.isEmpty()) {
-      body.add("mcp_configs", JsonUtils.toJsonElement(mcpConfigs));
+      body.add("mcp_configs", AgentStudioJson.toGsonTree(mcpConfigs));
     }
     if (metadata != null && !metadata.isEmpty()) {
-      body.add("metadata", JsonUtils.toJsonElement(metadata));
+      body.add("metadata", AgentStudioJson.toGsonTree(metadata));
     }
     addExtraBody(body);
     return body;

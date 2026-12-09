@@ -4,10 +4,11 @@ AgentStudio is the managed-agent platform: environments, agents, sessions, event
 memory stores, vaults, skills, webhooks, and scheduled deployments. It is **shared by the 2.x
 and 3.0 SDK generations** and is not deprecated.
 
-`client.agentStudio()` lazily mounts a single shared `AgentStudioClient` — workspace and region
-forward from the client config, but the 3.0 `baseUrl` does **not** apply; override its endpoint
-with `DASHSCOPE_AGENTSTUDIO_URL`. The subarea allocates its own HTTP clients; errors use the 3.0
-unchecked exception family.
+`client.agentStudio()` lazily mounts a single shared `AgentStudioClient`. Workspace and region
+forward from the client config; the 3.0 `baseUrl` does **not** apply — override the endpoint with
+`DASHSCOPE_AGENTSTUDIO_URL`. All resources share one transport (connection pool + auth/logging
+interceptors), never auto-retry, and throw the 3.0 unchecked exception family. `ConnectionOptions`
+still sets proxy and connect/write/read timeouts (120s/60s/300s defaults, env-tunable).
 
 ## Resources
 
@@ -163,7 +164,23 @@ Agent bindings, then archives its dedicated Agent and Workflow in `finally`.
 
 ## More examples
 
+- Sandbox instances and managed Agent harnesses: [Sandbox guide](sandbox.md).
 - [AgentStudioDeploymentsManage](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioDeploymentsManage.java)
   — scheduled deployments.
 - Javadoc:
   [AgentStudio API](../reference/agentstudio.md).
+
+## Migration notes (3.0 re-platform)
+
+- `getHttpBody()` still returns a Gson `JsonObject`; callers compiled against 3.0.0 do not need to recompile to use it.
+- Internal protocol/utils classes removed; `User-Agent` uses the 3.0 format.
+- CRUD calls carry a whole-call timeout equal to the read timeout (the fork had none); uploads are exempt.
+- Files and input streams are streamed as multipart bodies, not buffered in heap. Async requests use the global and per-host limits of the OkHttp dispatcher.
+- Response fields exposed as Gson trees (`ContentBlock.DataContent.data`, `Message` raw payloads,
+  `SessionEvents.send` results) round floating-point numbers through `double`: decimals beyond
+  ~17 significant digits lose precision (the fork kept the raw number text). Request-side
+  serialization keeps full precision.
+- When standalone `Files` or `SessionEvents` is constructed without a `baseUrl`, transfers and SSE honor `DASHSCOPE_AGENTSTUDIO_URL` (then `AGENTSTUDIO_URL`) ahead of their defaults. Ordinary CRUD endpoint resolution is unchanged.
+- `SessionEvents.stream()` now raises open failures synchronously at call time (the fork raised
+  them during iteration); wrap the `stream(...)` call itself in try/catch.
+- AgentStudio does not support application-layer request encryption. Writes with `enableEncrypt(true)` fail before sending; the SDK does not silently send an unencrypted body.

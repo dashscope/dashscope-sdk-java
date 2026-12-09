@@ -10,7 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** 普通 Sandbox 公开接口；Agent 实例的归属与拒绝语义由平台执行。 */
+/**
+ * Public API for regular sandboxes; ownership and rejection semantics for Agent instances are
+ * enforced by the platform.
+ */
 public final class SandboxesClient {
   private final PlatformHttp http;
 
@@ -18,7 +21,7 @@ public final class SandboxesClient {
     this.http = Objects.requireNonNull(http, "http");
   }
 
-  /** 一次列表查询，不承诺完整扫描、总数或下一页。 */
+  /** A single list query; no promise of a full scan, total count, or next page. */
   public static final class Query {
     private final String templateId;
     private final String sandboxId;
@@ -101,7 +104,7 @@ public final class SandboxesClient {
     }
   }
 
-  /** connect/resume 可选生命周期，按公开协议以秒发送。 */
+  /** Optional lifecycle settings for connect/resume, sent in seconds per the public protocol. */
   public static final class ConnectionOptions {
     private final Duration timeout;
 
@@ -151,12 +154,18 @@ public final class SandboxesClient {
     }
   }
 
-  /** 启动临时 Sandbox，并返回可在本机浏览器打开的原生 Web UI。 */
+  /**
+   * Launches an ephemeral sandbox and returns the native Web UI that can be opened in a local
+   * browser.
+   */
   public SandboxWebUi openWebUi(OfficialImage image) {
     return openWebUi(image, new SandboxWebUi.Options(null, null, null, null, null));
   }
 
-  /** 从已有 Sandbox、指定模板或官方镜像打开原生 Web UI。仅清理本次创建的资源。 */
+  /**
+   * Opens the native Web UI from an existing sandbox, a specific template, or an official image.
+   * Only resources created by this call are cleaned up.
+   */
   public SandboxWebUi openWebUi(OfficialImage image, SandboxWebUi.Options options) {
     return SandboxWebUi.open(this, http, image, options);
   }

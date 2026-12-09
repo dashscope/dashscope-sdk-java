@@ -6,7 +6,7 @@ import com.alibaba.dashscope.applications.agentstudio.model.Configs.McpServerCon
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ModelConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.SkillConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
 import lombok.Data;
@@ -15,42 +15,42 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AgentVersion extends FlattenResultBase {
-  @SerializedName("agent_id")
+  @JsonProperty("agent_id")
   private String agentId;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private Integer version;
 
-  @SerializedName("config")
+  @JsonProperty("config")
   private AgentVersionConfig config;
 
-  @SerializedName("created_at")
+  @JsonProperty("created_at")
   private String createdAt;
 
   @Data
   public static class AgentVersionConfig {
-    @SerializedName("name")
+    @JsonProperty("name")
     private String name;
 
-    @SerializedName("description")
+    @JsonProperty("description")
     private String description;
 
-    @SerializedName("model")
+    @JsonProperty("model")
     private ModelConfig model;
 
-    @SerializedName("system")
+    @JsonProperty("system")
     private String system;
 
-    @SerializedName("tools")
+    @JsonProperty("tools")
     private List<ToolConfig> tools;
 
-    @SerializedName("skills")
+    @JsonProperty("skills")
     private List<SkillConfig> skills;
 
-    @SerializedName("mcp_servers")
+    @JsonProperty("mcp_servers")
     private List<McpServerConfig> mcpServers;
 
-    @SerializedName("metadata")
+    @JsonProperty("metadata")
     private Map<String, String> metadata;
   }
 }

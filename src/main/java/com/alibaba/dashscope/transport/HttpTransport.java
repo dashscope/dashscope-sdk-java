@@ -8,6 +8,7 @@ import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.PublicErrorCode;
 import com.alibaba.dashscope.errors.SdkErrorCode;
+import com.alibaba.dashscope.transport.internal.SdkInterceptors;
 import com.alibaba.dashscope.transport.sse.JobEventStream;
 import com.alibaba.dashscope.transport.sse.SseStream;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,7 +20,6 @@ import java.util.Map;
 import okhttp3.ConnectionPool;
 import okhttp3.Dispatcher;
 import okhttp3.HttpUrl;
-import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.OkHttpClient;
@@ -27,7 +27,6 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
-import okhttp3.logging.HttpLoggingInterceptor;
 
 /**
  * 3.0 HTTP transport (design §6): one OkHttpClient (pool maxRequests=100 / perHost=20, keepAlive
@@ -47,28 +46,16 @@ public final class HttpTransport implements AutoCloseable {
 
   public HttpTransport(ResolvedConfig config) {
     this.config = config;
+    OkHttpClient.Builder builder;
     if (config.getHttpClient() != null) {
-      // Derive from the injected client rather than using it as-is: the derivation shares the
-      // caller's connection pool and dispatcher (lifecycle stays with the caller) while
-      // guaranteeing auth/UA/retry interceptors run — without them every request would go out
-      // without the Authorization header and fail with 401.
-      this.client =
-          config
-              .getHttpClient()
-              .newBuilder()
-              .readTimeout(config.getTimeout())
-              .callTimeout(config.getTimeout())
-              .addInterceptor(new AuthInterceptor())
-              .addInterceptor(new UserAgentInterceptor())
-              .addInterceptor(new RetryInterceptor())
-              .addInterceptor(loggingInterceptor(config))
-              .build();
+      // A derived client shares its caller's pool and dispatcher; don't close either here.
+      builder = config.getHttpClient().newBuilder();
       this.ownsClient = false;
     } else {
       Dispatcher dispatcher = new Dispatcher();
       dispatcher.setMaxRequests(config.getMaxRequests());
       dispatcher.setMaxRequestsPerHost(config.getMaxRequestsPerHost());
-      this.client =
+      builder =
           new OkHttpClient.Builder()
               .dispatcher(dispatcher)
               .connectionPool(
@@ -78,54 +65,15 @@ public final class HttpTransport implements AutoCloseable {
                       java.util.concurrent.TimeUnit.MILLISECONDS))
               .connectTimeout(CONNECT_TIMEOUT)
               .writeTimeout(WRITE_TIMEOUT)
-              .readTimeout(config.getTimeout())
-              .callTimeout(config.getTimeout())
-              .retryOnConnectionFailure(true)
-              .addInterceptor(new AuthInterceptor())
-              .addInterceptor(new UserAgentInterceptor())
-              .addInterceptor(new RetryInterceptor())
-              .addInterceptor(loggingInterceptor(config))
-              .build();
+              .retryOnConnectionFailure(true);
       this.ownsClient = true;
     }
-  }
-
-  /**
-   * 2.x-parity network logging (DASHSCOPE_NETWORK_LOGGING_LEVEL, default NONE). Added last so it
-   * sees the final auth/UA headers and logs every retry attempt; credentials stay redacted.
-   */
-  private static Interceptor loggingInterceptor(ResolvedConfig config) {
-    HttpLoggingInterceptor.Level level =
-        HttpLoggingInterceptor.Level.valueOf(config.getNetworkLoggingLevel());
-    HttpLoggingInterceptor full = redactingLogging(level);
-    if (level != HttpLoggingInterceptor.Level.BODY) {
-      return full;
-    }
-    // BODY buffers the whole response before releasing it, which would stall SSE streams until
-    // they end (forever for open-ended job streams); log those at HEADERS instead. Caller headers
-    // may override Accept, so also match the SDK's own X-DashScope-SSE marker.
-    HttpLoggingInterceptor headersOnly = redactingLogging(HttpLoggingInterceptor.Level.HEADERS);
-    return chain ->
-        ("text/event-stream".equalsIgnoreCase(chain.request().header("Accept"))
-                    || "enable".equalsIgnoreCase(chain.request().header("X-DashScope-SSE"))
-                ? headersOnly
-                : full)
-            .intercept(chain);
-  }
-
-  private static HttpLoggingInterceptor redactingLogging(HttpLoggingInterceptor.Level level) {
-    HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-    logging.setLevel(level);
-    logging.redactHeader("Authorization");
-    logging.redactHeader("X-DashScope-EncryptionKey");
-    logging.redactHeader("Cookie");
-    logging.redactHeader("Set-Cookie");
-    logging.redactHeader("Proxy-Authorization");
-    return logging;
+    builder.readTimeout(config.getTimeout()).callTimeout(config.getTimeout());
+    this.client = SdkInterceptors.install(builder, config.getNetworkLoggingLevel()).build();
   }
 
   /** Sharing constructor for withOptions()-derived clients: same underlying pool. */
-  private HttpTransport(ResolvedConfig config, OkHttpClient shared) {
+  HttpTransport(ResolvedConfig config, OkHttpClient shared) {
     this.config = config;
     this.client =
         shared
@@ -210,13 +158,34 @@ public final class HttpTransport implements AutoCloseable {
    */
   public ResponseEnvelope executeGet(
       String path, QueryParams query, String module, RequestOptions options) {
+    Request request =
+        bodyless(
+            "GET", resolveUrl(path), query, module, options, "application/json; charset=utf-8");
+    return handleResponse(send(request, options, false));
+  }
+
+  /** DELETE an SDK resource. */
+  public ResponseEnvelope executeDelete(String path, String module, RequestOptions options) {
+    Request request =
+        bodyless(
+            "DELETE", resolveUrl(path), null, module, options, "application/json; charset=utf-8");
+    return handleResponse(send(request, options, false));
+  }
+
+  Request bodyless(
+      String method,
+      String url,
+      QueryParams query,
+      String module,
+      RequestOptions options,
+      String accept) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
       throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
     }
     String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    HttpUrl.Builder urlBuilder = HttpUrl.get(resolveUrl(path)).newBuilder();
+    HttpUrl.Builder urlBuilder = HttpUrl.get(url).newBuilder();
     if (query != null) {
       for (Map.Entry<String, String> e : query.entries()) {
         urlBuilder.addQueryParameter(e.getKey(), e.getValue());
@@ -225,49 +194,21 @@ public final class HttpTransport implements AutoCloseable {
     Request.Builder builder =
         new Request.Builder()
             .url(urlBuilder.build())
-            .get()
+            .method(method, null)
             .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
             .tag(
                 RequestTags.MaxRetries.class,
                 new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
-            .header("Accept", "application/json; charset=utf-8");
+                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()));
+    if ("DELETE".equals(method)) builder.delete();
+    if (accept != null) builder.header("Accept", accept);
     if (module != null && !module.isEmpty()) {
       builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
     }
     for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
       builder.header(e.getKey(), e.getValue());
     }
-    Response response = send(builder.build(), opts, false);
-    return handleResponse(response);
-  }
-
-  /** DELETE {@code path} (files/fine-tunes/deployments CRUD). */
-  public ResponseEnvelope executeDelete(String path, String module, RequestOptions options) {
-    RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
-    if (apiKey == null || apiKey.isEmpty()) {
-      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
-    }
-    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    Request.Builder builder =
-        new Request.Builder()
-            .url(resolveUrl(path))
-            .delete()
-            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
-            .tag(
-                RequestTags.MaxRetries.class,
-                new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()))
-            .header("Accept", "application/json; charset=utf-8");
-    if (module != null && !module.isEmpty()) {
-      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
-    }
-    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
-      builder.header(e.getKey(), e.getValue());
-    }
-    Response response = send(builder.build(), opts, false);
-    return handleResponse(response);
+    return builder.build();
   }
 
   /**
@@ -284,6 +225,26 @@ public final class HttpTransport implements AutoCloseable {
       String contentType,
       String module,
       RequestOptions options) {
+    Request request =
+        formRequest(
+            resolveUrl(path),
+            fields,
+            fileField,
+            fileName,
+            RequestBody.create(content, MediaType.get(contentType)),
+            module,
+            options);
+    return handleResponse(send(request, options, false));
+  }
+
+  Request formRequest(
+      String url,
+      Map<String, String> fields,
+      String fileField,
+      String fileName,
+      RequestBody content,
+      String module,
+      RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
@@ -294,11 +255,10 @@ public final class HttpTransport implements AutoCloseable {
     if (fields != null) {
       fields.forEach(body::addFormDataPart);
     }
-    body.addFormDataPart(
-        fileField, fileName, RequestBody.create(content, MediaType.get(contentType)));
+    body.addFormDataPart(fileField, fileName, content);
     Request.Builder builder =
         new Request.Builder()
-            .url(resolveUrl(path))
+            .url(url)
             .post(body.build())
             .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
             .tag(
@@ -312,8 +272,7 @@ public final class HttpTransport implements AutoCloseable {
     for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
       builder.header(e.getKey(), e.getValue());
     }
-    Response response = send(builder.build(), opts, false);
-    return handleResponse(response);
+    return builder.build();
   }
 
   /**
@@ -464,7 +423,85 @@ public final class HttpTransport implements AutoCloseable {
     return new JobEventStream(response);
   }
 
-  private Request buildRequest(
+  /**
+   * GET an SSE endpoint with the plain {@code data:}-frame shape (agentstudio session streams).
+   * Repeated query keys (e.g. {@code event_deltas[]=message}) are pre-encoded into {@code path};
+   * single-valued params may use {@code query}. Raises on open failure.
+   */
+  public SseStream executeGetStream(
+      String path, Map<String, String> query, String module, RequestOptions options) {
+    return openGetStream(resolveUrl(path), query, module, options);
+  }
+
+  SseStream openGetStream(
+      String url, Map<String, String> query, String module, RequestOptions options) {
+    Request request =
+        bodyless("GET", url, QueryParams.of(query), module, options, "text/event-stream");
+    Request.Builder builder =
+        request.newBuilder().tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE);
+    if (request.header("Cache-Control") == null) builder.header("Cache-Control", "no-cache");
+    if (request.header("X-Accel-Buffering") == null) builder.header("X-Accel-Buffering", "no");
+    Response response = send(builder.build(), options, true);
+    if (!response.isSuccessful()) {
+      String text = readBodyText(response);
+      response.close();
+      JsonNode errorBody = JsonSupport.parseErrorBody(text);
+      throw Errors.fromStatus(
+          response.code(),
+          JsonSupport.errorCode(errorBody),
+          messageOr(errorBody, text),
+          JsonSupport.requestId(errorBody, headersOf(response)),
+          JsonSupport.toPlainValue(errorBody),
+          headersOf(response));
+    }
+    MediaType type = response.body() == null ? null : response.body().contentType();
+    if (type == null
+        || !"text".equalsIgnoreCase(type.type())
+        || !"event-stream".equalsIgnoreCase(type.subtype())) {
+      response.close();
+      throw Errors.fromSdkErrorCode(
+          SdkErrorCode.SDK_AGENTSTUDIO_STREAM_ERROR.getCode(),
+          "Expected text/event-stream; received " + type,
+          null);
+    }
+    return new SseStream(response);
+  }
+
+  /**
+   * GET returning the raw response body bytes (file downloads). No whole-call timeout — the read
+   * timeout bounds the gap between packets, so large bodies are not cut off. No {@code Accept}
+   * header is set. Raises on open failure.
+   */
+  public byte[] executeGetBytes(String path, String module, RequestOptions options) {
+    Request request =
+        bodyless("GET", resolveUrl(path), null, module, options, null)
+            .newBuilder()
+            .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
+            .build();
+    return readBytes(send(request, options, true));
+  }
+
+  static byte[] readBytes(Response response) {
+    if (!response.isSuccessful()) {
+      String text = readBodyText(response);
+      response.close();
+      JsonNode errorBody = JsonSupport.parseErrorBody(text);
+      throw Errors.fromStatus(
+          response.code(),
+          JsonSupport.errorCode(errorBody),
+          messageOr(errorBody, text),
+          JsonSupport.requestId(errorBody, headersOf(response)),
+          JsonSupport.toPlainValue(errorBody),
+          headersOf(response));
+    }
+    try (ResponseBody body = response.body()) {
+      return body == null ? new byte[0] : body.bytes();
+    } catch (IOException e) {
+      throw toException(e);
+    }
+  }
+
+  Request buildRequest(
       String path,
       JsonNode body,
       String module,
@@ -581,6 +618,10 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   private ResponseEnvelope handleResponse(Response response) {
+    return handleResponse(response, true);
+  }
+
+  ResponseEnvelope handleResponse(Response response, boolean checkBusinessCode) {
     String text = readBodyText(response);
     Map<String, String> headers = headersOf(response);
     boolean raiseOnError = config.isRaiseOnError();
@@ -613,7 +654,7 @@ public final class HttpTransport implements AutoCloseable {
 
     JsonNode body = text.isEmpty() ? null : JsonSupport.readTree(text, headers);
     body = decryptBody(body, response, headers);
-    if (JsonSupport.isErrorFrame(body)) {
+    if (checkBusinessCode && JsonSupport.isErrorFrame(body)) {
       ApiStatusException error =
           Errors.fromBusinessCode(
               JsonSupport.errorCode(body),
@@ -681,7 +722,7 @@ public final class HttpTransport implements AutoCloseable {
     return message != null ? message : fallback;
   }
 
-  private static RuntimeException toException(IOException e) {
+  static RuntimeException toException(IOException e) {
     if (e instanceof InterruptedIOException) {
       return Errors.timeout(SdkErrorCode.SDK_TIMEOUT, "request: " + e.getMessage(), e);
     }

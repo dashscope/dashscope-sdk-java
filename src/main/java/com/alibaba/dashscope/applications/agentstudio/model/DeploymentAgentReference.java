@@ -1,14 +1,14 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
-import com.google.gson.annotations.SerializedName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 @Data
 public class DeploymentAgentReference {
-  @SerializedName("id")
+  @JsonProperty("id")
   private String id;
 
-  @SerializedName("version")
+  @JsonProperty("version")
   private Integer version;
 }

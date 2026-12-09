@@ -1,8 +1,10 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.param;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentBridge;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import java.util.Map;
@@ -69,15 +71,16 @@ public final class SessionAgent {
     return override;
   }
 
-  private static final Gson NULLS_GSON =
-      new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
+  /** Null-preserving mapper view: overrides pass through verbatim, explicit nulls included. */
+  private static final ObjectMapper NULLS_MAPPER =
+      AgentStudioJson.mapper().copy().setSerializationInclusion(JsonInclude.Include.ALWAYS);
 
   /** Serialize this reference to JSON: a string primitive or an override object. */
   public JsonElement toJsonElement() {
     if (string != null) {
       return new JsonPrimitive(string);
     }
-    return NULLS_GSON.toJsonTree(override);
+    return AgentBridge.toJsonElement(NULLS_MAPPER.valueToTree(override));
   }
 
   /** Serialize a raw agent value (SessionAgent, String, or Map) to JSON. */
@@ -94,7 +97,7 @@ public final class SessionAgent {
     if (agent instanceof Map) {
       @SuppressWarnings("unchecked")
       Map<String, Object> override = (Map<String, Object>) agent;
-      return NULLS_GSON.toJsonTree(override);
+      return AgentBridge.toJsonElement(NULLS_MAPPER.valueToTree(override));
     }
     throw new IllegalArgumentException(
         "agent must be a String (Agent ID), a Map (override), or a SessionAgent");

@@ -47,10 +47,16 @@ public final class PlatformHttp implements AutoCloseable {
     return uri.toString().replaceFirst("/+$", "");
   }
 
-  /** 所有业务分面共用平台基础地址，保留 API 路径前的代理路径。 */
+  /**
+   * All business facets share the platform base address, preserving any proxy path before the API
+   * path.
+   */
   public static String resolveBaseUrl(String baseUrl) {
     String value = httpBaseUrl(baseUrl, "baseUrl");
-    for (String prefix : new String[] {AGENT_PREFIX, SANDBOX_PREFIX, FILES_PREFIX, MODEL_PREFIX}) {
+    for (String prefix :
+        new String[] {
+          AGENT_PREFIX, SANDBOX_PREFIX, FILES_PREFIX, "/api/v1/agentstudio", MODEL_PREFIX, "/api/v1"
+        }) {
       if (value.endsWith(prefix)) {
         return value.substring(0, value.length() - prefix.length());
       }
@@ -202,7 +208,8 @@ public final class PlatformHttp implements AutoCloseable {
         && ((HttpTransport.ClosedException) cause).beforeSend()) {
       return new SandboxApiException(0, "CLIENT_CLOSED", "SDK client is closed", null, null);
     }
-    // 预签名直传地址包含临时凭据，不将 URL 或原始异常消息带入公开异常。
+    // Presigned direct-upload URLs contain temporary credentials; do not carry the URL or raw
+    // exception message into public exceptions.
     if (request.header("Authorization") == null) {
       return new SandboxApiException(
           0, "WRITE_OUTCOME_UNKNOWN", "External upload outcome unknown", null, null);

@@ -248,6 +248,9 @@ class ExamplesDryRunTest {
         PKG + "recipes.agentstudio.AgentStudioDynamicWorkflows");
     add(tests, "SandboxCreate", PKG + "recipes.agentstudio.SandboxCreate");
     add(tests, "SandboxAgentChat", PKG + "recipes.agentstudio.SandboxAgentChat");
+    add(tests, "SandboxManage", PKG + "recipes.agentstudio.SandboxManage");
+    add(tests, "SandboxTemplateFiles", PKG + "recipes.agentstudio.SandboxTemplateFiles");
+    add(tests, "SandboxAgentBrowse", PKG + "recipes.agentstudio.SandboxAgentBrowse");
     // Native Web UI needs Node and a real Sandbox; its wait/close collaboration is tested below.
     // 04 real-world scenarios (default offline harness modes).
     add(
@@ -286,7 +289,7 @@ class ExamplesDryRunTest {
     env.put("DASHSCOPE_APP_ID", "app-dry");
     env.put("DASHSCOPE_AGENT_ID", "agent-dry");
     env.put("DASHSCOPE_AGENTSTUDIO_URL", server.url("/api/v1/agentstudio/").toString());
-    if (name.equals("SandboxAgentChat")) {
+    if (name.equals("SandboxAgentChat") || name.equals("SandboxAgentBrowse")) {
       env.put("DASHSCOPE_MODEL_BASE_URL", "https://model.example/v1");
       env.put("DASHSCOPE_MODEL_API_KEY", "dry-model-key");
     }
@@ -314,27 +317,59 @@ class ExamplesDryRunTest {
     assertTrue(finished, name + " timed out after " + CHILD_TIMEOUT_SECONDS + "s\n" + output);
     assertEquals(
         0, process.exitValue(), () -> name + " exit=" + process.exitValue() + "\n" + output);
-    if (name.equals("SandboxCreate") || name.equals("SandboxAgentChat")) {
-      List<String> requests = new ArrayList<>();
-      RecordedRequest request;
-      while ((request = server.takeRequest(100, TimeUnit.MILLISECONDS)) != null) {
-        requests.add(request.getMethod() + " " + request.getPath());
-      }
-      String template = name.equals("SandboxCreate") ? "tpl-sandbox-dry" : "tpl-agent-dry";
+    if (name.equals("SandboxCreate")
+        || name.equals("SandboxManage")
+        || name.equals("SandboxAgentChat")
+        || name.equals("SandboxAgentBrowse")) {
+      List<String> requests = drainRequests();
+      boolean platformSandbox = name.equals("SandboxCreate") || name.equals("SandboxManage");
+      String template = platformSandbox ? "tpl-sandbox-dry" : "tpl-agent-dry";
       String resource =
-          name.equals("SandboxCreate")
+          platformSandbox
               ? "/sandbox/sandboxes/sbx-sandbox-dry"
               : "/agent-runtime/instances/ai-sandbox-dry";
       assertTrue(requests.contains("DELETE /api/v1/agentstudio" + resource), requests.toString());
       String templateDelete = "DELETE /api/v1/agentstudio/sandbox/templates/" + template;
-      if (name.equals("SandboxCreate")) {
+      if (platformSandbox) {
         assertTrue(requests.contains(templateDelete), requests.toString());
       } else {
         assertFalse(
             requests.contains(templateDelete), "Managed Agent must preserve its reusable template");
       }
-      assertTrue(output.contains(name.equals("SandboxCreate") ? "state=running" : "56"), output);
+      String expected;
+      switch (name) {
+        case "SandboxCreate":
+          expected = "state=running";
+          break;
+        case "SandboxManage":
+          expected = "resumed=sbx-sandbox-dry";
+          break;
+        case "SandboxAgentBrowse":
+          expected = "turns=1 reply=56";
+          break;
+        default:
+          expected = "56";
+      }
+      assertTrue(output.contains(expected), output);
+    } else if (name.equals("SandboxTemplateFiles")) {
+      List<String> requests = drainRequests();
+      assertTrue(
+          requests.contains("DELETE /api/v1/agentstudio/files/file-multipart-dry"),
+          requests.toString());
+      assertTrue(
+          requests.contains("DELETE /api/v1/agentstudio/files/file-signed-dry"),
+          requests.toString());
+      assertTrue(output.contains("multipart download=ok"), output);
     }
+  }
+
+  private static List<String> drainRequests() throws InterruptedException {
+    List<String> requests = new ArrayList<>();
+    RecordedRequest request;
+    while ((request = server.takeRequest(100, TimeUnit.MILLISECONDS)) != null) {
+      requests.add(request.getMethod() + " " + request.getPath());
+    }
+    return requests;
   }
 
   @Test

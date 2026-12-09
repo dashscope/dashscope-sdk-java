@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.utils.JsonUtils;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonObject;
 import java.util.List;
 import lombok.Builder.Default;
@@ -27,7 +27,7 @@ public class WebhookEndpointCreateParam extends FlattenHalfDuplexParamBase {
       body.addProperty("description", description);
     }
     body.addProperty("url", url);
-    body.add("events", JsonUtils.toJsonElement(events));
+    body.add("events", AgentStudioJson.toGsonTree(events));
     addExtraBody(body);
     return body;
   }

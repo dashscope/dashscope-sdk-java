@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** 更新只发送显式设置的字段；空集合和空描述按原样发送，不补创建默认值。 */
+/**
+ * Updates send only explicitly set fields; empty collections and empty descriptions are sent as-is,
+ * without filling in creation defaults.
+ */
 public final class TemplateUpdateRequest {
   private final ObjectNode fields;
 
@@ -49,7 +52,10 @@ public final class TemplateUpdateRequest {
       return this;
     }
 
-    /** 更新 MANAGED 模板时填写原 Harness；保留镜像版本时同时传入原 fromImage。 */
+    /**
+     * When updating a MANAGED template, supply the original Harness; to keep the image version,
+     * also pass the original fromImage.
+     */
     public Builder harnessType(String value) {
       fields.put("harnessType", TemplateCreateRequest.validatedHarnessType(value));
       return this;

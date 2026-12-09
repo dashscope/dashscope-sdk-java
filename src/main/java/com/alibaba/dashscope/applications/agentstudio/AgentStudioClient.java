@@ -2,6 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio;
 
 import com.alibaba.dashscope.applications.agentstudio.protocol.ConnectionOptions;
+import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioTransports;
 import com.alibaba.dashscope.applications.agentstudio.resource.Agents;
 import com.alibaba.dashscope.applications.agentstudio.resource.DeploymentRuns;
 import com.alibaba.dashscope.applications.agentstudio.resource.Deployments;
@@ -15,6 +16,9 @@ import com.alibaba.dashscope.applications.agentstudio.resource.Skills;
 import com.alibaba.dashscope.applications.agentstudio.resource.Usage;
 import com.alibaba.dashscope.applications.agentstudio.resource.Vaults;
 import com.alibaba.dashscope.applications.agentstudio.resource.WebhookEndpoints;
+import com.alibaba.dashscope.config.ResolvedConfig;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
+import com.alibaba.dashscope.transport.HttpTransport;
 import java.io.Closeable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -52,20 +56,39 @@ public class AgentStudioClient implements Closeable {
       String workspace,
       String region,
       ConnectionOptions connectionOptions) {
-    this.baseUrl = resolveBaseUrl(baseUrl, workspace, region);
-    this.agents = new Agents(this.baseUrl, connectionOptions, apiKey);
-    this.deployments = new Deployments(this.baseUrl, connectionOptions, apiKey);
-    this.dynamicWorkflows = new DynamicWorkflows(this.baseUrl, connectionOptions, apiKey);
-    this.deploymentRuns = new DeploymentRuns(this.baseUrl, connectionOptions, apiKey);
-    this.sessions = new Sessions(this.baseUrl, connectionOptions, apiKey);
-    this.environments = new Environments(this.baseUrl, connectionOptions, apiKey);
-    this.files = new Files(this.baseUrl, connectionOptions, apiKey);
-    this.skills = new Skills(this.baseUrl, connectionOptions, apiKey, this.files);
-    this.vaults = new Vaults(this.baseUrl, connectionOptions, apiKey);
-    this.memoryStores = new MemoryStores(this.baseUrl, connectionOptions, apiKey);
-    this.webhookEndpoints = new WebhookEndpoints(this.baseUrl, connectionOptions, apiKey);
-    this.security = new Security(this.baseUrl, connectionOptions, apiKey);
-    this.usage = new Usage(this.baseUrl, connectionOptions, apiKey);
+    this(
+        resolveBaseUrl(baseUrl, workspace, region),
+        AgentStudioTransports.forResource(
+            resolveBaseUrl(baseUrl, workspace, region), apiKey, connectionOptions));
+  }
+
+  /** Mounted mode: derives from the parent client's transport. Internal, not stable surface. */
+  public static AgentStudioClient fromParent(
+      HttpTransport parentTransport, ResolvedConfig parentConfig) {
+    return new AgentStudioClient(
+        resolveBaseUrl(null, parentConfig.getWorkspace(), parentConfig.getRegion()),
+        AgentStudioTransports.derive(
+            parentTransport,
+            resolveBaseUrl(null, parentConfig.getWorkspace(), parentConfig.getRegion()),
+            parentConfig.getApiKey(),
+            parentConfig.getTimeout()));
+  }
+
+  private AgentStudioClient(String baseUrl, AgentStudioTransport transport) {
+    this.baseUrl = baseUrl;
+    this.agents = new Agents(transport);
+    this.deployments = new Deployments(transport);
+    this.dynamicWorkflows = new DynamicWorkflows(transport);
+    this.deploymentRuns = new DeploymentRuns(transport);
+    this.sessions = new Sessions(transport);
+    this.environments = new Environments(transport);
+    this.files = new Files(transport);
+    this.skills = new Skills(transport, this.files);
+    this.vaults = new Vaults(transport);
+    this.memoryStores = new MemoryStores(transport);
+    this.webhookEndpoints = new WebhookEndpoints(transport);
+    this.security = new Security(transport);
+    this.usage = new Usage(transport);
   }
 
   public static Builder builder() {

@@ -1,11 +1,6 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio;
 
-import com.alibaba.dashscope.applications.agentstudio.base.HalfDuplexParamBase;
-import com.alibaba.dashscope.applications.agentstudio.protocol.GeneralServiceOption;
-import com.alibaba.dashscope.applications.agentstudio.protocol.HttpMethod;
-import com.alibaba.dashscope.applications.agentstudio.protocol.Protocol;
-import com.alibaba.dashscope.applications.agentstudio.protocol.StreamingMode;
 import com.alibaba.dashscope.shared.EnvNames;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
@@ -15,14 +10,10 @@ public final class AgentStudioConstants {
       "https://%s.%s.maas.aliyuncs.com/api/v1/agentstudio";
   public static final String DEFAULT_REGION = "cn-beijing";
   public static final int DEFAULT_TIMEOUT_MS = 600_000;
-  public static final int DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
   public static final String ENV_BASE_URL = "DASHSCOPE_AGENTSTUDIO_URL";
   public static final String ENV_BASE_URL_ALT = "AGENTSTUDIO_URL";
   public static final String ENV_WORKSPACE = "DASHSCOPE_WORKSPACE";
   public static final String ENV_REGION = "DASHSCOPE_API_REGION";
-
-  /** SDK module marker appended to {@code x-dashscope-sdk-client} on all AgentStudio paths. */
-  public static final String SDK_MODULE = "agentstudio3";
 
   private AgentStudioConstants() {}
 
@@ -132,39 +123,6 @@ public final class AgentStudioConstants {
     return System.getenv()
         .getOrDefault(
             EnvNames.DASHSCOPE_HTTP_BASE_URL, "https://dashscope.aliyuncs.com/api/" + apiVersion);
-  }
-
-  /**
-   * Build a {@link GeneralServiceOption} for an agentstudio endpoint. When {@code baseUrl} is
-   * non-null it overrides the default; otherwise the request falls back to {@link
-   * #defaultHttpBaseUrl()} via {@code GeneralApi}.
-   */
-  public static GeneralServiceOption newServiceOption(
-      HttpMethod method, String path, String baseUrl) {
-    GeneralServiceOption opt =
-        GeneralServiceOption.builder()
-            .protocol(Protocol.HTTP)
-            .httpMethod(method)
-            .streamingMode(StreamingMode.OUT)
-            .path(path)
-            .module(SDK_MODULE)
-            .build();
-    if (baseUrl != null) {
-      opt.setBaseHttpUrl(baseUrl);
-    }
-    return opt;
-  }
-
-  /**
-   * Stamp the client's instance apiKey onto a param if the caller didn't set one. The fallback
-   * chain in {@link com.alibaba.dashscope.applications.agentstudio.utils.ApiKey#getApiKey} still
-   * applies when {@code apiKey} is null.
-   */
-  public static <P extends HalfDuplexParamBase> P withApiKey(String apiKey, P param) {
-    if (apiKey != null && param.getApiKey() == null) {
-      param.setApiKey(apiKey);
-    }
-    return param;
   }
 
   /**

@@ -3,7 +3,10 @@ package com.alibaba.dashscope.applications.agentstudio.sandbox;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Objects;
 
-/** 服务端返回的数据面连接材料；调用方可显式读取 Token，默认文本表示始终隐藏 Token。 */
+/**
+ * Data-plane connection material returned by the server; callers may read tokens explicitly, while
+ * the default text representation always hides them.
+ */
 public final class SandboxConnection {
   private final String domain;
   private final String envdUrl;
