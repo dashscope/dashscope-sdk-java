@@ -9,6 +9,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
@@ -173,24 +174,45 @@ public abstract class OffsetPage<T, SELF extends OffsetPage<T, SELF>> extends Re
 
   private static <T, S extends OffsetPage<T, S>> void walkAsync(
       S page, Consumer<S> onPage, CompletableFuture<Void> done) {
-    if (page == null) {
-      done.complete(null);
-      return;
-    }
-    try {
-      onPage.accept(page);
-    } catch (RuntimeException e) {
-      done.completeExceptionally(e);
-      return;
-    }
-    page.nextPageAsync()
-        .whenComplete(
-            (next, error) -> {
+    S current = page;
+    while (true) {
+      if (current == null) {
+        done.complete(null);
+        return;
+      }
+      try {
+        onPage.accept(current);
+      } catch (RuntimeException e) {
+        done.completeExceptionally(e);
+        return;
+      }
+      CompletableFuture<S> next;
+      try {
+        next = current.nextPageAsync();
+      } catch (RuntimeException e) {
+        done.completeExceptionally(e);
+        return;
+      }
+      if (!next.isDone()) {
+        // Pending fetch: resume on its completion thread instead of growing this stack.
+        next.whenComplete(
+            (n, error) -> {
               if (error != null) {
                 done.completeExceptionally(error);
               } else {
-                walkAsync(next, onPage, done);
+                walkAsync(n, onPage, done);
               }
             });
+        return;
+      }
+      // Already completed (sync-bound page): advance inline without recursing, so a deep
+      // list cannot overflow the stack.
+      try {
+        current = next.join();
+      } catch (CompletionException e) {
+        done.completeExceptionally(e.getCause() != null ? e.getCause() : e);
+        return;
+      }
+    }
   }
 }

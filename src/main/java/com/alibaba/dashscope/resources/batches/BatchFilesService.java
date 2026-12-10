@@ -34,7 +34,7 @@ import java.util.Map;
  * {@code file}, flat OpenAI file objects, cursor pagination, raw-byte content downloads.
  */
 public final class BatchFilesService {
-  static final String MODULE = "batches2";
+  static final String MODULE = "batches";
   static final String BASE_PATH = "/files";
 
   private final HttpTransport transport;

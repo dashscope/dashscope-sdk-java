@@ -76,15 +76,15 @@ public final class ModelsAsyncService {
 
   public CompletableFuture<ModelList> list(
       ModelsListParams params, boolean refresh, RequestOptions options) {
-    int pageNo = params.getPageNo() == null ? 1 : params.getPageNo();
-    int pageSize = params.getPageSize() == null ? 10 : params.getPageSize();
+    ModelsListParams p = params != null ? params : ModelsListParams.builder().build();
+    int pageNo = p.getPageNo() == null ? 1 : p.getPageNo();
+    int pageSize = p.getPageSize() == null ? 10 : p.getPageSize();
     return AsyncFutures.supplyAsync(
         () -> {
-          ModelList page = sync.list(params, refresh, options);
+          ModelList page = sync.list(p, refresh, options);
           // Rebind async-only: a sync advance must refuse, not block a caller thread.
           return page.bindAsyncPagination(
-              (no, size) ->
-                  list(params.toBuilder().pageNo(no).pageSize(size).build(), refresh, options),
+              (no, size) -> list(p.toBuilder().pageNo(no).pageSize(size).build(), refresh, options),
               pageNo,
               pageSize);
         },

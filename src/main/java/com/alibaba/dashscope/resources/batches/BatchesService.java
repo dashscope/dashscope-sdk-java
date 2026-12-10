@@ -32,7 +32,7 @@ import java.util.Map;
  * /api/v1} tree.
  */
 public final class BatchesService {
-  static final String MODULE = "batches2";
+  static final String MODULE = "batches";
 
   public static final Duration DEFAULT_WAIT_TIMEOUT = Duration.ofHours(24);
 

@@ -16,7 +16,7 @@ import java.util.Map;
 
 /** Conversations resource (spec C2): create / get / update / delete (+ items sub-resource). */
 public final class ConversationsService {
-  static final String MODULE = "conversations2";
+  static final String MODULE = "conversations";
   static final String PATH = "/conversations";
 
   private final HttpTransport transport;

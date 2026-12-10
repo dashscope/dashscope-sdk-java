@@ -242,6 +242,18 @@ class ModelsMockTest {
   }
 
   @Test
+  void nullParamsFallBackToDefaults() throws Exception {
+    // Every sibling list service normalizes null params to builder defaults; models must too.
+    server.enqueue(okJson("{\"output\":{\"models\":[{\"model\":\"qwen-max\"}],\"total\":1}}"));
+    ModelList page = client.models().list(null);
+    assertEquals("qwen-max", page.getModels().get(0).getModel());
+    assertEquals(
+        "/models?page_no=1&page_size=10", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+    server.enqueue(okJson("{\"output\":{\"models\":[{\"model\":\"qwen-max\"}],\"total\":1}}"));
+    assertTrue(client.models().iter(null).hasNext());
+  }
+
+  @Test
   void getMissingWithRaiseOnErrorFalseReturnsEmptyModel() throws Exception {
     server.enqueue(okJson("{\"output\":{\"models\":[]},\"request_id\":\"r4\"}"));
     try (DashScopeClient lenient =

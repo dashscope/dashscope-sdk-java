@@ -56,7 +56,7 @@ class RawGetMockTest {
     byte[] jsonl = "{\"a\":1}\nnot-json-line\n".getBytes(StandardCharsets.UTF_8);
     server.enqueue(new MockResponse().setResponseCode(200).setBody(new Buffer().write(jsonl)));
     try (HttpTransport t = transport(true)) {
-      RawResponse raw = t.executeGetRaw("/files/f1/content", "batches2", RequestOptions.NONE);
+      RawResponse raw = t.executeGetRaw("/files/f1/content", "batches", RequestOptions.NONE);
       assertEquals(200, raw.getStatusCode());
       assertArrayEquals(jsonl, raw.getBody());
       assertNull(raw.getErrorCode());
@@ -73,7 +73,7 @@ class RawGetMockTest {
       BadRequestException e =
           assertThrows(
               BadRequestException.class,
-              () -> t.executeGetRaw("/files/f1/content", "batches2", RequestOptions.NONE));
+              () -> t.executeGetRaw("/files/f1/content", "batches", RequestOptions.NONE));
       assertEquals("InvalidParameter", e.getCode());
     }
   }
@@ -85,7 +85,7 @@ class RawGetMockTest {
             .setResponseCode(404)
             .setBody("{\"error\":{\"code\":\"NotFound\",\"message\":\"gone\"}}"));
     try (HttpTransport t = transport(false)) {
-      RawResponse raw = t.executeGetRaw("/files/f1/content", "batches2", RequestOptions.NONE);
+      RawResponse raw = t.executeGetRaw("/files/f1/content", "batches", RequestOptions.NONE);
       assertEquals(404, raw.getStatusCode());
       assertEquals("NotFound", raw.getErrorCode());
       assertEquals("gone", raw.getErrorMessage());
@@ -99,7 +99,7 @@ class RawGetMockTest {
   void codelessErrorBackfillsHttpCode() throws Exception {
     server.enqueue(new MockResponse().setResponseCode(502).setBody("<html>bad gateway</html>"));
     try (HttpTransport t = transport(false)) {
-      RawResponse raw = t.executeGetRaw("/files/f1/content", "batches2", RequestOptions.NONE);
+      RawResponse raw = t.executeGetRaw("/files/f1/content", "batches", RequestOptions.NONE);
       assertEquals("HTTP_502", raw.getErrorCode());
     }
   }

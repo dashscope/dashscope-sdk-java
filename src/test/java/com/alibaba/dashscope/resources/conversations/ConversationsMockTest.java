@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.alibaba.dashscope.DashScopeAsyncClient;
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.errors.BadRequestException;
+import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.common.CursorListParams;
 import com.alibaba.dashscope.types.conversations.AsyncConversationItemList;
@@ -125,6 +126,15 @@ class ConversationsMockTest {
     ConversationDeleted d = client.conversations().delete("conv_1");
     assertTrue(d.isDeleted());
     assertEquals("conversation.deleted", d.getObject());
+  }
+
+  @Test
+  void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"id\":\"conv_1\"}"));
+    client.conversations().get("conv_1");
+    assertEquals(
+        "java-sdk/" + SdkInfo.VERSION + "/conversations3",
+        server.takeRequest(5, TimeUnit.SECONDS).getHeader("x-dashscope-sdk-client"));
   }
 
   @Test

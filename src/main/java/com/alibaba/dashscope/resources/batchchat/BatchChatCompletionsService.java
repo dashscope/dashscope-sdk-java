@@ -20,7 +20,7 @@ import java.time.Duration;
  * Single request, never streaming; default timeout 3600s, custom values bounded to 60..3600s.
  */
 public final class BatchChatCompletionsService {
-  static final String MODULE = "batch_chat2";
+  static final String MODULE = "batch_chat";
   static final String BATCH_GATEWAY =
       "https://batch.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
   private static final String NATIVE_SUFFIX = "/api/v1";

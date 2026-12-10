@@ -114,6 +114,15 @@ class AsyncModelsMockTest {
   }
 
   @Test
+  void asyncNullParamsTolerated() throws Exception {
+    // Null params must normalize like the sync service, and any failure must surface through
+    // the future, not as a synchronous throw at call time.
+    server.enqueue(okJson("{\"output\":{\"models\":[{\"model\":\"a\"}]}}"));
+    assertEquals(
+        "a", client.models().list(null).get(5, TimeUnit.SECONDS).getModels().get(0).getModel());
+  }
+
+  @Test
   void asyncIterStreamsAllPages() throws Exception {
     server.enqueue(
         okJson(

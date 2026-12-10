@@ -74,18 +74,18 @@ public final class ModelsService {
   }
 
   public ModelList list(ModelsListParams params, boolean refresh, RequestOptions options) {
-    int pageNo = params.getPageNo() == null ? 1 : params.getPageNo();
-    int pageSize = params.getPageSize() == null ? 10 : params.getPageSize();
-    ResponseEnvelope envelope =
-        catalogGet(buildListQuery(params, pageNo, pageSize), refresh, options);
+    ModelsListParams p = params != null ? params : ModelsListParams.builder().build();
+    int pageNo = p.getPageNo() == null ? 1 : p.getPageNo();
+    int pageSize = p.getPageSize() == null ? 10 : p.getPageSize();
+    ResponseEnvelope envelope = catalogGet(buildListQuery(p, pageNo, pageSize), refresh, options);
     ModelList result =
         parseList(
             envelope.getBody(),
             transport.config().getRegion(),
             effectiveWorkspace(options),
-            params.getServiceSite());
+            p.getServiceSite());
     result.bindPagination(
-        (no, size) -> list(params.toBuilder().pageNo(no).pageSize(size).build(), refresh, options),
+        (no, size) -> list(p.toBuilder().pageNo(no).pageSize(size).build(), refresh, options),
         pageNo,
         pageSize);
     fillEnvelope(result, envelope);
@@ -136,11 +136,12 @@ public final class ModelsService {
   }
 
   public Iterator<Model> iter(ModelsListParams params, boolean refresh, RequestOptions options) {
+    ModelsListParams p = params != null ? params : ModelsListParams.builder().build();
     ModelList first =
         list(
-            params.toBuilder()
+            p.toBuilder()
                 .pageNo(1)
-                .pageSize(params.getPageSize() == null ? 100 : params.getPageSize())
+                .pageSize(p.getPageSize() == null ? 100 : p.getPageSize())
                 .build(),
             refresh,
             options);

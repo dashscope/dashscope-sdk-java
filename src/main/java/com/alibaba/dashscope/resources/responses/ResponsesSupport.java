@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * session-cache header switch. Only whitelisted params are sent — no pass-through channel.
  */
 public final class ResponsesSupport {
-  public static final String MODULE = "responses2";
+  public static final String MODULE = "responses";
   public static final String PATH = "/responses";
 
   private static final Logger LOG = LoggerFactory.getLogger(ResponsesSupport.class);

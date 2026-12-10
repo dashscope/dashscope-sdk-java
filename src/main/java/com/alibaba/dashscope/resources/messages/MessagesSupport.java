@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
 
 /** Request-body building for the Anthropic Messages resource (spec §4.1). */
 public final class MessagesSupport {
-  public static final String MODULE = "messages2";
+  public static final String MODULE = "messages";
   public static final String PATH = "/v1/messages";
   public static final String API_VERSION = "2023-06-01";
 

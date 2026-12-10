@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.alibaba.dashscope.DashScopeAsyncClient;
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.errors.AuthenticationException;
+import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.responses.AsyncInputItemList;
 import com.alibaba.dashscope.types.responses.ResponseCreateParams;
@@ -108,6 +109,15 @@ class ResponsesMockTest {
     server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"id\":\"resp/1?x#y\"}"));
     client.responses().get("resp/1?x#y");
     assertEquals("/responses/resp%2F1%3Fx%23y", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
+  void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"id\":\"resp_1\"}"));
+    client.responses().get("resp_1");
+    assertEquals(
+        "java-sdk/" + SdkInfo.VERSION + "/responses3",
+        server.takeRequest(5, TimeUnit.SECONDS).getHeader("x-dashscope-sdk-client"));
   }
 
   @Test

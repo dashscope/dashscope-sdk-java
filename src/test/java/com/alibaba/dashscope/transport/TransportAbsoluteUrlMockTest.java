@@ -60,7 +60,7 @@ class TransportAbsoluteUrlMockTest {
     transport.executeGet(
         server.url("/compatible-mode/v1/files").toString(),
         (Map<String, String>) null,
-        "batches2",
+        "batches",
         RequestOptions.NONE);
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("/compatible-mode/v1/files", request.getPath());
@@ -70,7 +70,7 @@ class TransportAbsoluteUrlMockTest {
   void absoluteDeleteUrlBypassesBaseUrl() throws Exception {
     enqueueOk();
     transport.executeDelete(
-        server.url("/compatible-mode/v1/files/f1").toString(), "batches2", RequestOptions.NONE);
+        server.url("/compatible-mode/v1/files/f1").toString(), "batches", RequestOptions.NONE);
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("DELETE", request.getMethod());
     assertEquals("/compatible-mode/v1/files/f1", request.getPath());
@@ -86,7 +86,7 @@ class TransportAbsoluteUrlMockTest {
         "a.jsonl",
         "{}\n".getBytes(StandardCharsets.UTF_8),
         "application/octet-stream",
-        "batches2",
+        "batches",
         RequestOptions.NONE);
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("/compatible-mode/v1/files", request.getPath());

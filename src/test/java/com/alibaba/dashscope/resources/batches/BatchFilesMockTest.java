@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.DashScopeClient;
+import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.types.batches.BatchFile;
 import com.alibaba.dashscope.types.batches.BatchFileListParams;
 import com.alibaba.dashscope.types.batches.BatchFileUploadParams;
@@ -101,6 +102,15 @@ class BatchFilesMockTest {
     }
     assertEquals(
         "/compatible-mode/v1/files/file-abc", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
+  void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
+    server.enqueue(okJson("{\"id\":\"file-abc\"}"));
+    client.batches().files().get("file-abc");
+    assertEquals(
+        "java-sdk/" + SdkInfo.VERSION + "/batches3",
+        server.takeRequest(5, TimeUnit.SECONDS).getHeader("x-dashscope-sdk-client"));
   }
 
   @Test

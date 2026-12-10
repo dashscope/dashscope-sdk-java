@@ -13,6 +13,7 @@ import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.errors.AuthenticationException;
 import com.alibaba.dashscope.errors.InternalServerException;
+import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.completions.ChatCompletion;
 import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
@@ -126,6 +127,20 @@ class BatchChatMockTest {
     assertFalse(body.has("stream"));
     assertFalse(body.has("input"));
     assertFalse(body.has("parameters"));
+  }
+
+  @Test
+  void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setBody(
+                "{\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,"
+                    + "\"message\":{\"role\":\"assistant\",\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}"));
+    client.batchChat().completions().create(params());
+    assertEquals(
+        "java-sdk/" + SdkInfo.VERSION + "/batch_chat3",
+        server.takeRequest(5, TimeUnit.SECONDS).getHeader("x-dashscope-sdk-client"));
   }
 
   @Test

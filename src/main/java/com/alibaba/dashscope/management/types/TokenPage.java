@@ -10,6 +10,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -155,24 +156,45 @@ public final class TokenPage<T> extends ResponseBase implements Iterable<T> {
 
   private static <T> void walkAsync(
       TokenPage<T> page, Consumer<TokenPage<T>> onPage, CompletableFuture<Void> done) {
-    if (page == null) {
-      done.complete(null);
-      return;
-    }
-    try {
-      onPage.accept(page);
-    } catch (RuntimeException e) {
-      done.completeExceptionally(e);
-      return;
-    }
-    page.nextPageAsync()
-        .whenComplete(
-            (next, error) -> {
+    TokenPage<T> current = page;
+    while (true) {
+      if (current == null) {
+        done.complete(null);
+        return;
+      }
+      try {
+        onPage.accept(current);
+      } catch (RuntimeException e) {
+        done.completeExceptionally(e);
+        return;
+      }
+      CompletableFuture<TokenPage<T>> next;
+      try {
+        next = current.nextPageAsync();
+      } catch (RuntimeException e) {
+        done.completeExceptionally(e);
+        return;
+      }
+      if (!next.isDone()) {
+        // Pending fetch: resume on its completion thread instead of growing this stack.
+        next.whenComplete(
+            (n, error) -> {
               if (error != null) {
                 done.completeExceptionally(error);
               } else {
-                walkAsync(next, onPage, done);
+                walkAsync(n, onPage, done);
               }
             });
+        return;
+      }
+      // Already completed (sync-bound page): advance inline without recursing, so a deep
+      // list cannot overflow the stack.
+      try {
+        current = next.join();
+      } catch (CompletionException e) {
+        done.completeExceptionally(e.getCause() != null ? e.getCause() : e);
+        return;
+      }
+    }
   }
 }

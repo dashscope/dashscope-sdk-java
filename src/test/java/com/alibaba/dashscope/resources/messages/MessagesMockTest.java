@@ -13,6 +13,7 @@ import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.shared.AnthropicBilling;
 import com.alibaba.dashscope.shared.Deprecation;
+import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.messages.AnthropicMessage;
 import com.alibaba.dashscope.types.messages.AnthropicStreamEvent;
@@ -134,6 +135,15 @@ class MessagesMockTest {
     assertEquals(1024, body.path("max_tokens").asInt());
     assertFalse(body.path("stream").asBoolean(true));
     assertTrue(body.path("messages").isArray());
+  }
+
+  @Test
+  void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(MESSAGE_JSON));
+    client.messages().create(params());
+    assertEquals(
+        "java-sdk/" + SdkInfo.VERSION + "/messages3",
+        server.takeRequest(5, TimeUnit.SECONDS).getHeader("x-dashscope-sdk-client"));
   }
 
   @Test

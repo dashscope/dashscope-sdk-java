@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.InternalServerException;
+import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.batches.Batch;
 import com.alibaba.dashscope.types.batches.BatchCreateParams;
@@ -136,6 +137,15 @@ class BatchesMockTest {
     // client maxRetries=2 applies to get: the 500 was retried.
     assertEquals(2, server.getRequestCount());
     assertEquals("/batches/batch%2Fa%3Fb", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
+  void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
+    server.enqueue(okJson("{\"id\":\"batch_1\",\"status\":\"completed\"}"));
+    client.batches().get("batch_1");
+    assertEquals(
+        "java-sdk/" + SdkInfo.VERSION + "/batches3",
+        server.takeRequest(5, TimeUnit.SECONDS).getHeader("x-dashscope-sdk-client"));
   }
 
   @Test
