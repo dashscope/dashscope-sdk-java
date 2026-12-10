@@ -11,10 +11,18 @@ import com.alibaba.dashscope.ClientOptions;
 import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.transport.JsonSupport;
+import com.alibaba.dashscope.types.common.AsyncCursorPage;
 import com.alibaba.dashscope.types.common.CursorListParams;
+import com.alibaba.dashscope.types.common.CursorPage;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
@@ -23,9 +31,11 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Consolidated tests for the shared utilities: ResourceIds, Deprecation, AnthropicBilling,
- * AnthropicEndpointSupport, CursorListParams.
+ * AnthropicEndpointSupport, CursorListParams, CursorPage/AsyncCursorPage.
  */
 class SharedUtilsTest {
+  private static final Function<String, String> ID = s -> s;
+
   @Test
   void encodesReservedCharactersExactlyOnce() {
     assertEquals("resp%2F1%3Fx%23y", ResourceIds.encodePathId("resp/1?x#y", "response_id"));
@@ -177,5 +187,60 @@ class SharedUtilsTest {
     CursorListParams.builder().limit(1).build().validate();
     CursorListParams.builder().limit(100).build().validate();
     CursorListParams.builder().order("desc").build().validate();
+  }
+
+  @Test
+  void cursorPrefersLastIdThenLastElement() {
+    CursorPage<String> withLastId =
+        new CursorPage<>(Arrays.asList("a", "b"), true, "list", "first", "last", c -> null, ID);
+    assertEquals("last", withLastId.cursor());
+    CursorPage<String> noLastId =
+        new CursorPage<>(Arrays.asList("a", "b"), true, "list", c -> null, ID);
+    assertEquals("b", noLastId.cursor());
+    CursorPage<String> empty = new CursorPage<>(new ArrayList<>(), true, "list", c -> null, ID);
+    assertFalse(empty.hasNextPage());
+  }
+
+  @Test
+  void nextPageFollowsFetcherAndIterPagesWalksLazily() {
+    CursorPage<String> page2 = new CursorPage<>(Arrays.asList("c"), false, "list", c -> null, ID);
+    CursorPage<String> page1 =
+        new CursorPage<>(
+            Arrays.asList("a", "b"),
+            true,
+            "list",
+            c -> {
+              assertEquals("b", c);
+              return page2;
+            },
+            ID);
+    assertTrue(page1.hasNextPage());
+    List<String> seen = new ArrayList<>();
+    for (CursorPage<String> p : page1.iterPages()) {
+      for (String s : p) {
+        seen.add(s);
+      }
+    }
+    assertEquals(Arrays.asList("a", "b", "c"), seen);
+    assertFalse(page2.hasNextPage());
+    assertThrows(IllegalStateException.class, page2::nextPage);
+  }
+
+  @Test
+  void asyncNextPageChains() throws Exception {
+    AsyncCursorPage<String> page2 =
+        new AsyncCursorPage<>(Arrays.asList("c"), false, "list", c -> null, ID);
+    AsyncCursorPage<String> page1 =
+        new AsyncCursorPage<>(
+            Arrays.asList("a"), true, "list", c -> CompletableFuture.completedFuture(page2), ID);
+    AsyncCursorPage<String> next = page1.nextPageAsync().get();
+    assertEquals(Arrays.asList("c"), next.getData());
+    CompletableFuture<AsyncCursorPage<String>> none = page2.nextPageAsync();
+    assertTrue(none.isCompletedExceptionally());
+    try {
+      none.get();
+    } catch (ExecutionException e) {
+      assertTrue(e.getCause() instanceof IllegalStateException);
+    }
   }
 }

@@ -3,6 +3,7 @@ package com.alibaba.dashscope.types.batches;
 
 import com.alibaba.dashscope.types.common.ResponseBase;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -160,5 +161,62 @@ public final class Batch extends ResponseBase {
 
   public Map<String, String> getMetadata() {
     return metadata;
+  }
+
+  /** Batch error envelope {@code {object, data[]}} (spec §3.3). */
+  public static final class BatchErrors {
+    private String object;
+    private List<BatchErrorItem> data;
+
+    public String getObject() {
+      return object;
+    }
+
+    public List<BatchErrorItem> getData() {
+      return data;
+    }
+  }
+
+  /** One failed input line inside {@link BatchErrors} (spec §3.3). */
+  public static final class BatchErrorItem {
+    private String code;
+    private String message;
+    private String param;
+    private Integer line;
+
+    public String getCode() {
+      return code;
+    }
+
+    public String getMessage() {
+      return message;
+    }
+
+    public String getParam() {
+      return param;
+    }
+
+    public Integer getLine() {
+      return line;
+    }
+  }
+
+  /** Per-batch request tally (spec §3.3); absent fields default to 0. */
+  public static final class RequestCounts {
+    private int total;
+    private int completed;
+    private int failed;
+
+    public int getTotal() {
+      return total;
+    }
+
+    public int getCompleted() {
+      return completed;
+    }
+
+    public int getFailed() {
+      return failed;
+    }
   }
 }

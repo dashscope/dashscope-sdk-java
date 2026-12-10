@@ -14,6 +14,7 @@ import com.alibaba.dashscope.types.models.ModelsListParams;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -24,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
-/** MockWebServer tests for {@code models()} (Python v2 models.py parity). */
+/** MockWebServer tests for {@code models()} (Python v2 models.py parity), sync and async. */
 @ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
 @ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
 @ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
@@ -33,6 +34,7 @@ import org.junitpioneer.jupiter.SetEnvironmentVariable;
 class ModelsMockTest {
   private MockWebServer server;
   private DashScopeClient client;
+  private DashScopeAsyncClient asyncClient;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -44,11 +46,18 @@ class ModelsMockTest {
             .baseUrl(server.url("/").toString())
             .maxRetries(0)
             .build();
+    asyncClient =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build();
   }
 
   @AfterEach
   void tearDown() throws IOException {
     client.close();
+    asyncClient.close();
     server.shutdown();
   }
 
@@ -269,5 +278,93 @@ class ModelsMockTest {
       assertEquals("r4", model.getRequestId());
       assertEquals("cn-beijing", model.getServedRegion());
     }
+  }
+
+  @Test
+  void asyncListAllAndIsAvailable() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"a\"}],"
+                + "\"page_no\":1,\"page_size\":100,\"total\":1}}"));
+    assertEquals(
+        1,
+        asyncClient
+            .models()
+            .listAll(ModelsListParams.builder().build())
+            .get(5, TimeUnit.SECONDS)
+            .size());
+    server.enqueue(okJson("{\"output\":{\"models\":[{\"model\":\"a\"}]}}"));
+    assertTrue(asyncClient.models().isAvailable("a").get(5, TimeUnit.SECONDS));
+  }
+
+  @Test
+  void asyncPageBindsAsyncTraversal() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"a\"}],"
+                + "\"page_no\":1,\"page_size\":1,\"total\":2}}"));
+    ModelList page =
+        asyncClient
+            .models()
+            .list(ModelsListParams.builder().pageSize(1).build())
+            .get(5, TimeUnit.SECONDS);
+    assertThrows(IllegalStateException.class, page::nextPage);
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"b\"}],"
+                + "\"page_no\":2,\"page_size\":1,\"total\":2}}"));
+    assertEquals("b", page.nextPageAsync().get(5, TimeUnit.SECONDS).getModels().get(0).getModel());
+  }
+
+  @Test
+  void asyncLegacyListBindsAsyncTraversal() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"a\"}],"
+                + "\"page_no\":1,\"page_size\":1,\"total\":2}}"));
+    ModelList page = asyncClient.models().list(1, 1).get(5, TimeUnit.SECONDS);
+    assertThrows(IllegalStateException.class, page::nextPage);
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"b\"}],"
+                + "\"page_no\":2,\"page_size\":1,\"total\":2}}"));
+    assertEquals("b", page.nextPageAsync().get(5, TimeUnit.SECONDS).getModels().get(0).getModel());
+  }
+
+  @Test
+  void asyncNullOptionsTolerated() throws Exception {
+    // The async surface delegates to the sync service; null options must not NPE there.
+    server.enqueue(okJson("{\"output\":{\"models\":[{\"model\":\"a\"}]}}"));
+    assertEquals("a", asyncClient.models().get("a", null).get(5, TimeUnit.SECONDS).getModel());
+  }
+
+  @Test
+  void asyncNullParamsTolerated() throws Exception {
+    // Null params must normalize like the sync service, and any failure must surface through
+    // the future, not as a synchronous throw at call time.
+    server.enqueue(okJson("{\"output\":{\"models\":[{\"model\":\"a\"}]}}"));
+    assertEquals(
+        "a",
+        asyncClient.models().list(null).get(5, TimeUnit.SECONDS).getModels().get(0).getModel());
+  }
+
+  @Test
+  void asyncIterStreamsAllPages() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"a\"}],"
+                + "\"page_no\":1,\"page_size\":1,\"total\":2}}"));
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"models\":[{\"model\":\"b\"}],"
+                + "\"page_no\":2,\"page_size\":1,\"total\":2}}"));
+    List<String> ids =
+        asyncClient
+            .models()
+            .iter(ModelsListParams.builder().pageSize(1).build())
+            .map(Model::getModel)
+            .toList()
+            .blockingGet();
+    assertEquals(Arrays.asList("a", "b"), ids);
   }
 }

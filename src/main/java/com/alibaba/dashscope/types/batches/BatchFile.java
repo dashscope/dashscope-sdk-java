@@ -60,4 +60,23 @@ public final class BatchFile extends ResponseBase {
   public JsonNode getStatusDetails() {
     return statusDetails;
   }
+
+  /** Compatible-mode file deletion receipt {@code {id, object, deleted}} (spec §3.3). */
+  public static final class FileDeletion extends ResponseBase {
+    private String id;
+    private String object;
+    private boolean deleted;
+
+    public String getId() {
+      return id;
+    }
+
+    public String getObject() {
+      return object;
+    }
+
+    public boolean getDeleted() {
+      return deleted;
+    }
+  }
 }

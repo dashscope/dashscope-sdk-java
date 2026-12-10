@@ -67,7 +67,7 @@ String text = content.text();                                        // UTF-8 de
 content.writeToFile(target);                                         // creates parent directories
 CursorPage<BatchFile> page = client.batches().files().list(null);    // limit 1..2000
 BatchFile item = client.batches().files().get(f.fileId());
-FileDeletion deleted = client.batches().files().delete(f.fileId());
+BatchFile.FileDeletion deleted = client.batches().files().delete(f.fileId());
 ```
 
 `purpose=batch` uploads verify every non-blank line is valid JSON (at least one required) before

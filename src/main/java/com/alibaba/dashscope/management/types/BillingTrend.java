@@ -37,4 +37,103 @@ public final class BillingTrend extends ResponseBase {
   public Object getHistoryPeriod() {
     return historyPeriod;
   }
+
+  /** Aggregate cost totals of a billing trend. */
+  public static final class CostTotals {
+    @JsonProperty("amount")
+    private String amount;
+
+    @JsonProperty("pretaxAmount")
+    private String pretaxAmount;
+
+    @JsonProperty("taxAmount")
+    private String taxAmount;
+
+    @JsonProperty("currency")
+    private String currency;
+
+    private CostTotals() {}
+
+    public String getAmount() {
+      return amount;
+    }
+
+    public String getPretaxAmount() {
+      return pretaxAmount;
+    }
+
+    public String getTaxAmount() {
+      return taxAmount;
+    }
+
+    public String getCurrency() {
+      return currency;
+    }
+  }
+
+  /** One group-by total row of a billing trend. */
+  public static final class GroupByTotal {
+    @JsonProperty("key")
+    private String key;
+
+    @JsonProperty("name")
+    private String name;
+
+    @JsonProperty("amount")
+    private String amount;
+
+    @JsonProperty("pretaxAmount")
+    private String pretaxAmount;
+
+    @JsonProperty("taxAmount")
+    private String taxAmount;
+
+    private GroupByTotal() {}
+
+    public String getKey() {
+      return key;
+    }
+
+    public String getName() {
+      return name;
+    }
+
+    public String getAmount() {
+      return amount;
+    }
+
+    public String getPretaxAmount() {
+      return pretaxAmount;
+    }
+
+    public String getTaxAmount() {
+      return taxAmount;
+    }
+  }
+
+  /** One time bucket of a billing trend; total/details shapes vary by granularity. */
+  public static final class ResultByTime {
+    @JsonProperty("period")
+    private String period;
+
+    @JsonProperty("total")
+    private Object total;
+
+    @JsonProperty("periodDetails")
+    private Object periodDetails;
+
+    private ResultByTime() {}
+
+    public String getPeriod() {
+      return period;
+    }
+
+    public Object getTotal() {
+      return total;
+    }
+
+    public Object getPeriodDetails() {
+      return periodDetails;
+    }
+  }
 }

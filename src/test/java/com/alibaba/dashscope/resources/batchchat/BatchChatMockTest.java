@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.ClientOptions;
+import com.alibaba.dashscope.DashScopeAsyncClient;
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.config.ConfigResolver;
@@ -40,6 +41,7 @@ import org.junitpioneer.jupiter.SetEnvironmentVariable;
 class BatchChatMockTest {
   private MockWebServer server;
   private DashScopeClient client;
+  private DashScopeAsyncClient asyncClient;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -51,11 +53,18 @@ class BatchChatMockTest {
             .baseUrl(server.url("/").toString())
             .maxRetries(2)
             .build();
+    asyncClient =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build();
   }
 
   @AfterEach
   void tearDown() throws IOException {
     client.close();
+    asyncClient.close();
     server.shutdown();
   }
 
@@ -225,5 +234,27 @@ class BatchChatMockTest {
     assertTrue(body.get("enable_search").asBoolean());
     assertTrue(body.has("search_options"), "search_options must be forwarded");
     assertTrue(body.get("search_options").get("forced_search").asBoolean());
+  }
+
+  @Test
+  void asyncCreateCompletes() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setBody(
+                "{\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,"
+                    + "\"message\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}"));
+    ChatCompletion result =
+        asyncClient
+            .batchChat()
+            .completions()
+            .create(
+                ChatCompletionCreateParams.builder()
+                    .model("qwen-plus")
+                    .messages(Collections.singletonList(Message.user("hello")))
+                    .build())
+            .get(10, TimeUnit.SECONDS);
+    assertEquals("hi", result.getChoices().get(0).getMessage().getContent());
+    assertEquals("/chat/completions", server.takeRequest(5, TimeUnit.SECONDS).getPath());
   }
 }

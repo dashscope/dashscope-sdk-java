@@ -64,7 +64,7 @@ String text = content.text();                                        // UTF-8 �
 content.writeToFile(target);                                         // 自动建父目录
 CursorPage<BatchFile> page = client.batches().files().list(null);    // limit 1..2000
 BatchFile item = client.batches().files().get(f.fileId());
-FileDeletion deleted = client.batches().files().delete(f.fileId());
+BatchFile.FileDeletion deleted = client.batches().files().delete(f.fileId());
 ```
 
 `purpose=batch` 上传前仅校验每个非空行是合法 JSON（至少一行）；完整的批量输入规则

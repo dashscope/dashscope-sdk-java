@@ -14,7 +14,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
- * Async-walk contract of the management page types, mirroring CatalogPageTest: sync-bound pages
+ * Async-walk contract of the management page types, mirroring ModelTypesTest: sync-bound pages
  * advance through already-completed futures, so the walk must loop (trampoline), not recurse, and
  * any fetch failure must fail the returned future instead of hanging or throwing synchronously.
  */
