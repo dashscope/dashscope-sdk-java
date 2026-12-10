@@ -4,6 +4,10 @@
 `modelstudio.{region}.aliyuncs.com`，每个请求都用**阿里云 AK/SK（ACS3-HMAC-SHA256）**签名——而不是
 推理客户端使用的 DashScope API Key。全部 14 个操作均为读取，不提供任何创建、修改或删除能力。
 
+它面向 **ToB 自助业务系统的后端服务**：你的服务端为每个租户凭证（AK/SK、STS 或桥接的
+`CredentialProvider`）构建一个 `ManagementClient`，即可在自己的产品内自助查询并展示业务空间、
+API Key、账单与 Token 套餐，无需引导用户登录阿里云控制台。
+
 改编自可运行示例
 [ManagementReadOnly](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/management/ManagementReadOnly.java)。
 

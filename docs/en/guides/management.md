@@ -5,6 +5,11 @@ billing and token-plan subscriptions. It talks to `modelstudio.{region}.aliyuncs
 every request with **Alibaba Cloud AK/SK (ACS3-HMAC-SHA256)** — not the DashScope API key used by
 the inference clients. All 14 operations are reads; nothing here creates, mutates or deletes.
 
+It is built for **ToB self-service business-system backends**: your backend service constructs one
+`ManagementClient` per tenant credential (AK/SK, STS, or a bridged `CredentialProvider`) and
+surfaces workspace / API-key / billing / token-plan data inside your own product — no aliyun
+console login required for your users.
+
 Adapted from the runnable
 [ManagementReadOnly](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/management/ManagementReadOnly.java).
 
