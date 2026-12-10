@@ -8,6 +8,10 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
 
 ## Unreleased
 
+- Model compression (`client.fineTunes().compress()`): quantization template catalog `templates()`
+  + compression `jobs()` (create/get/list/cancel/delete/logs/wait); create defaults to zero retries
+  (no idempotency key), offset pagination with cross-page traversal, async twins (scheduler-driven
+  wait).
 - Responses API (`client.responses()`): create/get/delete, `inputItems().list` cursor pagination,
   SSE streaming (`ResponsesStream`: text/reasoning deltas, terminal full response), typed tool
   builders, session-cache header, async twin.

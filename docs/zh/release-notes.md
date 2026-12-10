@@ -8,6 +8,9 @@
 
 ## 未发布
 
+- 模型压缩（`client.fineTunes().compress()`）：量化模板目录 `templates()` + 压缩任务 `jobs()`
+  （create/get/list/cancel/delete/logs/wait），create 默认不重试（无幂等键），offset 分页跨页遍历，
+  异步孪生（调度器轮询 wait）。
 - Responses API（`client.responses()`）：create/get/delete、`inputItems().list` 游标分页、SSE 流式
   （`ResponsesStream`：text/reasoning 增量、终态全量响应）、typed 工具 builder、session-cache 头、异步孪生。
 - Conversations API（`client.conversations()`）：CRUD + items 子资源、metadata 校验、游标分页、异步孪生。

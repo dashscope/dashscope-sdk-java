@@ -120,7 +120,8 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     this.videos = new VideosAsyncService(new VideosService(transport), executor);
     this.files = new FilesAsyncService(new FilesService(transport), executor);
     this.models = new ModelsAsyncService(new ModelsService(transport), executor);
-    this.fineTunes = new FineTunesAsyncService(new FineTunesService(transport), executor);
+    this.fineTunes =
+        new FineTunesAsyncService(new FineTunesService(transport), executor, batchWaitScheduler);
     this.deployments = new DeploymentsAsyncService(new DeploymentsService(transport), executor);
     this.tingwu = new TingWuAsyncService(new TingWuService(transport), executor);
     this.tokenization = new TokenizationAsyncService(new TokenizationService(transport), executor);
@@ -184,7 +185,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     return transport.config();
   }
 
-  /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait. */
+  /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait, plus compress(). */
   public FineTunesAsyncService fineTunes() {
     return fineTunes;
   }
@@ -280,6 +281,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
       c.close();
     }
     batches.close();
+    fineTunes.close();
     transport.close();
     if (ownsExecutor && executor instanceof ExecutorService) {
       ((ExecutorService) executor).shutdown();

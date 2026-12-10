@@ -61,6 +61,45 @@ FineTune job = client.fineTunes().get(page.getJobs().get(0).getJobId());
 // client.fineTunes().delete(created.getJobId());
 ```
 
+## 模型压缩
+
+`client.fineTunes().compress()` 提供模型压缩（量化）任务面：`templates()` 查询量化模板目录，
+`jobs()` 管理压缩任务（create/get/list/cancel/delete/logs/wait），异步客户端提供相同接口。
+业务约束（服务端裁决，SDK 不做本地预判）：当前仅支持量化、仅北京地域；base model 必须是
+全参微调产物（LoRA / 已量化模型不支持）。
+
+```java
+// 1. 查模板目录（不分页；model/lang 可选过滤）
+CompressTemplateList catalog = client.fineTunes().compress().templates().list();
+for (CompressTemplate t : catalog.getTemplates()) {
+  System.out.println(t.getTemplateId() + " " + t.getDescription());
+}
+
+// 2. 建压缩任务（create 默认不重试：线上无幂等键，避免重复计费任务）
+CompressJob job = client.fineTunes().compress().jobs().create(
+    CompressJobCreateParams.builder()
+        .model("your-finetuned-model")
+        .templateId("template-id")
+        .outputModelSuffix("int8")          // 可选，[a-z0-9]{1,8}
+        .build());
+
+// 3. 轮询到终态（1s 起步 ×2 退避封顶 8s，默认预算 24h）
+CompressJob done = client.fineTunes().compress().jobs()
+    .wait(job, Duration.ofHours(24), RequestOptions.NONE);
+
+// 4. 产出模型交给部署
+System.out.println(done.getQuantizedOutput());
+```
+
+要点：
+
+- `jobs().list(CompressJobListParams)` 为 offset 分页（`pageNo`/`pageSize` + status/model 等过滤），
+  支持 `iterPages()` 跨页遍历；`logs(jobId)` 的线上参数为 `offset`/`line`，返回的 `jobId` 是原始 id。
+- `wait` 终态语义：SUCCEEDED 返回任务；FAILED 按业务码抛错（message 依次取信封 message →
+  `job.getError().getMessage()` → 兜底文案）；CANCELED 抛 `DashScopeException`。
+  `raiseOnError(false)` 时以错误信封返回。异步 `wait` 走调度器延时重 poll，不占用线程池睡眠。
+- 任务 id 在路径中恰好一次百分号编码；`wait` 接受任务对象或原始 id。
+
 ## 部署
 
 把微调模型部署到独享容量。**容量计费直到部署删除**；示例中 create → scale → delete 生命周期
