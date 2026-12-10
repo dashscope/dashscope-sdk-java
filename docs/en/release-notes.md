@@ -6,6 +6,52 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
 
 {{ release_notes }}
 
+## Unreleased
+
+- Model compression (`client.fineTunes().compress()`): quantization template catalog `templates()`
+  + compression `jobs()` (create/get/list/cancel/delete/logs/wait); create defaults to zero retries
+  (no idempotency key), offset pagination with cross-page traversal, async twins (scheduler-driven
+  wait).
+- Responses API (`client.responses()`): create/get/delete, `inputItems().list` cursor pagination,
+  SSE streaming (`ResponsesStream`: text/reasoning deltas, terminal full response), typed tool
+  builders, session-cache header, async twin.
+- Conversations API (`client.conversations()`): CRUD + items sub-resource, metadata validation,
+  cursor pagination, async twin.
+- Anthropic Messages API (`client.messages()`): create + SSE with client-side aggregation
+  (`MessagesStream`/`MessageBuilder`), web-search billing-header injection, `anthropic-version`
+  header, async twin.
+- **Behavior change**: `models().list(pageNo, pageSize, provider, options)` now filters
+  **server-side** (previously client-side on the current page only). `totalCount` reflects the
+  filtered set; matches on other pages are no longer hidden.
+- Models: server-side filter params (`ModelsListParams`), rich metadata (prices as strings,
+  context windows, modalities), page traversal, `iter`/`listAll`/`isAvailable`, injected
+  `servedRegion`/`workspace`/`serviceSite`, read-only `limits()`/`permissions()`, 60 s catalog
+  cache with `refresh`.
+- Config: region whitelist replaced by a safe DNS-label policy (unknown regions pass with a
+  workspace; explicit `baseUrl` bypasses the endpoint mapping).
+- `RegionRouter`/`AsyncRegionRouter`: explicit opt-in cross-region model discovery (no routing,
+  no fallback).
+- Deployments: id trim validation + exactly-once percent-encoding in paths; PTU throughput
+  reservation requests are rejected before send (deferred feature).
+- **Source compatibility**: `HttpTransport.executeGet` gained a `QueryParams` overload; a call
+  passing a bare `null` literal for the query argument is now ambiguous and no longer compiles.
+  Cast it explicitly: `executeGet(path, (Map<String, String>) null, module, options)`. Binary
+  compatibility is unaffected.
+- **Behavior change**: caller-supplied query maps with null values (e.g. `jobs().list(map, …)`)
+  now skip those entries; previously the wire carried a bare `key` without `=`.
+- Batches: OpenAI-compatible batch inference via `client.batches()` — compatible-mode file
+  sub-resource (`files().upload/content/list/get/delete`), batch jobs
+  (`create/get/list/cancel/wait`), local `validateInput`, and `downloadOutput`/`downloadError`
+  result downloads. Cursor pagination (`CursorPage`/`AsyncCursorPage`), lowercase statuses,
+  zero-retry create defaults. See [Batches and Batch Chat](guides/batches.md).
+- Batch Chat: `client.batchChat().completions().create(...)` — queued synchronous discounted
+  inference on the dedicated batch gateway; OpenAI flat body, non-streaming, 3600 s default
+  timeout (custom 60..3600 s), zero retries by default.
+- Async twins: `DashScopeAsyncClient.batches()/batchChat()`; async `wait` re-polls through a
+  daemon scheduler without occupying worker threads.
+- **Behavior change**: `HttpTransport` GET/DELETE/form paths accept absolute URLs, which now
+  bypass the resolved base URL (used by compatible-mode endpoints); relative paths are unchanged.
+
 ## 3.0 highlights
 
 The first 3.0 release rebuilds the SDK around a typed, resource-style client. Legacy calls remain available through frozen facades moved under `com.alibaba.dashscope.legacy_2x`. AgentStudio and `shared` are outside that frozen layer.

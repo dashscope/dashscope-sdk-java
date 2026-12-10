@@ -37,9 +37,16 @@ public final class FineTunesService {
   private static final long MAX_POLL_MS = 8000;
 
   private final HttpTransport transport;
+  private final CompressService compress;
 
   public FineTunesService(HttpTransport transport) {
     this.transport = transport;
+    this.compress = new CompressService(transport);
+  }
+
+  /** Model compression (quantization) jobs nested under fine-tunes (Milestone D). */
+  public CompressService compress() {
+    return compress;
   }
 
   public FineTune create(FineTuneCreateParams params) {
@@ -58,7 +65,7 @@ public final class FineTunesService {
   public FineTune get(String jobId, RequestOptions options) {
     requireJobId(jobId);
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH + "/" + jobId, null, MODULE, options);
+        transport.executeGet(BASE_PATH + "/" + jobId, (Map<String, String>) null, MODULE, options);
     return toFineTune(envelope);
   }
 

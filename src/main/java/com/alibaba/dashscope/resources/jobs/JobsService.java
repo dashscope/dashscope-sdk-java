@@ -56,7 +56,9 @@ public final class JobsService {
   }
 
   public Job fetch(String taskId, RequestOptions options) {
-    return toJob(transport.executeGet(TASKS_PATH + "/" + taskId, null, module, options));
+    return toJob(
+        transport.executeGet(
+            TASKS_PATH + "/" + taskId, (Map<String, String>) null, module, options));
   }
 
   /**

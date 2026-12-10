@@ -2,6 +2,7 @@
 package com.alibaba.dashscope.resources.deployments;
 
 import com.alibaba.dashscope.RequestOptions;
+import com.alibaba.dashscope.shared.UrlEncoding;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -38,7 +39,9 @@ public final class DeploymentsService {
   }
 
   public Deployment create(DeploymentCreateParams params, RequestOptions options) {
-    ResponseEnvelope envelope = transport.execute(BASE_PATH, buildBody(params), MODULE, options);
+    ObjectNode body = buildBody(params);
+    rejectPtu(body);
+    ResponseEnvelope envelope = transport.execute(BASE_PATH, body, MODULE, options);
     return toDeployment(envelope);
   }
 
@@ -49,7 +52,8 @@ public final class DeploymentsService {
   public Deployment get(String deployedModel, RequestOptions options) {
     requireDeployedModel(deployedModel);
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH + "/" + deployedModel, null, MODULE, options);
+        transport.executeGet(
+            BASE_PATH + "/" + pathId(deployedModel), (Map<String, String>) null, MODULE, options);
     return toDeployment(envelope);
   }
 
@@ -91,7 +95,8 @@ public final class DeploymentsService {
     body.put("deployed_model", deployedModel);
     body.put("capacity", capacity);
     ResponseEnvelope envelope =
-        transport.executePut(BASE_PATH + "/" + deployedModel + "/scale", body, MODULE, options);
+        transport.executePut(
+            BASE_PATH + "/" + pathId(deployedModel) + "/scale", body, MODULE, options);
     return toDeployment(envelope);
   }
 
@@ -102,7 +107,7 @@ public final class DeploymentsService {
   public JobStatus delete(String deployedModel, RequestOptions options) {
     requireDeployedModel(deployedModel);
     ResponseEnvelope envelope =
-        transport.executeDelete(BASE_PATH + "/" + deployedModel, MODULE, options);
+        transport.executeDelete(BASE_PATH + "/" + pathId(deployedModel), MODULE, options);
     ObjectNode flat = JsonSupport.flattenEnvelope(envelope.getBody());
     JobStatus status = JsonSupport.mapper().convertValue(flat, JobStatus.class);
     fillFromFlat(status, flat, envelope);
@@ -118,7 +123,7 @@ public final class DeploymentsService {
     requireDeployedModel(deployedModel);
     return new DeploymentEventStream(
         transport.executeJobEventStream(
-            BASE_PATH + "/" + deployedModel + "/stream", MODULE, options),
+            BASE_PATH + "/" + pathId(deployedModel) + "/stream", MODULE, options),
         transport.config().isRaiseOnError());
   }
 
@@ -171,8 +176,29 @@ public final class DeploymentsService {
   }
 
   private static void requireDeployedModel(String deployedModel) {
-    if (deployedModel == null || deployedModel.isEmpty()) {
+    if (deployedModel == null || deployedModel.trim().isEmpty()) {
       throw new IllegalArgumentException("deployed_model is required");
+    }
+  }
+
+  /** Validate then percent-encode exactly once, so the id occupies exactly one path segment. */
+  private static String pathId(String deployedModel) {
+    requireDeployedModel(deployedModel);
+    return UrlEncoding.percentEncode(deployedModel, false);
+  }
+
+  /**
+   * Pre-flight PTU rejection on the merged create body: {@code plan=ptu} or a non-null {@code
+   * ptu_capacity} / {@code pre_paid_info} extension field. Guarding the merged body means any
+   * future extension-field merge is covered automatically.
+   */
+  static void rejectPtu(ObjectNode body) {
+    JsonNode plan = body.get("plan");
+    if ((plan != null && "ptu".equals(plan.asText()))
+        || body.hasNonNull("ptu_capacity")
+        || body.hasNonNull("pre_paid_info")) {
+      throw new IllegalArgumentException(
+          "PTU throughput reservation is deferred and is not available in this release");
     }
   }
 

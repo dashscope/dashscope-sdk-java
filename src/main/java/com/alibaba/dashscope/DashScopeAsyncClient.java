@@ -8,8 +8,14 @@ import com.alibaba.dashscope.resources.apps.AppsAsyncService;
 import com.alibaba.dashscope.resources.apps.AppsService;
 import com.alibaba.dashscope.resources.audio.AudioAsyncService;
 import com.alibaba.dashscope.resources.audio.AudioService;
+import com.alibaba.dashscope.resources.batchchat.BatchChatAsyncService;
+import com.alibaba.dashscope.resources.batchchat.BatchChatService;
+import com.alibaba.dashscope.resources.batches.BatchesAsyncService;
+import com.alibaba.dashscope.resources.batches.BatchesService;
 import com.alibaba.dashscope.resources.chat.ChatAsyncService;
 import com.alibaba.dashscope.resources.chat.ChatService;
+import com.alibaba.dashscope.resources.conversations.ConversationsAsyncService;
+import com.alibaba.dashscope.resources.conversations.ConversationsService;
 import com.alibaba.dashscope.resources.decision.DecisionAsyncService;
 import com.alibaba.dashscope.resources.decision.DecisionService;
 import com.alibaba.dashscope.resources.deployments.DeploymentsAsyncService;
@@ -22,12 +28,16 @@ import com.alibaba.dashscope.resources.finetunes.FineTunesAsyncService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
 import com.alibaba.dashscope.resources.images.ImagesAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesService;
+import com.alibaba.dashscope.resources.messages.MessagesAsyncService;
+import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsAsyncService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalAsyncService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
 import com.alibaba.dashscope.resources.rerank.RerankAsyncService;
 import com.alibaba.dashscope.resources.rerank.RerankService;
+import com.alibaba.dashscope.resources.responses.ResponsesAsyncService;
+import com.alibaba.dashscope.resources.responses.ResponsesService;
 import com.alibaba.dashscope.resources.tingwu.TingWuAsyncService;
 import com.alibaba.dashscope.resources.tingwu.TingWuService;
 import com.alibaba.dashscope.resources.tokenization.TokenizationAsyncService;
@@ -39,6 +49,8 @@ import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -75,14 +87,28 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   private final DeploymentsAsyncService deployments;
   private final TingWuAsyncService tingwu;
   private final TokenizationAsyncService tokenization;
+  private final BatchesAsyncService batches;
+  private final BatchChatAsyncService batchChat;
+  private final ResponsesAsyncService responses;
+  private final ConversationsAsyncService conversations;
+  private final MessagesAsyncService messages;
+  private final ScheduledExecutorService batchWaitScheduler;
+  private final boolean ownsScheduler;
   private volatile AgentStudioClient agentStudio;
 
   private DashScopeAsyncClient(
-      ClientOptions options, HttpTransport transport, Executor executor, boolean ownsExecutor) {
+      ClientOptions options,
+      HttpTransport transport,
+      Executor executor,
+      boolean ownsExecutor,
+      ScheduledExecutorService batchWaitScheduler,
+      boolean ownsScheduler) {
     this.options = options;
     this.transport = transport;
     this.executor = executor;
     this.ownsExecutor = ownsExecutor;
+    this.batchWaitScheduler = batchWaitScheduler;
+    this.ownsScheduler = ownsScheduler;
     this.chat = new ChatAsyncService(new ChatService(transport), executor);
     this.embeddings = new EmbeddingAsyncService(new EmbeddingService(transport), executor);
     this.rerank = new RerankAsyncService(new RerankService(transport), executor);
@@ -94,10 +120,18 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     this.videos = new VideosAsyncService(new VideosService(transport), executor);
     this.files = new FilesAsyncService(new FilesService(transport), executor);
     this.models = new ModelsAsyncService(new ModelsService(transport), executor);
-    this.fineTunes = new FineTunesAsyncService(new FineTunesService(transport), executor);
+    this.fineTunes =
+        new FineTunesAsyncService(new FineTunesService(transport), executor, batchWaitScheduler);
     this.deployments = new DeploymentsAsyncService(new DeploymentsService(transport), executor);
     this.tingwu = new TingWuAsyncService(new TingWuService(transport), executor);
     this.tokenization = new TokenizationAsyncService(new TokenizationService(transport), executor);
+    this.batches =
+        new BatchesAsyncService(new BatchesService(transport), executor, batchWaitScheduler);
+    this.batchChat = new BatchChatAsyncService(new BatchChatService(transport), executor);
+    this.responses = new ResponsesAsyncService(new ResponsesService(transport), executor);
+    this.conversations =
+        new ConversationsAsyncService(new ConversationsService(transport), executor);
+    this.messages = new MessagesAsyncService(new MessagesService(transport), executor);
   }
 
   public static Builder builder() {
@@ -146,7 +180,12 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     return models;
   }
 
-  /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait. */
+  /** The resolved configuration (config chain applied). */
+  public ResolvedConfig config() {
+    return transport.config();
+  }
+
+  /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait, plus compress(). */
   public FineTunesAsyncService fineTunes() {
     return fineTunes;
   }
@@ -164,6 +203,31 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   /** Server-side token counting. */
   public TokenizationAsyncService tokenization() {
     return tokenization;
+  }
+
+  /** OpenAI-compatible batches: files sub-resource + batch jobs + result downloads. */
+  public BatchesAsyncService batches() {
+    return batches;
+  }
+
+  /** Batch chat: queued synchronous discounted inference on the dedicated batch gateway. */
+  public BatchChatAsyncService batchChat() {
+    return batchChat;
+  }
+
+  /** OpenAI-compatible Responses (async): create/get/delete + inputItems + SSE Flowable. */
+  public ResponsesAsyncService responses() {
+    return responses;
+  }
+
+  /** Conversations (async): CRUD + items sub-resource. */
+  public ConversationsAsyncService conversations() {
+    return conversations;
+  }
+
+  /** Anthropic-compatible Messages (async): create + SSE Flowable. */
+  public MessagesAsyncService messages() {
+    return messages;
   }
 
   /**
@@ -202,7 +266,12 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     ClientOptions merged = DashScopeClient.merge(options, overrides);
     Executor derivedExecutor = overrides.getExecutor() != null ? overrides.getExecutor() : executor;
     return new DashScopeAsyncClient(
-        merged, transport.derive(ConfigResolver.resolve(merged)), derivedExecutor, false);
+        merged,
+        transport.derive(ConfigResolver.resolve(merged)),
+        derivedExecutor,
+        false,
+        batchWaitScheduler,
+        false);
   }
 
   @Override
@@ -211,10 +280,24 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     if (c != null) {
       c.close();
     }
+    batches.close();
+    fineTunes.close();
     transport.close();
     if (ownsExecutor && executor instanceof ExecutorService) {
       ((ExecutorService) executor).shutdown();
     }
+    if (ownsScheduler) {
+      batchWaitScheduler.shutdownNow();
+    }
+  }
+
+  static ScheduledExecutorService newBatchWaitScheduler() {
+    return Executors.newSingleThreadScheduledExecutor(
+        r -> {
+          Thread t = new Thread(r, "dashscope-batch-wait-1");
+          t.setDaemon(true);
+          return t;
+        });
   }
 
   static ExecutorService newExecutor(int maxConcurrency) {
@@ -316,7 +399,13 @@ public final class DashScopeAsyncClient implements AutoCloseable {
       if (executor == null) {
         executor = newExecutor(resolved.getMaxRequests());
       }
-      return new DashScopeAsyncClient(built, new HttpTransport(resolved), executor, ownsExecutor);
+      return new DashScopeAsyncClient(
+          built,
+          new HttpTransport(resolved),
+          executor,
+          ownsExecutor,
+          newBatchWaitScheduler(),
+          true);
     }
   }
 }

@@ -123,10 +123,18 @@ class ExamplesDryRunTest {
     add(tests, "VideosGenerate", PKG + "atomic.videos.VideosGenerate");
     add(tests, "FilesManage", PKG + "atomic.files.FilesManage");
     add(tests, "ModelsList", PKG + "atomic.models.ModelsList");
+    add(tests, "ModelsCatalog", PKG + "atomic.models.ModelsCatalog");
+    add(tests, "ModelsRegionDiscovery", PKG + "atomic.models.ModelsRegionDiscovery");
+    add(tests, "ManagementReadOnly", PKG + "atomic.management.ManagementReadOnly");
     add(tests, "FineTunesCreate", PKG + "atomic.finetunes.FineTunesCreate");
     add(tests, "DeploymentsManage", PKG + "atomic.deployments.DeploymentsManage");
     add(tests, "AppsCompletionsCreate", PKG + "atomic.apps.AppsCompletionsCreate");
     add(tests, "DecisionCreate", PKG + "atomic.decision.DecisionCreate");
+    add(tests, "ResponsesMultiTurn", PKG + "atomic.responses.ResponsesMultiTurn");
+    add(tests, "ResponsesFunctionCall", PKG + "atomic.responses.ResponsesFunctionCall");
+    add(tests, "ResponsesStreaming", PKG + "atomic.responses.ResponsesStreaming");
+    add(tests, "ConversationContext", PKG + "atomic.conversations.ConversationContext");
+    add(tests, "MessagesStreaming", PKG + "atomic.messages.MessagesStreaming");
     // 01 atomic: audio.
     add(tests, "AsrWebsocketRecognize", PKG + "atomic.audio.AsrWebsocketRecognize", speechWav);
     add(
@@ -289,6 +297,13 @@ class ExamplesDryRunTest {
     if (name.equals("SandboxAgentChat") || name.equals("SandboxAgentBrowse")) {
       env.put("DASHSCOPE_MODEL_BASE_URL", "https://model.example/v1");
       env.put("DASHSCOPE_MODEL_API_KEY", "dry-model-key");
+    }
+    if (name.equals("ManagementReadOnly")) {
+      // The management plane signs with RAM AK/SK, not the DashScope API key.
+      env.put("ALIBABA_CLOUD_ACCESS_KEY_ID", "ak-dry");
+      env.put("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "sk-dry");
+      env.remove("ALIBABA_CLOUD_SECURITY_TOKEN");
+      env.put("DASHSCOPE_MANAGEMENT_ENDPOINT", server.url("/").toString());
     }
     // Offline tokenizer vocab for TokenizationLocalCount; ignored by every other example.
     env.put("DASHSCOPE_QWEN_VOCAB", qwenVocab);

@@ -59,6 +59,16 @@ ws_ping_interval = 0   # seconds, 0 = off
 
 Without `base_url`, the SDK resolves the endpoint from the region and workspace. To override the native HTTP endpoint, provide the full API root (for example, `https://dashscope.aliyuncs.com/api/v1`); the SDK does not append `/api/v1` to an explicit URL.
 
+### Region policy
+
+`region` and `workspace` must be lowercase DNS labels (`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`).
+With a workspace configured, any safe region label is accepted — new regions work without an SDK
+upgrade; an unknown region logs a warning asking you to verify the workspace/API key belong to it.
+Without a workspace (legacy shared gateway), the region must have a known shared-gateway mapping;
+otherwise resolution fails with a hint to configure a workspace or an explicit `baseUrl`.
+An explicit `baseUrl`/`wsBaseUrl` bypasses the endpoint mapping for that branch (the DNS-label
+check still applies).
+
 ## Per-request overrides
 
 Every resource method has a `(params, RequestOptions)` overload. Null fields inherit the client
