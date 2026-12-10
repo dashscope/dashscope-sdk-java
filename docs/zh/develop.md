@@ -17,6 +17,15 @@ mvn -f examples/pom.xml clean test
 
 示例工程独立构建，先安装同一 checkout 的 SDK 再测试。单个示例的运行命令与干跑边界见[示例中心](examples.md)。
 
+## 类型粒度约定
+
+`types.*` 数据类的文件粒度遵循以下规则（v3.1 起的新模块适用）：
+
+- 仅被单一宿主使用的从属数据类（usage 明细、内容块、错误体等）嵌套为宿主的 `public static` 类，如 `ResponseUsage.InputTokensDetails`、`StoredResponse.Error`、`ConversationItem.ContentPart`。
+- 被多个 service 或包消费的类型保留独立顶层文件，如 `CursorListParams`；参数类一律配嵌套 `Builder`。
+- 无参数的标记工具归入容器类集中声明，如 `ResponseTools.WebSearchTool`。
+- 已发布包冻结：v3.0.0 已发布的 `types.batches`、`types.models` 等保持“一个公共类型一个文件”，不回改嵌套，避免破坏既有用户的 import 路径。两种粒度并存是有意的发布边界，不是遗漏。
+
 ## 预览文档
 
 ```bash

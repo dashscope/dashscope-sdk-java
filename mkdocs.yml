@@ -95,6 +95,9 @@ plugins:
             Audio (TTS/ASR/Realtime): 语音
             Files and Fine-tuning: 文件与微调
             Batches and Batch Chat: Batches 与 Batch Chat
+            Responses: Responses 响应
+            Conversations: Conversations 会话
+            Anthropic Messages: Anthropic Messages 消息
             Management (RAM): 管理面（RAM）
             AgentStudio Guide: AgentStudio
             Sandbox Guide: Sandbox 沙箱
@@ -176,6 +179,9 @@ nav:
           - Audio (TTS/ASR/Realtime): guides/audio.md
           - Files and Fine-tuning: guides/files-finetunes.md
           - Batches and Batch Chat: guides/batches.md
+          - Responses: guides/responses.md
+          - Conversations: guides/conversations.md
+          - Anthropic Messages: guides/messages.md
           - Management (RAM): guides/management.md
           - AgentStudio Guide: guides/agentstudio.md
           - Sandbox Guide: guides/sandbox.md

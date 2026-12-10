@@ -130,6 +130,11 @@ class ExamplesDryRunTest {
     add(tests, "DeploymentsManage", PKG + "atomic.deployments.DeploymentsManage");
     add(tests, "AppsCompletionsCreate", PKG + "atomic.apps.AppsCompletionsCreate");
     add(tests, "DecisionCreate", PKG + "atomic.decision.DecisionCreate");
+    add(tests, "ResponsesMultiTurn", PKG + "atomic.responses.ResponsesMultiTurn");
+    add(tests, "ResponsesFunctionCall", PKG + "atomic.responses.ResponsesFunctionCall");
+    add(tests, "ResponsesStreaming", PKG + "atomic.responses.ResponsesStreaming");
+    add(tests, "ConversationContext", PKG + "atomic.conversations.ConversationContext");
+    add(tests, "MessagesStreaming", PKG + "atomic.messages.MessagesStreaming");
     // 01 atomic: audio.
     add(tests, "AsrWebsocketRecognize", PKG + "atomic.audio.AsrWebsocketRecognize", speechWav);
     add(

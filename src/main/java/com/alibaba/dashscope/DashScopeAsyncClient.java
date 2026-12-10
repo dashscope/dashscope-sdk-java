@@ -14,6 +14,8 @@ import com.alibaba.dashscope.resources.batches.BatchesAsyncService;
 import com.alibaba.dashscope.resources.batches.BatchesService;
 import com.alibaba.dashscope.resources.chat.ChatAsyncService;
 import com.alibaba.dashscope.resources.chat.ChatService;
+import com.alibaba.dashscope.resources.conversations.ConversationsAsyncService;
+import com.alibaba.dashscope.resources.conversations.ConversationsService;
 import com.alibaba.dashscope.resources.decision.DecisionAsyncService;
 import com.alibaba.dashscope.resources.decision.DecisionService;
 import com.alibaba.dashscope.resources.deployments.DeploymentsAsyncService;
@@ -26,12 +28,16 @@ import com.alibaba.dashscope.resources.finetunes.FineTunesAsyncService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
 import com.alibaba.dashscope.resources.images.ImagesAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesService;
+import com.alibaba.dashscope.resources.messages.MessagesAsyncService;
+import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsAsyncService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalAsyncService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
 import com.alibaba.dashscope.resources.rerank.RerankAsyncService;
 import com.alibaba.dashscope.resources.rerank.RerankService;
+import com.alibaba.dashscope.resources.responses.ResponsesAsyncService;
+import com.alibaba.dashscope.resources.responses.ResponsesService;
 import com.alibaba.dashscope.resources.tingwu.TingWuAsyncService;
 import com.alibaba.dashscope.resources.tingwu.TingWuService;
 import com.alibaba.dashscope.resources.tokenization.TokenizationAsyncService;
@@ -83,6 +89,9 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   private final TokenizationAsyncService tokenization;
   private final BatchesAsyncService batches;
   private final BatchChatAsyncService batchChat;
+  private final ResponsesAsyncService responses;
+  private final ConversationsAsyncService conversations;
+  private final MessagesAsyncService messages;
   private final ScheduledExecutorService batchWaitScheduler;
   private final boolean ownsScheduler;
   private volatile AgentStudioClient agentStudio;
@@ -118,6 +127,10 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     this.batches =
         new BatchesAsyncService(new BatchesService(transport), executor, batchWaitScheduler);
     this.batchChat = new BatchChatAsyncService(new BatchChatService(transport), executor);
+    this.responses = new ResponsesAsyncService(new ResponsesService(transport), executor);
+    this.conversations =
+        new ConversationsAsyncService(new ConversationsService(transport), executor);
+    this.messages = new MessagesAsyncService(new MessagesService(transport), executor);
   }
 
   public static Builder builder() {
@@ -199,6 +212,21 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   /** Batch chat: queued synchronous discounted inference on the dedicated batch gateway. */
   public BatchChatAsyncService batchChat() {
     return batchChat;
+  }
+
+  /** OpenAI-compatible Responses (async): create/get/delete + inputItems + SSE Flowable. */
+  public ResponsesAsyncService responses() {
+    return responses;
+  }
+
+  /** Conversations (async): CRUD + items sub-resource. */
+  public ConversationsAsyncService conversations() {
+    return conversations;
+  }
+
+  /** Anthropic-compatible Messages (async): create + SSE Flowable. */
+  public MessagesAsyncService messages() {
+    return messages;
   }
 
   /**

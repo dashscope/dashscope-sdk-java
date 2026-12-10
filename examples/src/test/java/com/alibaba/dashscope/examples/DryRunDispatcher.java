@@ -308,6 +308,60 @@ public final class DryRunDispatcher extends Dispatcher {
               + "\"Data\":{\"Items\":[{\"SeatId\":\"seat-dry\"}],"
               + "\"PageNo\":1,\"PageSize\":20,\"Total\":1}}");
     }
+    // Milestone C: Responses / Conversations / Anthropic Messages (explicit-base paths).
+    if (path.equals("/responses") && "POST".equals(method)) {
+      if (MAPPER.readTree(body).path("stream").asBoolean(false)) {
+        return sse(RESPONSES_SSE);
+      }
+      return json(200, RESPONSE_JSON);
+    }
+    if (path.startsWith("/responses/")) {
+      if (path.endsWith("/input_items")) {
+        return json(200, RESPONSE_INPUT_ITEMS_JSON);
+      }
+      if ("DELETE".equals(method)) {
+        return json(200, "{\"id\":\"resp-dry\",\"deleted\":true}");
+      }
+      return json(200, RESPONSE_JSON);
+    }
+    if (path.equals("/conversations") && "POST".equals(method)) {
+      return json(200, CONVERSATION_JSON);
+    }
+    if (path.startsWith("/conversations/")) {
+      if (path.endsWith("/items")) {
+        return json(200, CONVERSATION_ITEMS_JSON);
+      }
+      if (path.contains("/items/")) {
+        if ("DELETE".equals(method)) {
+          return json(
+              200,
+              "{\"id\":\"item-dry\",\"object\":\"conversation.item.deleted\",\"deleted\":true}");
+        }
+        return json(200, CONVERSATION_ITEM_JSON);
+      }
+      if ("DELETE".equals(method)) {
+        return json(
+            200, "{\"id\":\"conv-dry\",\"object\":\"conversation.deleted\",\"deleted\":true}");
+      }
+      if ("POST".equals(method)) {
+        // update：回显请求 metadata，dry-run 才能验证全量替换语义。
+        JsonNode req = MAPPER.readTree(body);
+        String metadata = req.has("metadata") ? req.get("metadata").toString() : "{}";
+        return json(
+            200,
+            "{\"id\":\"conv-dry\",\"object\":\"conversation\",\"created_at\":1760000000000,"
+                + "\"metadata\":"
+                + metadata
+                + "}");
+      }
+      return json(200, CONVERSATION_JSON);
+    }
+    if (path.equals("/v1/messages") && "POST".equals(method)) {
+      if (MAPPER.readTree(body).path("stream").asBoolean(false)) {
+        return sse(MESSAGES_SSE);
+      }
+      return json(200, MESSAGE_JSON);
+    }
     return json(
         404, "{\"code\":\"NotFound\",\"message\":\"dry-run has no route for " + path + "\"}");
   }
@@ -815,4 +869,54 @@ public final class DryRunDispatcher extends Dispatcher {
           + "\"probabilities\":{\"0\":0.1,\"1\":0.6,\"2\":0.3},"
           + "\"legend\":{\"0\":\"low\",\"1\":\"mid\",\"2\":\"high\"}}},"
           + "\"usage\":{\"input_tokens\":128},\"latency_ms\":35.2,\"request_id\":\"req-dec-1\"}";
+
+  private static final String RESPONSE_JSON =
+      "{\"id\":\"resp-dry\",\"object\":\"response\",\"created_at\":1760000000,"
+          + "\"status\":\"completed\",\"model\":\"qwen-plus\",\"output\":["
+          + "{\"type\":\"function_call\",\"id\":\"fc-dry\",\"call_id\":\"call-dry\","
+          + "\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Hangzhou\\\"}\"},"
+          + "{\"type\":\"message\",\"id\":\"msg-dry\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Sunny,"
+          + " 25C in Hangzhou.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":7}}";
+  private static final String RESPONSES_SSE =
+      "data:"
+          + " {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp-dry\",\"status\":\"in_progress\"}}\n\n"
+          + "data:"
+          + " {\"type\":\"response.output_text.delta\",\"sequence_number\":1,\"delta\":\"你好\"}\n\n"
+          + "data:"
+          + " {\"type\":\"response.output_text.delta\",\"sequence_number\":2,\"delta\":\"世界\"}\n\n"
+          + "data:"
+          + " {\"type\":\"response.completed\",\"sequence_number\":3,\"response\":{\"id\":\"resp-dry\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"你好世界\"}]}]}}\n\n";
+  private static final String RESPONSE_INPUT_ITEMS_JSON =
+      "{\"object\":\"list\",\"id\":\"resp-dry\",\"model\":\"qwen-plus\",\"created_at\":1760000000000,"
+          + "\"data\":[{\"id\":\"msg-dry\",\"type\":\"message\",\"role\":\"user\","
+          + "\"content\":[{\"type\":\"input_text\",\"text\":\"hi\"}]}],"
+          + "\"first_id\":\"msg-dry\",\"last_id\":\"msg-dry\",\"has_more\":false}";
+  private static final String CONVERSATION_JSON =
+      "{\"id\":\"conv-dry\",\"object\":\"conversation\",\"created_at\":1760000000000,"
+          + "\"metadata\":{\"topic\":\"weather\"}}";
+  private static final String CONVERSATION_ITEM_JSON =
+      "{\"id\":\"item-dry\",\"type\":\"message\",\"role\":\"user\",\"status\":\"completed\","
+          + "\"content\":\"Remember: my favorite city is Hangzhou.\"}";
+  private static final String CONVERSATION_ITEMS_JSON =
+      "{\"object\":\"list\",\"data\":[{\"id\":\"item-dry\",\"type\":\"message\",\"role\":\"user\","
+          + "\"status\":\"completed\",\"content\":\"Remember: my favorite city is Hangzhou.\"}],"
+          + "\"first_id\":\"item-dry\",\"last_id\":\"item-dry\",\"has_more\":false}";
+  private static final String MESSAGE_JSON =
+      "{\"id\":\"msg-dry\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"qwen-plus\","
+          + "\"content\":[{\"type\":\"text\",\"text\":\"Hello!\"}],\"stop_reason\":\"end_turn\","
+          + "\"usage\":{\"input_tokens\":10,\"output_tokens\":7}}";
+  private static final String MESSAGES_SSE =
+      "data:"
+          + " {\"type\":\"message_start\",\"message\":{\"id\":\"msg-dry\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"qwen-plus\",\"content\":[],\"usage\":{\"input_tokens\":10}}}\n\n"
+          + "data:"
+          + " {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+          + "data:"
+          + " {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello\"}}\n\n"
+          + "data:"
+          + " {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\""
+          + " world\"}}\n\n"
+          + "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+          + "data:"
+          + " {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":7}}\n\n"
+          + "data: {\"type\":\"message_stop\"}\n\n";
 }

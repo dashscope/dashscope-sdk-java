@@ -8,6 +8,14 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
 
 ## Unreleased
 
+- Responses API (`client.responses()`): create/get/delete, `inputItems().list` cursor pagination,
+  SSE streaming (`ResponsesStream`: text/reasoning deltas, terminal full response), typed tool
+  builders, session-cache header, async twin.
+- Conversations API (`client.conversations()`): CRUD + items sub-resource, metadata validation,
+  cursor pagination, async twin.
+- Anthropic Messages API (`client.messages()`): create + SSE with client-side aggregation
+  (`MessagesStream`/`MessageBuilder`), web-search billing-header injection, `anthropic-version`
+  header, async twin.
 - **Behavior change**: `models().list(pageNo, pageSize, provider, options)` now filters
   **server-side** (previously client-side on the current page only). `totalCount` reflects the
   filtered set; matches on other pages are no longer hidden.

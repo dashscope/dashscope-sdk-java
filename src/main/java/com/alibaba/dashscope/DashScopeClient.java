@@ -9,15 +9,18 @@ import com.alibaba.dashscope.resources.audio.AudioService;
 import com.alibaba.dashscope.resources.batchchat.BatchChatService;
 import com.alibaba.dashscope.resources.batches.BatchesService;
 import com.alibaba.dashscope.resources.chat.ChatService;
+import com.alibaba.dashscope.resources.conversations.ConversationsService;
 import com.alibaba.dashscope.resources.decision.DecisionService;
 import com.alibaba.dashscope.resources.deployments.DeploymentsService;
 import com.alibaba.dashscope.resources.embeddings.EmbeddingService;
 import com.alibaba.dashscope.resources.files.FilesService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
 import com.alibaba.dashscope.resources.images.ImagesService;
+import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
 import com.alibaba.dashscope.resources.rerank.RerankService;
+import com.alibaba.dashscope.resources.responses.ResponsesService;
 import com.alibaba.dashscope.resources.tingwu.TingWuService;
 import com.alibaba.dashscope.resources.tokenization.TokenizationService;
 import com.alibaba.dashscope.resources.videos.VideosService;
@@ -61,6 +64,9 @@ public final class DashScopeClient implements AutoCloseable {
   private final TokenizationService tokenization;
   private final BatchesService batches;
   private final BatchChatService batchChat;
+  private final ResponsesService responses;
+  private final ConversationsService conversations;
+  private final MessagesService messages;
   private volatile AgentStudioClient agentStudio;
 
   private DashScopeClient(ClientOptions options, HttpTransport transport) {
@@ -84,6 +90,9 @@ public final class DashScopeClient implements AutoCloseable {
     this.tokenization = new TokenizationService(transport);
     this.batches = new BatchesService(transport);
     this.batchChat = new BatchChatService(transport);
+    this.responses = new ResponsesService(transport);
+    this.conversations = new ConversationsService(transport);
+    this.messages = new MessagesService(transport);
   }
 
   public static Builder builder() {
@@ -171,6 +180,21 @@ public final class DashScopeClient implements AutoCloseable {
   /** Batch chat: queued synchronous discounted inference on the dedicated batch gateway. */
   public BatchChatService batchChat() {
     return batchChat;
+  }
+
+  /** OpenAI-compatible Responses: create/get/delete + inputItems sub-resource + SSE streaming. */
+  public ResponsesService responses() {
+    return responses;
+  }
+
+  /** Conversations: CRUD + items sub-resource (stored multi-turn context). */
+  public ConversationsService conversations() {
+    return conversations;
+  }
+
+  /** Anthropic-compatible Messages: create + SSE streaming with client-side aggregation. */
+  public MessagesService messages() {
+    return messages;
   }
 
   /**

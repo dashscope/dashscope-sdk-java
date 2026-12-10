@@ -8,6 +8,11 @@
 
 ## 未发布
 
+- Responses API（`client.responses()`）：create/get/delete、`inputItems().list` 游标分页、SSE 流式
+  （`ResponsesStream`：text/reasoning 增量、终态全量响应）、typed 工具 builder、session-cache 头、异步孪生。
+- Conversations API（`client.conversations()`）：CRUD + items 子资源、metadata 校验、游标分页、异步孪生。
+- Anthropic Messages API（`client.messages()`）：create + SSE 客户端聚合（`MessagesStream`/`MessageBuilder`）、
+  web_search 计费标识注入、`anthropic-version` 头、异步孪生。
 - **行为变更**：`models().list(pageNo, pageSize, provider, options)` 现在改为
   **服务端筛选**（此前仅对当前页做客户端筛选）。`totalCount` 反映筛选后的集合；
   其他页上的匹配项不再被隐藏。
