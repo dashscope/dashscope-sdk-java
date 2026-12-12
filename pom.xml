@@ -152,6 +152,23 @@
             <artifactId>jsonschema-generator</artifactId>
             <version>4.31.1</version>
         </dependency>
+        <!-- CMaaS: JSON Canonicalization Scheme for transparency log verification -->
+        <dependency>
+            <groupId>io.github.erdtman</groupId>
+            <artifactId>java-json-canonicalization</artifactId>
+            <version>1.1</version>
+        </dependency>
+        <!-- CMaaS: BouncyCastle for ECDH/ECDSA/attestation crypto -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.80</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>1.80</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -245,6 +262,7 @@
                         <configuration>
                             <sources>
                                 <source>src/test/legacy_2x</source>
+                                <source>examples/02_advanced_engineering/com/alibaba/dashscope/examples/engineering/cmaas</source>
                             </sources>
                         </configuration>
                     </execution>
