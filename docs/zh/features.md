@@ -59,6 +59,7 @@ DashScope Java SDK 是阿里云百炼的类型化、资源式客户端。主要 
 ## SDK 专属能力 { #sdk-specific }
 
 - **请求信封加密：** 在 `RequestOptions` 中为单次 HTTP 请求启用 `enableEncryption(true)`。SDK 自动获取并缓存网关公钥。见[加密通道](guides/configuration.md)。
+- **机密推理（CMaaS）：** 四种共享同一校验流程的接入方式——OkHttp 拦截器 `CmaasInterceptor`、原始协议 JSON 代理 `CmaasProtocolProxy`、自带 HTTP 传输的 `CmaasEngine`、类型化 `com.alibaba.dashscope.cmaas.Client`——提供按会话密钥协商、Intel TDX 证明校验、透明日志与端到端请求体加密。见 [CMaaS](guides/cmaas.md)。
 
 ## 旧版兼容 { #legacy }
 

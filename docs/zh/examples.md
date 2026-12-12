@@ -47,6 +47,7 @@ mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 | 本地或远程统计 Token | `atomic.chat.TokenizationLocalCount`、`atomic.chat.TokenizationCount` | [分词器](guides/tokenization.md) |
 | 调用应用或获取结构化决策 | `atomic.apps.AppsCompletionsCreate`、`atomic.decision.DecisionCreate` | [应用源码](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/apps/AppsCompletionsCreate.java)、[决策源码](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/decision/DecisionCreate.java) |
 | 运行托管智能体并消费会话事件 | `recipes.agentstudio.AgentStudioQuickStart` | [AgentStudio](guides/agentstudio.md) |
+| 运行带 TEE 证明的机密推理（CMaaS）——拦截器、原始协议 JSON、自带 HTTP、本地网关或类型化客户端 | `engineering.cmaas.CmaasInterceptorUsage`、`CmaasProtocolProxyUsage`、`CmaasEngineUsage`、`CmaasGatewayServer`、`CmaasClientUsage` | [CMaaS](guides/cmaas.md) |
 
 ## 从一次调用走向完整应用
 
