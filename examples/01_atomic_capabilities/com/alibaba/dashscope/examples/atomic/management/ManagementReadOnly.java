@@ -32,13 +32,15 @@ public final class ManagementReadOnly {
     String region = System.getenv().getOrDefault("DASHSCOPE_MANAGEMENT_REGION", "cn-beijing");
     String endpoint = System.getenv("DASHSCOPE_MANAGEMENT_ENDPOINT");
 
-    try (ManagementClient client = configure(ManagementClient.builder(), region, endpoint).build()) {
+    try (ManagementClient client =
+        configure(ManagementClient.builder(), region, endpoint).build()) {
       // Walk every workspace page via nextToken pagination.
       System.out.println("----- list workspaces -----");
       int workspaces = 0;
       for (TokenPage<Workspace> page : client.workspaces().list().iterPages()) {
         for (Workspace ws : page) {
-          System.out.println("workspace: " + ws.getWorkspaceId() + " (" + ws.getWorkspaceName() + ")");
+          System.out.println(
+              "workspace: " + ws.getWorkspaceId() + " (" + ws.getWorkspaceName() + ")");
           workspaces++;
         }
       }
@@ -58,7 +60,8 @@ public final class ManagementReadOnly {
       }
       if (!keys.getItems().isEmpty()) {
         ApiKey key = client.apiKeys().get(keys.getItems().get(0).getApiKeyId());
-        System.out.println("get apiKey: " + key.getApiKeyId() + " value=" + key.getApiKeyValue().masked());
+        System.out.println(
+            "get apiKey: " + key.getApiKeyId() + " value=" + key.getApiKeyValue().masked());
       }
 
       // Billing overview for the current month.

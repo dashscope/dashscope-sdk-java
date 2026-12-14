@@ -9,8 +9,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 /**
  * Web-search billing identifier injection (spec §4.2). Server-side web search only fires when the
  * system prompt carries {@link #WEB_SEARCH_BILLING_HEADER}; the SDK injects it when a web_search
- * server tool is declared (a caller-provided marker wins). Mirrors the Python protocols.anthropic
- * helpers so both Anthropic paths behave identically.
+ * server tool is declared (a caller-provided marker wins). Shared by every Anthropic-compatible
+ * path so they behave identically.
  */
 public final class AnthropicBilling {
   public static final String WEB_SEARCH_BILLING_HEADER =

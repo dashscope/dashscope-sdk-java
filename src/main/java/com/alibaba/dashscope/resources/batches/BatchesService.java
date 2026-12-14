@@ -123,7 +123,9 @@ public final class BatchesService {
     if (p.getAfter() != null) {
       query.put("after", p.getAfter());
     }
-    query.put("limit", String.valueOf(p.getLimit()));
+    if (p.getLimit() != null) {
+      query.put("limit", String.valueOf(p.getLimit()));
+    }
     if (p.getDsName() != null) {
       query.put("ds_name", p.getDsName());
     }

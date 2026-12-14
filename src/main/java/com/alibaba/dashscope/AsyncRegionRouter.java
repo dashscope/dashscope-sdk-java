@@ -91,7 +91,7 @@ public final class AsyncRegionRouter {
                                   return new RegionModelInfo(
                                       region, false, null, de.getCode() + ": " + de.getMessage());
                                 }
-                                throw new CompletionException(cause); // 非 SDK 错误不吞
+                                throw new CompletionException(cause); // non-SDK errors propagate
                               }
                               return new RegionModelInfo(region, entry != null, entry, null);
                             })

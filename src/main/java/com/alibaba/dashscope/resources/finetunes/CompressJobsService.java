@@ -386,10 +386,24 @@ public final class CompressJobsService {
   }
 
   private static JobStatus toStatus(ResponseEnvelope envelope) {
-    ObjectNode flat = JsonSupport.flattenEnvelope(envelope.getBody());
+    ObjectNode flat = JsonSupport.flattenEnvelope(normalizeStatusReceipt(envelope.getBody()));
     JobStatus status = JsonSupport.mapper().convertValue(flat, JobStatus.class);
     CompressSupport.fillFromFlat(status, flat, envelope);
     return status;
+  }
+
+  /**
+   * cancel/delete may answer with a bare-string receipt ({@code "output": "success"}) instead of
+   * the documented {@code {"status": ...}} object; wrap it so both wire shapes parse.
+   */
+  private static JsonNode normalizeStatusReceipt(JsonNode body) {
+    JsonNode output = body == null ? null : body.get("output");
+    if (output == null || !output.isTextual()) {
+      return body;
+    }
+    ObjectNode copy = ((ObjectNode) body).deepCopy();
+    copy.putObject("output").put("status", output.textValue());
+    return copy;
   }
 
   private static String logsText(JsonNode logs) {

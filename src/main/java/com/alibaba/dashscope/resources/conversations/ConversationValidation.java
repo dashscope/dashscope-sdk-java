@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Client-side validation + body assembly for Conversations (spec §3.2, mirrors the Python oracle).
- * Public static utilities so tests and sibling services can reuse them.
+ * Client-side validation + body assembly for Conversations (spec §3.2). Public static utilities so
+ * tests and sibling services can reuse them.
  */
 public final class ConversationValidation {
   private ConversationValidation() {}
@@ -56,7 +56,7 @@ public final class ConversationValidation {
     return array;
   }
 
-  /** Create body: metadata/items both optional; an empty items list is never sent (Python). */
+  /** Create body: metadata/items both optional; an empty items list is never sent. */
   public static ObjectNode buildCreateBody(Map<String, String> metadata, List<Object> items) {
     ObjectNode body = JsonSupport.mapper().createObjectNode();
     if (metadata != null) {

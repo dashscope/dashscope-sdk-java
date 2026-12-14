@@ -347,6 +347,27 @@ class CompressMockTest {
     assertEquals("/fine-tunes/compress/jobs/cj-1", request.getPath());
   }
 
+  // Captured from the live service (2026-12-09): cancel/delete answer with a bare-string
+  // output instead of the documented {"status": ...} object.
+  private static final String LIVE_STATUS_RECEIPT =
+      "{\"request_id\":\"e2d11324-3da1-90b0-b7c0-34a17996e49d\",\"output\":\"success\"}";
+
+  @Test
+  void cancelAcceptsLiveBareStringReceipt() throws Exception {
+    server.enqueue(okJson(LIVE_STATUS_RECEIPT));
+    JobStatus status = client.fineTunes().compress().jobs().cancel("cj-1");
+    assertEquals("success", status.getStatus());
+    assertEquals("e2d11324-3da1-90b0-b7c0-34a17996e49d", status.getRequestId());
+  }
+
+  @Test
+  void deleteAcceptsLiveBareStringReceipt() throws Exception {
+    server.enqueue(okJson(LIVE_STATUS_RECEIPT));
+    JobStatus status = client.fineTunes().compress().jobs().delete("cj-1");
+    assertEquals("success", status.getStatus());
+    assertEquals("e2d11324-3da1-90b0-b7c0-34a17996e49d", status.getRequestId());
+  }
+
   @Test
   void businessErrorEnvelopeWhenRaiseOnErrorFalse() throws Exception {
     try (DashScopeClient compat =

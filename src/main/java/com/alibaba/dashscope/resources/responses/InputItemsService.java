@@ -2,16 +2,13 @@
 package com.alibaba.dashscope.resources.responses;
 
 import com.alibaba.dashscope.RequestOptions;
-import com.alibaba.dashscope.resources.AsyncFutures;
 import com.alibaba.dashscope.shared.CompatibleModeSupport;
 import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
-import com.alibaba.dashscope.types.common.AsyncCursorPage;
 import com.alibaba.dashscope.types.common.CursorListParams;
 import com.alibaba.dashscope.types.common.CursorPage;
-import com.alibaba.dashscope.types.responses.AsyncInputItemList;
 import com.alibaba.dashscope.types.responses.InputItem;
 import com.alibaba.dashscope.types.responses.InputItemList;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,7 +16,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ForkJoinPool;
 
 /** {@code responses.inputItems} sub-resource: GET /responses/{id}/input_items (spec §2.4). */
 public final class InputItemsService {
@@ -45,28 +41,6 @@ public final class InputItemsService {
     return fetchList(id, p.toQuery(), opts);
   }
 
-  public AsyncInputItemList listAsync(String responseId) {
-    return listAsync(responseId, null, RequestOptions.NONE);
-  }
-
-  public AsyncInputItemList listAsync(String responseId, CursorListParams params) {
-    return listAsync(responseId, params, RequestOptions.NONE);
-  }
-
-  /**
-   * Same fetch/parse as {@link #list}, wrapped as an {@link AsyncCursorPage}. The initial fetch
-   * runs on the calling thread (the async resource tree offloads it onto the client executor);
-   * recursive cross-page fetches run on the common pool so nextPageAsync never blocks its caller.
-   */
-  public AsyncInputItemList listAsync(
-      String responseId, CursorListParams params, RequestOptions options) {
-    RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    String id = ResourceIds.encodePathId(responseId, "response_id");
-    CursorListParams p = params == null ? CursorListParams.builder().build() : params;
-    p.validate();
-    return fetchListAsync(id, p.toQuery(), opts);
-  }
-
   private InputItemList fetchList(
       String encodedId, Map<String, String> query, RequestOptions options) {
     ResponseEnvelope envelope = get(encodedId, query, options);
@@ -88,37 +62,6 @@ public final class InputItemsService {
             parsed.model,
             parsed.createdAt,
             cursor -> fetchList(encodedId, withAfter(query, cursor), options));
-    ResponsesService.fillEnvelope(list, envelope);
-    return list;
-  }
-
-  private AsyncInputItemList fetchListAsync(
-      String encodedId, Map<String, String> query, RequestOptions options) {
-    ResponseEnvelope envelope = get(encodedId, query, options);
-    ParsedPage parsed = parse(envelope);
-    AsyncCursorPage<InputItem> page =
-        new AsyncCursorPage<>(
-            parsed.items,
-            parsed.hasMore,
-            parsed.object,
-            parsed.firstId,
-            parsed.lastId,
-            cursor ->
-                AsyncFutures.supplyAsync(
-                    () -> fetchListAsync(encodedId, withAfter(query, cursor), options).getPage(),
-                    ForkJoinPool.commonPool()),
-            InputItem::getId);
-    ResponsesService.fillEnvelope(page, envelope);
-    AsyncInputItemList list =
-        new AsyncInputItemList(
-            page,
-            parsed.parentId,
-            parsed.model,
-            parsed.createdAt,
-            cursor ->
-                AsyncFutures.supplyAsync(
-                    () -> fetchListAsync(encodedId, withAfter(query, cursor), options),
-                    ForkJoinPool.commonPool()));
     ResponsesService.fillEnvelope(list, envelope);
     return list;
   }
@@ -152,11 +95,11 @@ public final class InputItemsService {
 
   private static Map<String, String> withAfter(Map<String, String> query, String cursor) {
     Map<String, String> next = new LinkedHashMap<>(query);
-    next.put("after", cursor); // 原始游标；query 编码由传输层完成，绝不预编码
+    next.put("after", cursor); // Raw cursor; the transport owns query encoding, never pre-encode
     return next;
   }
 
-  /** Shared parse result for the sync/async wrappers. */
+  /** Parsed page fields shared by the {@link CursorPage} and {@link InputItemList} wrappers. */
   private static final class ParsedPage {
     final List<InputItem> items = new ArrayList<>();
     boolean hasMore;

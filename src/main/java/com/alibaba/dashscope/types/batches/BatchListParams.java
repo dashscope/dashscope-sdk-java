@@ -5,8 +5,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Batch list parameters (spec §3.5): limit bound is 1..100 (default 20, distinct from the files
- * bound); input_file_ids accepts a CSV string or a list (≤20) and goes on the wire as a CSV join.
+ * Batch list parameters (spec §3.5): limit bound is 1..100 and stays null when unset so the server
+ * default (20) applies; input_file_ids accepts a CSV string or a list (≤20) and goes on the wire as
+ * a CSV join.
  */
 public final class BatchListParams {
   private final String after;
@@ -19,7 +20,7 @@ public final class BatchListParams {
 
   private BatchListParams(Builder b) {
     this.after = b.after;
-    this.limit = b.limit == null ? Integer.valueOf(20) : b.limit;
+    this.limit = b.limit;
     this.dsName = b.dsName;
     this.inputFileIds = b.inputFileIds;
     this.status = b.status;

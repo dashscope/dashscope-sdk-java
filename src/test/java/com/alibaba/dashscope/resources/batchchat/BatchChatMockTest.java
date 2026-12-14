@@ -68,6 +68,21 @@ class BatchChatMockTest {
     server.shutdown();
   }
 
+  @Test
+  void blankModelRejectedBeforeAnyRequest() throws Exception {
+    // A queued response keeps the pre-fix behaviour observable as an assertion failure, not a
+    // 3600s read timeout: without the guard the request goes out and is answered.
+    server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"choices\":[]}"));
+    ChatCompletionCreateParams blank =
+        ChatCompletionCreateParams.builder()
+            .model("   ")
+            .messages(Collections.singletonList(Message.user("hello")))
+            .build();
+    assertThrows(
+        IllegalArgumentException.class, () -> client.batchChat().completions().create(blank));
+    assertEquals(0, server.getRequestCount());
+  }
+
   private static ChatCompletionCreateParams params() {
     return ChatCompletionCreateParams.builder()
         .model("qwen-plus")

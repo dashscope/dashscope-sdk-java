@@ -314,6 +314,7 @@ class CompressWaitMockTest {
     Thread.sleep(150); // let the first polls land
     asyncJobs.close();
     assertThrows(ExecutionException.class, () -> pending.get(5, TimeUnit.SECONDS));
+    Thread.sleep(150); // a poll already in flight when close() ran may still land; let it settle
     int settled = server.getRequestCount();
     Thread.sleep(200);
     assertEquals(settled, server.getRequestCount()); // chain stopped, no further polls
@@ -328,6 +329,7 @@ class CompressWaitMockTest {
         asyncJobs.wait("cj-1", Duration.ofSeconds(30), RequestOptions.NONE);
     Thread.sleep(150);
     pending.cancel(true);
+    Thread.sleep(150); // a poll already in flight when cancel() ran may still land; let it settle
     int settled = server.getRequestCount();
     Thread.sleep(200);
     assertEquals(settled, server.getRequestCount());

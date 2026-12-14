@@ -52,7 +52,7 @@ public final class ConfigResolver {
     return label != null && SAFE_LABEL.matcher(label).matches();
   }
 
-  // 测试 seam：未知地域警告出口（生产恒为 log::warn）。
+  // Test seam for the unknown-region warning sink (production always uses log::warn).
   static volatile Consumer<String> regionWarner = log::warn;
 
   /**

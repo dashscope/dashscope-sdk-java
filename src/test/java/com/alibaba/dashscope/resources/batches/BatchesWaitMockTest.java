@@ -235,7 +235,8 @@ class BatchesWaitMockTest {
     AsyncCursorPage<Batch> next = page.nextPageAsync().get(10, TimeUnit.SECONDS);
     assertEquals("b2", next.getData().get(0).getId());
     assertFalse(next.hasNextPage());
-    assertTrue(server.takeRequest(5, TimeUnit.SECONDS).getPath().contains("/batches?"));
+    // No list params → no query string at all (unset limit is left to the server default).
+    assertEquals("/batches", server.takeRequest(5, TimeUnit.SECONDS).getPath());
     assertTrue(server.takeRequest(5, TimeUnit.SECONDS).getPath().contains("after=b1"));
   }
 

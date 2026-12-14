@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.alibaba.dashscope.DashScopeAsyncClient;
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.types.common.CursorListParams;
 import com.alibaba.dashscope.types.responses.AsyncInputItemList;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -178,7 +180,49 @@ class InputItemsMockTest {
             .setResponseCode(200)
             .setHeader("x-request-id", "req-a1")
             .setBody("{\"data\":[],\"has_more\":false}"));
-    AsyncInputItemList async = client.responses().inputItems().listAsync("resp_1");
-    assertEquals("req-a1", async.getPage().getRequestId());
+    try (DashScopeAsyncClient async = asyncClient(r -> r.run())) {
+      AsyncInputItemList page =
+          async.responses().inputItems().list("resp_1").get(5, TimeUnit.SECONDS);
+      assertEquals("req-a1", page.getPage().getRequestId());
+    }
+  }
+
+  /** The counting executor runs inline; every SDK-offloaded task must pass through it. */
+  private DashScopeAsyncClient asyncClient(java.util.concurrent.Executor executor)
+      throws IOException {
+    return DashScopeAsyncClient.builder()
+        .apiKey("test-key")
+        .baseUrl(server.url("/").toString())
+        .maxRetries(0)
+        .executor(executor)
+        .build();
+  }
+
+  @Test
+  void asyncNextPageRunsOnClientExecutor() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("x-request-id", "req-a1")
+            .setBody("{\"data\":[{\"id\":\"msg_1\"}],\"last_id\":\"msg_1\",\"has_more\":true}"));
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("x-request-id", "req-a2")
+            .setBody("{\"data\":[],\"has_more\":false}"));
+    AtomicInteger executions = new AtomicInteger();
+    try (DashScopeAsyncClient async =
+        asyncClient(
+            command -> {
+              executions.incrementAndGet();
+              command.run();
+            })) {
+      AsyncInputItemList first =
+          async.responses().inputItems().list("resp_1").get(5, TimeUnit.SECONDS);
+      AsyncInputItemList second = first.nextPageAsync().get(5, TimeUnit.SECONDS);
+      assertEquals("req-a2", second.getPage().getRequestId());
+      assertFalse(second.isHasMore());
+    }
+    assertEquals(2, executions.get());
   }
 }

@@ -25,7 +25,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -257,8 +259,11 @@ class ConversationsMockTest {
             .setResponseCode(200)
             .setHeader("x-request-id", "req-a1")
             .setBody("{\"data\":[],\"has_more\":false}"));
-    AsyncConversationItemList async = client.conversations().items().listAsync("conv_1");
-    assertEquals("req-a1", async.getPage().getRequestId());
+    try (DashScopeAsyncClient async = asyncClient(command -> command.run())) {
+      AsyncConversationItemList page =
+          async.conversations().items().list("conv_1").get(5, TimeUnit.SECONDS);
+      assertEquals("req-a1", page.getPage().getRequestId());
+    }
   }
 
   @Test
@@ -327,5 +332,62 @@ class ConversationsMockTest {
       assertEquals(1, listed.getData().size());
       assertFalse(listed.hasNextPage());
     }
+  }
+
+  private DashScopeAsyncClient asyncClient(Executor executor) throws IOException {
+    return DashScopeAsyncClient.builder()
+        .apiKey("test-key")
+        .baseUrl(server.url("/").toString())
+        .maxRetries(0)
+        .executor(executor)
+        .build();
+  }
+
+  /** The counting executor runs inline; every SDK-offloaded task must pass through it. */
+  private static Executor countingExecutor(AtomicInteger executions) {
+    return command -> {
+      executions.incrementAndGet();
+      command.run();
+    };
+  }
+
+  private static final String ITEMS_PAGE_1 =
+      "{\"object\":\"list\",\"data\":[{\"id\":\"item_1\",\"type\":\"message\","
+          + "\"role\":\"user\",\"content\":\"hi\"}],\"last_id\":\"item_1\",\"has_more\":true}";
+  private static final String ITEMS_PAGE_2 = "{\"object\":\"list\",\"data\":[],\"has_more\":false}";
+
+  @Test
+  void asyncItemsListNextPageRunsOnClientExecutor() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(ITEMS_PAGE_1));
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(ITEMS_PAGE_2));
+    AtomicInteger executions = new AtomicInteger();
+    try (DashScopeAsyncClient async = asyncClient(countingExecutor(executions))) {
+      AsyncConversationItemList first =
+          async.conversations().items().list("conv_1").get(5, TimeUnit.SECONDS);
+      AsyncConversationItemList second = first.nextPageAsync().get(5, TimeUnit.SECONDS);
+      assertFalse(second.isHasMore());
+    }
+    assertEquals(2, executions.get());
+    server.takeRequest(5, TimeUnit.SECONDS);
+    assertTrue(server.takeRequest(5, TimeUnit.SECONDS).getPath().contains("after=item_1"));
+  }
+
+  @Test
+  void asyncItemsCreateNextPageRunsOnClientExecutor() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(ITEMS_PAGE_1));
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(ITEMS_PAGE_2));
+    AtomicInteger executions = new AtomicInteger();
+    Map<String, Object> item = new LinkedHashMap<>();
+    item.put("role", "user");
+    try (DashScopeAsyncClient async = asyncClient(countingExecutor(executions))) {
+      AsyncConversationItemList created =
+          async
+              .conversations()
+              .items()
+              .create("conv_1", Collections.singletonList(item))
+              .get(5, TimeUnit.SECONDS);
+      assertFalse(created.nextPageAsync().get(5, TimeUnit.SECONDS).isHasMore());
+    }
+    assertEquals(2, executions.get());
   }
 }

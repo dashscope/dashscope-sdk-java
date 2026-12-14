@@ -17,9 +17,9 @@ import java.util.TreeSet;
  * Anthropic streams carry no terminal full-message event: message_start seeds the skeleton,
  * content_block_start opens a block, content_block_delta appends text/thinking/signature or
  * tool-input JSON fragments, message_delta supplies stop_reason + usage, message_stop ends it.
- * Usage merges by wire field presence (Python exclude_unset): a message_delta carrying only
- * output_tokens never zeroes the message_start input/cache counters. Standalone and unit-testable;
- * feed raw frames, then {@link #build()}.
+ * Usage merges by wire field presence: a message_delta carrying only output_tokens never zeroes the
+ * message_start input/cache counters. Standalone and unit-testable; feed raw frames, then {@link
+ * #build()}.
  */
 public final class MessageBuilder {
   private final ObjectNode skeleton = JsonSupport.mapper().createObjectNode();
@@ -174,7 +174,7 @@ public final class MessageBuilder {
     mergeUsage(event.path("usage"));
   }
 
-  /** Field-presence merge = Python exclude_unset: absent counters are never written as zero. */
+  /** Field-presence merge: absent counters are never written as zero. */
   private void mergeUsage(JsonNode incoming) {
     if (!incoming.isObject()) {
       return;

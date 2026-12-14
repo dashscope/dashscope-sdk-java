@@ -10,8 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A stored conversation (spec §3). {@code createdAt} is Unix <b>milliseconds</b> per the Python
- * oracle (the DingTalk doc says seconds — see spec appendix A for the divergence).
+ * A stored conversation (spec §3). {@code createdAt} is Unix <b>milliseconds</b> on the wire (the
+ * design doc says seconds — see spec appendix A for the divergence).
  */
 public final class Conversation extends ResponseBase {
   private String id;
@@ -32,7 +32,7 @@ public final class Conversation extends ResponseBase {
     return object;
   }
 
-  /** Unix milliseconds (Python oracle; the design doc's "seconds" is a doc erratum). */
+  /** Unix milliseconds on the wire (the design doc's "seconds" is a doc erratum). */
   public Long getCreatedAt() {
     return createdAt;
   }

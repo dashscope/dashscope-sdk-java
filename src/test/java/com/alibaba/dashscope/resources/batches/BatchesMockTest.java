@@ -183,6 +183,14 @@ class BatchesMockTest {
   }
 
   @Test
+  void listOmitsLimitWhenUnsetSoServerDefaultApplies() throws Exception {
+    server.enqueue(okJson("{\"object\":\"list\",\"data\":[],\"has_more\":false}"));
+    client.batches().list(BatchListParams.builder().build());
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertFalse(request.getPath().contains("limit="), request.getPath());
+  }
+
+  @Test
   void cancelIsPostWithoutBody() throws Exception {
     server.enqueue(okJson("{\"id\":\"batch_1\",\"status\":\"cancelling\"}"));
     Batch batch = client.batches().cancel("batch_1");

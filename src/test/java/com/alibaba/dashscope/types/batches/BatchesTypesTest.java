@@ -4,6 +4,7 @@ package com.alibaba.dashscope.types.batches;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -174,7 +175,7 @@ class BatchesTypesTest {
   @Test
   void listParamsCsvFormsAndDefaults() {
     BatchListParams p = BatchListParams.builder().build();
-    assertEquals(Integer.valueOf(20), p.getLimit());
+    assertNull(p.getLimit(), "unset limit stays null so the server default applies");
     BatchListParams csv =
         BatchListParams.builder().inputFileIds("file-1,file-2").status("completed,failed").build();
     assertEquals("file-1,file-2", csv.getInputFileIds());

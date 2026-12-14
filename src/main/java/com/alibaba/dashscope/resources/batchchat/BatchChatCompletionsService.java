@@ -83,9 +83,13 @@ public final class BatchChatCompletionsService {
 
   /** OpenAI flat body (spec §7); stream settings are ignored — batch chat is never streaming. */
   static ObjectNode buildBody(ChatCompletionCreateParams params) {
+    String model = params.getModel();
+    if (model == null || model.trim().isEmpty()) {
+      throw new IllegalArgumentException("model must be a non-empty string");
+    }
     ObjectMapper mapper = JsonSupport.mapper();
     ObjectNode root = mapper.createObjectNode();
-    root.put("model", params.getModel());
+    root.put("model", model);
     root.set("messages", mapper.valueToTree(params.getMessages()));
     putIfNotNull(root, "temperature", params.getTemperature());
     putIfNotNull(root, "top_p", params.getTopP());
