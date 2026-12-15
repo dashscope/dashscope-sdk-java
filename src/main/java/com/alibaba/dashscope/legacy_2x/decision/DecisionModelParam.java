@@ -39,8 +39,7 @@ public class DecisionModelParam extends FlattenHalfDuplexParamBase {
     /**
      * @deprecated Use {@link #DECISION_MODEL}. The preview model was retired on December 14, 2026.
      */
-    @Deprecated
-    public static final String DECISION_MODEL_PREVIEW = DECISION_MODEL;
+    @Deprecated public static final String DECISION_MODEL_PREVIEW = DECISION_MODEL;
 
     private Models() {}
   }
