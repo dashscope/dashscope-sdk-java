@@ -6,6 +6,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.ApiConnectionException;
 import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.examples.ExampleSupport;
+import com.alibaba.dashscope.legacy_2x.decision.DecisionModelParam;
 import com.alibaba.dashscope.types.common.Usage;
 import com.alibaba.dashscope.types.decision.DecisionAnswer;
 import com.alibaba.dashscope.types.decision.DecisionCreateParams;
@@ -59,7 +60,8 @@ import java.util.Set;
 public final class TicketTriageHarness {
 
   // ---- configuration (override via env) ----
-  private static final String DECISION_MODEL = envOr("DASHSCOPE_MODEL", "decision-model");
+  private static final String DECISION_MODEL =
+      envOr("DASHSCOPE_MODEL", DecisionModelParam.Models.DECISION_MODEL);
   private static final boolean LIVE = "1".equals(System.getenv("TRIAGE_HARNESS_LIVE"));
 
   // Policy thresholds: business decisions owned by the harness, not by the model. Tune them from

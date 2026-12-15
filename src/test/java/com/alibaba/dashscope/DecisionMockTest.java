@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.errors.BadRequestException;
+import com.alibaba.dashscope.legacy_2x.decision.DecisionModelParam;
 import com.alibaba.dashscope.types.decision.DecisionAnswer;
 import com.alibaba.dashscope.types.decision.DecisionCreateParams;
 import com.alibaba.dashscope.types.decision.DecisionQuestion;
@@ -86,7 +87,7 @@ class DecisionMockTest {
     questions.put(
         "severity", DecisionQuestion.score("How severe?", Arrays.asList("low", "mid", "high")));
     return DecisionCreateParams.builder()
-        .model("decision-model")
+        .model(DecisionModelParam.Models.DECISION_MODEL)
         .state(Collections.singletonMap("ticket_id", "T-1001"))
         .questions(questions)
         .build();
@@ -165,7 +166,7 @@ class DecisionMockTest {
         .decision()
         .create(
             DecisionCreateParams.builder()
-                .model("decision-model")
+                .model(DecisionModelParam.Models.DECISION_MODEL)
                 .state("这是一段自由文本")
                 .questions(
                     Collections.singletonMap("ok", DecisionQuestion.noul("Is this acceptable?")))
@@ -185,7 +186,7 @@ class DecisionMockTest {
         .decision()
         .create(
             DecisionCreateParams.builder()
-                .model("decision-model")
+                .model(DecisionModelParam.Models.DECISION_MODEL)
                 .state("s")
                 .questions(Collections.singletonMap("q", DecisionQuestion.raw(wire)))
                 .build());
@@ -306,7 +307,7 @@ class DecisionMockTest {
               .decision()
               .create(
                   DecisionCreateParams.builder()
-                      .model("decision-model")
+                      .model(DecisionModelParam.Models.DECISION_MODEL)
                       .state("s")
                       .questions(questionsOk())
                       .build())

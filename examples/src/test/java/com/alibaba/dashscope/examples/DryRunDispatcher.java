@@ -1,6 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.examples;
 
+import com.alibaba.dashscope.legacy_2x.decision.DecisionModelParam;
 import com.alibaba.dashscope.transport.EncryptionUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -738,7 +739,9 @@ public final class DryRunDispatcher extends Dispatcher {
           + "\"request_id\":\"req-app-1\"}";
 
   private static final String DECISION_JSON =
-      "{\"model\":\"decision-model\",\"answers\":{"
+      "{\"model\":\""
+          + DecisionModelParam.Models.DECISION_MODEL
+          + "\",\"answers\":{"
           + "\"department\":{\"type\":\"choice\",\"choice\":\"technical\",\"confidence\":0.87,"
           + "\"probabilities\":{\"billing\":0.13,\"technical\":0.87}},"
           + "\"escalate\":{\"type\":\"noul\",\"noul\":0.05},"
