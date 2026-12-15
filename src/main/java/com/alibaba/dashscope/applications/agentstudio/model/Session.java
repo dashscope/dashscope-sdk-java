@@ -3,6 +3,7 @@ package com.alibaba.dashscope.applications.agentstudio.model;
 
 import com.alibaba.dashscope.applications.agentstudio.common.FlattenResultBase;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ModelConfig;
+import com.alibaba.dashscope.applications.agentstudio.model.Configs.MultiAgentConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.gson.JsonObject;
@@ -34,6 +35,9 @@ public class Session extends FlattenResultBase {
 
   @JsonProperty("stop_reason")
   private StopReason stopReason;
+
+  @JsonProperty("capabilities")
+  private SessionCapabilities capabilities;
 
   @JsonProperty("resources")
   private List<JsonObject> resources;
@@ -100,6 +104,29 @@ public class Session extends FlattenResultBase {
 
     @JsonProperty("tools")
     private List<ToolConfig> tools;
+
+    @JsonProperty("multiagent")
+    private MultiAgentConfig multiagent;
+  }
+
+  /** Frozen runtime capabilities snapshot on a Session. */
+  @Data
+  public static class SessionCapabilities {
+    @JsonProperty("advisor")
+    private AdvisorCapability advisor;
+  }
+
+  /** Frozen Advisor capability state on a Session. */
+  @Data
+  public static class AdvisorCapability {
+    @JsonProperty("configured")
+    private Boolean configured;
+
+    @JsonProperty("enabled")
+    private Boolean enabled;
+
+    @JsonProperty("reason")
+    private String reason;
   }
 
   @Data
