@@ -524,7 +524,7 @@ public class Main {
     questions.put("severity", DecisionQuestion.score("这个问题有多严重？", levels));
 
     DecisionModelParam param = DecisionModelParam.builder()
-        .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+        .model(DecisionModelParam.Models.DECISION_MODEL)
         .state(state)
         .questions(questions)
         .build();

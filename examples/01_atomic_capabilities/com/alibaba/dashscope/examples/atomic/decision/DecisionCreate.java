@@ -22,7 +22,7 @@ import java.util.Map;
 public final class DecisionCreate {
 
   public static void main(String[] args) throws Exception {
-    String model = System.getenv().getOrDefault("DASHSCOPE_MODEL", "decision-model-preview");
+    String model = System.getenv().getOrDefault("DASHSCOPE_MODEL", "decision-model");
 
     // The business state under decision: free text, a dialogue, or a structured object like
     // this support ticket.

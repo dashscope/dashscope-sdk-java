@@ -738,7 +738,7 @@ public final class DryRunDispatcher extends Dispatcher {
           + "\"request_id\":\"req-app-1\"}";
 
   private static final String DECISION_JSON =
-      "{\"model\":\"decision-model-preview\",\"answers\":{"
+      "{\"model\":\"decision-model\",\"answers\":{"
           + "\"department\":{\"type\":\"choice\",\"choice\":\"technical\",\"confidence\":0.87,"
           + "\"probabilities\":{\"billing\":0.13,\"technical\":0.87}},"
           + "\"escalate\":{\"type\":\"noul\",\"noul\":0.05},"
