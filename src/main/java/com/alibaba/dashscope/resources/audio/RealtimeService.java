@@ -4,7 +4,11 @@ package com.alibaba.dashscope.resources.audio;
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.shared.EnvNames;
 import com.alibaba.dashscope.transport.HttpTransport;
+import com.alibaba.dashscope.transport.RawResponse;
 import com.alibaba.dashscope.types.audio.RealtimeParams;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import okhttp3.HttpUrl;
 
 /**
@@ -18,6 +22,7 @@ import okhttp3.HttpUrl;
  */
 public final class RealtimeService {
   private static final String REALTIME_PATH = "/api-ws/v1/realtime";
+  private static final String WEBRTC_SIGNALING_PATH = "/webrtc/realtime";
 
   private final HttpTransport transport;
 
@@ -35,6 +40,41 @@ public final class RealtimeService {
       throw new IllegalArgumentException("params must not be null");
     }
     return new RealtimeSession(transport, resolveUrl(params), params, options);
+  }
+
+  /**
+   * Server-side WebRTC signaling helper: forwards the Offer SDP to the realtime gateway and returns
+   * the Answer SDP verbatim. The long-lived API key stays on this server; the browser never sees
+   * it. This is a stateless HTTP exchange — RTC connection setup, media tracks and DataChannel
+   * events remain the client SDK's responsibility.
+   */
+  public String exchangeSdp(String model, String offerSdp) {
+    return exchangeSdp(model, offerSdp, RequestOptions.NONE);
+  }
+
+  public String exchangeSdp(String model, String offerSdp, RequestOptions options) {
+    if (model == null || model.trim().isEmpty()) {
+      throw new IllegalArgumentException("model must not be blank");
+    }
+    if (offerSdp == null || offerSdp.trim().isEmpty()) {
+      throw new IllegalArgumentException("offerSdp must not be blank");
+    }
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    // Percent-encode so reserved characters (#, &, ...) cannot corrupt the query string.
+    String encodedModel;
+    try {
+      encodedModel = URLEncoder.encode(model, StandardCharsets.UTF_8.name());
+    } catch (UnsupportedEncodingException e) {
+      throw new IllegalStateException("UTF-8 encoding unavailable", e);
+    }
+    RawResponse raw =
+        transport.executePostRaw(
+            WEBRTC_SIGNALING_PATH + "?model=" + encodedModel,
+            "application/sdp",
+            offerSdp,
+            "audio",
+            opts);
+    return new String(raw.getBody(), StandardCharsets.UTF_8);
   }
 
   private String resolveUrl(RealtimeParams params) {

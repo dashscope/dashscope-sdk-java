@@ -10,7 +10,9 @@ import java.util.Map;
  * models take {@code img_url} first-frame input (the public name is {@code imageUrl}; {@code
  * prompt}-only works too); media-protocol models take a {@code media} list of typed assets ({@code
  * first_frame} / {@code last_frame} / {@code driving_audio} / {@code first_clip}), with {@code
- * imageUrl} accepted as shorthand for a lone {@code first_frame} asset.
+ * imageUrl} accepted as shorthand for a lone {@code first_frame} asset. HappyHorse i2v variants
+ * ({@code happyhorse-1.1-i2v} / {@code happyhorse-1.0-i2v}) take exactly one {@code first_frame}
+ * asset; {@code ratio} is not supported there (the aspect follows the first frame).
  *
  * <p>Media items are wire-shaped maps ({@code {type, url}} plus any per-model extras); local paths
  * and {@code file://}/{@code oss://} values anywhere in the inputs are uploaded/resolved before the
@@ -23,11 +25,23 @@ public final class VideoGenerateParams {
    * route the same way).
    */
   @SuppressWarnings("MutablePublicArray")
-  public static final String[] MEDIA_MODEL_PREFIXES = {"wan2.7-i2v"};
+  public static final String[] MEDIA_MODEL_PREFIXES = {
+    "wan2.7-i2v", "happyhorse-1.1-i2v", "happyhorse-1.0-i2v"
+  };
+
+  /** Models served by the legacy image2video task endpoint (prefix match). */
+  @SuppressWarnings("MutablePublicArray")
+  public static final String[] IMAGE2VIDEO_MODEL_PREFIXES = {
+    "wan2.2-animate-", "wan2.2-s2v", "videoretalk"
+  };
 
   private final String model;
   private final String prompt;
   private final String imageUrl;
+  private final String videoUrl;
+  private final String audioUrl;
+  private final String refImageUrl;
+  private final String mode;
   private final List<Map<String, Object>> media;
   private final Map<String, Object> extraInput;
   private final String function;
@@ -44,6 +58,10 @@ public final class VideoGenerateParams {
     this.model = b.model;
     this.prompt = b.prompt;
     this.imageUrl = b.imageUrl;
+    this.videoUrl = b.videoUrl;
+    this.audioUrl = b.audioUrl;
+    this.refImageUrl = b.refImageUrl;
+    this.mode = b.mode;
     this.media = b.media;
     this.extraInput = b.extraInput;
     this.function = b.function;
@@ -74,6 +92,19 @@ public final class VideoGenerateParams {
     return false;
   }
 
+  /** true when {@code model} routes to the legacy image2video task endpoint. */
+  public static boolean usesImage2VideoRoute(String model) {
+    if (model == null) {
+      return false;
+    }
+    for (String prefix : IMAGE2VIDEO_MODEL_PREFIXES) {
+      if (model.startsWith(prefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public String getModel() {
     return model;
   }
@@ -84,6 +115,26 @@ public final class VideoGenerateParams {
 
   public String getImageUrl() {
     return imageUrl;
+  }
+
+  /** Reference video (animate / videoretalk); uploaded/resolved when local. */
+  public String getVideoUrl() {
+    return videoUrl;
+  }
+
+  /** Driving audio (s2v / videoretalk); uploaded/resolved when local. */
+  public String getAudioUrl() {
+    return audioUrl;
+  }
+
+  /** Optional face reference image (videoretalk, multi-face videos). */
+  public String getRefImageUrl() {
+    return refImageUrl;
+  }
+
+  /** Service mode of the animate families: {@code wan-std} or {@code wan-pro}. */
+  public String getMode() {
+    return mode;
   }
 
   public List<Map<String, Object>> getMedia() {
@@ -134,6 +185,10 @@ public final class VideoGenerateParams {
     private String model;
     private String prompt;
     private String imageUrl;
+    private String videoUrl;
+    private String audioUrl;
+    private String refImageUrl;
+    private String mode;
     private List<Map<String, Object>> media;
     private Map<String, Object> extraInput;
     private String function;
@@ -160,6 +215,26 @@ public final class VideoGenerateParams {
 
     public Builder imageUrl(String imageUrl) {
       this.imageUrl = imageUrl;
+      return this;
+    }
+
+    public Builder videoUrl(String videoUrl) {
+      this.videoUrl = videoUrl;
+      return this;
+    }
+
+    public Builder audioUrl(String audioUrl) {
+      this.audioUrl = audioUrl;
+      return this;
+    }
+
+    public Builder refImageUrl(String refImageUrl) {
+      this.refImageUrl = refImageUrl;
+      return this;
+    }
+
+    public Builder mode(String mode) {
+      this.mode = mode;
       return this;
     }
 
@@ -221,6 +296,37 @@ public final class VideoGenerateParams {
     public VideoGenerateParams build() {
       if (model == null || model.isEmpty()) {
         throw new IllegalArgumentException("model is required");
+      }
+      if (usesImage2VideoRoute(model)) {
+        if (media != null && !media.isEmpty()) {
+          throw new IllegalArgumentException("image2video models do not take media: " + model);
+        }
+        if (model.startsWith("wan2.2-animate-")) {
+          if (imageUrl == null || imageUrl.isEmpty()) {
+            throw new IllegalArgumentException("image_url is required with " + model);
+          }
+          if (videoUrl == null || videoUrl.isEmpty()) {
+            throw new IllegalArgumentException("video_url is required with " + model);
+          }
+          if (!"wan-std".equals(mode) && !"wan-pro".equals(mode)) {
+            throw new IllegalArgumentException("mode must be wan-std or wan-pro with " + model);
+          }
+        } else if (model.startsWith("wan2.2-s2v")) {
+          if (imageUrl == null || imageUrl.isEmpty()) {
+            throw new IllegalArgumentException("image_url is required with " + model);
+          }
+          if (audioUrl == null || audioUrl.isEmpty()) {
+            throw new IllegalArgumentException("audio_url is required with " + model);
+          }
+        } else {
+          if (videoUrl == null || videoUrl.isEmpty()) {
+            throw new IllegalArgumentException("video_url is required with " + model);
+          }
+          if (audioUrl == null || audioUrl.isEmpty()) {
+            throw new IllegalArgumentException("audio_url is required with " + model);
+          }
+        }
+        return new VideoGenerateParams(this);
       }
       if (usesMediaProtocol(model)) {
         boolean hasFirstFrame = false;

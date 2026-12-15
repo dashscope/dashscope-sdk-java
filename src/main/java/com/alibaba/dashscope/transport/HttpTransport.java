@@ -124,6 +124,17 @@ public final class HttpTransport implements AutoCloseable {
     return handleResponse(response);
   }
 
+  /**
+   * POST whose success body is not pre-checked for a business error frame (HappyOyster numeric
+   * {code,message,data} envelope: code 0 is success and the resource owns the unwrap).
+   */
+  public ResponseEnvelope executeUnchecked(
+      String path, JsonNode body, String module, RequestOptions options) {
+    Request request = buildRequest(path, body, module, options, false, "POST");
+    Response response = send(request, options, false);
+    return handleResponse(response, false);
+  }
+
   /** POST with extra request headers (e.g. {@code X-DashScope-Async: enable} for job submit). */
   public ResponseEnvelope execute(
       String path,
@@ -162,6 +173,20 @@ public final class HttpTransport implements AutoCloseable {
         bodyless(
             "GET", resolveUrl(path), query, module, options, "application/json; charset=utf-8");
     return handleResponse(send(request, options, false));
+  }
+
+  /** GET variant of {@link #executeUnchecked}: no business-error pre-check on the success body. */
+  public ResponseEnvelope executeGetUnchecked(
+      String path, Map<String, String> query, String module, RequestOptions options) {
+    Request request =
+        bodyless(
+            "GET",
+            resolveUrl(path),
+            query == null ? null : QueryParams.of(query),
+            module,
+            options,
+            "application/json; charset=utf-8");
+    return handleResponse(send(request, options, false), false);
   }
 
   /** DELETE an SDK resource. */
@@ -290,6 +315,70 @@ public final class HttpTransport implements AutoCloseable {
         new Request.Builder()
             .url(resolveUrl(path))
             .get()
+            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
+            .tag(
+                RequestTags.MaxRetries.class,
+                new RequestTags.MaxRetries(
+                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()));
+    if (module != null && !module.isEmpty()) {
+      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
+    }
+    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
+      builder.header(e.getKey(), e.getValue());
+    }
+    Response response = send(builder.build(), opts, false);
+    Map<String, String> headers = headersOf(response);
+    int status = response.code();
+    byte[] bytes;
+    try {
+      bytes = response.body() == null ? new byte[0] : response.body().bytes();
+    } catch (IOException e) {
+      throw toException(e);
+    } finally {
+      response.close();
+    }
+    String requestId = JsonSupport.requestId(null, headers);
+    if (status >= 400) {
+      JsonNode errorBody =
+          JsonSupport.parseErrorBody(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+      String code = JsonSupport.errorCode(errorBody);
+      if (code == null) {
+        code = "HTTP_" + status;
+      }
+      ApiStatusException error =
+          Errors.fromStatus(
+              status,
+              code,
+              messageOr(errorBody, "HTTP " + status),
+              JsonSupport.requestId(errorBody, headers),
+              JsonSupport.toPlainValue(errorBody),
+              headers);
+      if (config.isRaiseOnError()) {
+        throw error;
+      }
+      return new RawResponse(
+          status, headers, bytes, code, error.getMessage(), error.getRequestId());
+    }
+    return new RawResponse(status, headers, bytes, null, null, requestId);
+  }
+
+  /**
+   * POST returning the raw response without JSON parsing of success bodies (WebRTC SDP exchange).
+   * The request body is sent verbatim with the given content type; error responses (status &ge;
+   * 400) go through the standard error envelope and raise when configured.
+   */
+  public RawResponse executePostRaw(
+      String path, String contentType, String body, String module, RequestOptions options) {
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
+    if (apiKey == null || apiKey.isEmpty()) {
+      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
+    }
+    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
+    Request.Builder builder =
+        new Request.Builder()
+            .url(resolveUrl(path))
+            .post(RequestBody.create(body, MediaType.get(contentType)))
             .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
             .tag(
                 RequestTags.MaxRetries.class,
@@ -628,10 +717,16 @@ public final class HttpTransport implements AutoCloseable {
 
     if (!response.isSuccessful()) {
       JsonNode errorBody = decryptBody(JsonSupport.parseErrorBody(text), response, headers);
+      // Code-less gateway bodies (plain text / HTML) still carry the HTTP_<status> convention so
+      // the error family always has a code, matching the raw-exchange paths.
+      String wireCode = JsonSupport.errorCode(errorBody);
+      if (wireCode == null) {
+        wireCode = "HTTP_" + response.code();
+      }
       ApiStatusException error =
           Errors.fromStatus(
               response.code(),
-              JsonSupport.errorCode(errorBody),
+              wireCode,
               messageOr(errorBody, text),
               JsonSupport.requestId(errorBody, headers),
               JsonSupport.toPlainValue(errorBody),

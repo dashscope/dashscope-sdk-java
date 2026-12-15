@@ -36,6 +36,11 @@ public final class DryRunDispatcher extends Dispatcher {
   /** Must match the content SandboxTemplateFiles uploads, so its download check is meaningful. */
   private static final byte[] TEMPLATE_FILE_CONTENT = "模板文件干跑内容。".getBytes(StandardCharsets.UTF_8);
 
+  /** Canned Answer SDP for the WebRTC signaling dry-run route (non-JSON body). */
+  private static final String WEBRTC_ANSWER_SDP =
+      "v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+          + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=ice-ufrag:dry\r\n";
+
   private static final String SANDBOX_INSTANCE_JSON =
       "{\"sandboxID\":\"sbx-sandbox-dry\",\"templateID\":\"tpl-sandbox-dry\",\"state\":\"running\"}";
 
@@ -114,6 +119,17 @@ public final class DryRunDispatcher extends Dispatcher {
               + publicKey
               + "\",\"public_key_id\":\"key-dry\"}}");
     }
+    // WebRTC signaling: return a canned Answer SDP verbatim (non-JSON body).
+    if (path.startsWith("/webrtc/realtime")) {
+      return new MockResponse()
+          .setResponseCode(200)
+          .setHeader("Content-Type", "application/sdp")
+          .setBody(WEBRTC_ANSWER_SDP);
+    }
+    // HappyOyster world-model Open API: numeric envelope, per-mode slug.
+    if (path.startsWith("/api/v2/apps/happyoyster-1.0-")) {
+      return happyOyster(method, path);
+    }
     switch (path) {
       case "/services/aigc/text-generation/generation":
         if (request.getHeader("X-DashScope-EncryptionKey") != null) {
@@ -144,6 +160,27 @@ public final class DryRunDispatcher extends Dispatcher {
       case "/services/aigc/video-generation/video-synthesis":
       case "/services/audio/asr/transcription":
         return jobCreate("dry-task");
+      case "/services/aigc/image2video/video-synthesis":
+        return jobCreate("dry-task");
+      case "/services/aigc/image2image/image-synthesis":
+        if (!isAsync(request)) {
+          return json(
+              200,
+              "{\"output\":{\"image_url\":\"https://img.example/translated.jpg\"},"
+                  + "\"usage\":{\"image_count\":1},\"request_id\":\"r-mt\"}");
+        }
+        return jobCreate("dry-task");
+      case "/services/aigc/image2video/face-detect":
+        return json(
+            200,
+            "{\"output\":{\"check_pass\":true,\"humanoid\":true},"
+                + "\"usage\":{\"image_count\":1},\"request_id\":\"r-fd\"}");
+      case "/chat/completions":
+        return json(200, OPENAI_CHAT_JSON);
+      case "/embeddings":
+        return json(200, OPENAI_EMBEDDINGS_JSON);
+      case "/images/generations":
+        return json(200, OPENAI_IMAGE_JSON);
       case "/services/audio/tts/SpeechSynthesizer":
         return sse(ttsAudioFrames(body));
       case "/services/audio/tts/customization":
@@ -802,6 +839,111 @@ public final class DryRunDispatcher extends Dispatcher {
     return "enable".equalsIgnoreCase(header == null ? "" : header);
   }
 
+  private MockResponse happyOyster(String method, String path) {
+    int open = path.indexOf("/openapi/v1");
+    String mode = path.substring("/api/v2/apps/happyoyster-1.0-".length(), open);
+    String resource = path.substring(open + "/openapi/v1".length());
+    String route = resource.contains("?") ? resource.substring(0, resource.indexOf('?')) : resource;
+    int modeNum = mode.equals("adventure") ? 1 : mode.equals("directing") ? 2 : 3;
+    String version =
+        mode.equals("adventure") ? "wanderV2" : mode.equals("directing") ? "storyV2" : "actingV2";
+    String data;
+    switch (route) {
+      case "/worlds":
+        if ("GET".equals(method)) {
+          data =
+              "{\"items\":[{\"encryptedWorldId\":\"enc-dry\",\"name\":\"Dry World\","
+                  + "\"status\":\"ready\",\"mode\":"
+                  + modeNum
+                  + ",\"createdAt\":\"2026-12-15T00:00:00Z\"}],"
+                  + "\"pagination\":{\"page\":1,\"pageSize\":20,\"total\":1,\"hasMore\":false}}";
+        } else {
+          data = "{\"encryptedWorldId\":\"enc-dry\",\"status\":\"generating\",\"firstFrame\":null}";
+        }
+        break;
+      case "/worlds/build-status":
+        data =
+            "{\"encryptedWorldId\":\"enc-dry\",\"status\":\"ready\","
+                + "\"firstFrame\":\"https://example.com/f.png\",\"name\":\"Dry World\",\"mode\":"
+                + modeNum
+                + "}";
+        break;
+      case "/worlds/get-travel-credential":
+        data = "{\"ticket\":\"tk-dry\",\"expiresIn\":1800,\"encryptedWorldId\":\"enc-dry\"}";
+        break;
+      case "/worlds/detail":
+        data =
+            "{\"encryptedWorldId\":\"enc-dry\",\"name\":\"Dry World\",\"status\":\"ready\","
+                + "\"mode\":"
+                + modeNum
+                + ",\"creationModel\":\"simple\",\"resolution\":\"480p\"}";
+        break;
+      case "/worlds/delete":
+        data = "{\"encryptedWorldId\":\"enc-dry\",\"deleted\":true}";
+        break;
+      case "/travels/enter-travel":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"encryptedWorldId\":\"enc-dry\",\"mode\":"
+                + modeNum
+                + ",\"creationModel\":\"simple\",\"playUrl\":null,"
+                + "\"firstFrame\":\"https://example.com/f.png\",\"rtcConfig\":null,\"version\":\""
+                + version
+                + "\",\"aspectRatio\":"
+                + (modeNum == 3 ? "\"9:16\"" : "null")
+                + ",\"noStreamAutoEndTimeoutSec\":30,\"maxExperienceTimeSec\":"
+                + (modeNum == 1 ? "60" : "null")
+                + "}";
+        break;
+      case "/travels/status":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"running\","
+                + "\"rtcStatus\":\"connected\",\"updateTime\":\"2026-12-15T00:00:00Z\","
+                + "\"characterActions\":[],\"environmentActions\":[]}";
+        break;
+      case "/travels/end":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"completed\",\"errorCode\":null,"
+                + "\"errorMessage\":null,\"endedAt\":\"2026-12-15T00:01:00Z\",\"durationSec\":60}";
+        break;
+      case "/travels":
+        data =
+            "{\"items\":[{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"completed\",\"mode\":"
+                + modeNum
+                + ",\"encryptedWorldId\":\"enc-dry\",\"durationSec\":60,"
+                + "\"createdAt\":\"2026-12-15T00:00:00Z\",\"endedAt\":\"2026-12-15T00:01:00Z\"}],"
+                + "\"pagination\":{\"page\":1,\"pageSize\":20,\"total\":1,\"hasMore\":false}}";
+        break;
+      case "/travels/artifacts":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"composeStatus\":\"ready\","
+                + "\"video\":{\"original\":{\"url\":\"https://example.com/v.mp4\","
+                + "\"status\":\"ready\",\"resolution\":\"480p\",\"durationSec\":60}}}";
+        break;
+      case "/travels/pause":
+        data = "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"paused\"}";
+        break;
+      case "/travels/resume":
+      case "/travels/rewind":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"running\","
+                + "\"resumedAtSec\":84.0,\"actualRewindToSec\":84.0}";
+        break;
+      case "/travels/instruct":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"content\":\"dry instruction\","
+                + "\"accepted\":true}";
+        break;
+      case "/travels/update-script":
+        data = "{\"encryptedTravelId\":\"trvl-dry\",\"accepted\":true,\"turnCount\":45}";
+        break;
+      default:
+        return json(
+            404,
+            "{\"code\":404000,\"message\":\"unknown dry-run route " + route + "\",\"data\":null}");
+    }
+    return json(200, "{\"code\":0,\"message\":null,\"data\":" + data + "}");
+  }
+
   private static MockResponse json(int code, String body) {
     return new MockResponse().setResponseCode(code).setHeader("Content-Type", JSON).setBody(body);
   }
@@ -854,6 +996,21 @@ public final class DryRunDispatcher extends Dispatcher {
       "{\"output\":{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\","
           + "\"content\":\"你好\"}}]},\"usage\":{\"input_tokens\":10,\"output_tokens\":5,"
           + "\"total_tokens\":15},\"request_id\":\"req-abc\"}";
+
+  private static final String OPENAI_CHAT_JSON =
+      "{\"id\":\"chatcmpl-dry\",\"object\":\"chat.completion\",\"created\":1700000000,"
+          + "\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,"
+          + "\"message\":{\"role\":\"assistant\",\"content\":\"你好\"},\"finish_reason\":\"stop\"}],"
+          + "\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}";
+
+  private static final String OPENAI_EMBEDDINGS_JSON =
+      "{\"data\":[{\"embedding\":[0.1,0.2],\"index\":0,\"object\":\"embedding\"}],"
+          + "\"model\":\"text-embedding-v4\",\"object\":\"list\","
+          + "\"usage\":{\"total_tokens\":8},\"id\":\"emb-dry\"}";
+
+  private static final String OPENAI_IMAGE_JSON =
+      "{\"created\":1700000000,\"data\":[{\"url\":\"https://img.example/openai-dry.png\"}],"
+          + "\"usage\":{\"image_count\":1,\"width\":1024,\"height\":1024}}";
 
   private static final String APP_JSON =
       "{\"output\":{\"text\":\"答案\",\"finish_reason\":\"stop\",\"session_id\":\"sess-1\"},"

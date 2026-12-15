@@ -12,6 +12,7 @@ public final class AudioService {
   private final PhrasesService phrases;
   private final VoicesService voices;
   private final VoiceDesignService voiceDesign;
+  private final AudioGenerationService generation;
 
   public AudioService(HttpTransport transport) {
     this.asr = new AsrService(transport);
@@ -21,6 +22,7 @@ public final class AudioService {
     this.phrases = new PhrasesService(transport);
     this.voices = new VoicesService(transport);
     this.voiceDesign = new VoiceDesignService(transport);
+    this.generation = new AudioGenerationService(transport);
   }
 
   public AsrService asr() {
@@ -53,5 +55,10 @@ public final class AudioService {
   /** Qwen voice design: create/get/list/delete. */
   public VoiceDesignService voiceDesign() {
     return voiceDesign;
+  }
+
+  /** Audio generation (tts-next): plain JSON POST, audio delivered by URL. */
+  public AudioGenerationService generation() {
+    return generation;
   }
 }

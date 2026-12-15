@@ -121,6 +121,15 @@ class ExamplesDryRunTest {
     add(tests, "RerankCreate", PKG + "atomic.rerank.RerankCreate");
     add(tests, "ImagesGenerate", PKG + "atomic.images.ImagesGenerate");
     add(tests, "VideosGenerate", PKG + "atomic.videos.VideosGenerate");
+    add(tests, "HappyHorseTextToVideo", PKG + "atomic.videos.HappyHorseTextToVideo");
+    add(tests, "WanAnimateMoveVideo", PKG + "atomic.videos.WanAnimateMoveVideo");
+    add(tests, "WanxImageEdit", PKG + "atomic.images.WanxImageEdit");
+    add(tests, "QwenMtImageTranslate", PKG + "atomic.images.QwenMtImageTranslate");
+    add(tests, "OpenAiChatCompletion", PKG + "atomic.openai.OpenAiChatCompletion");
+    add(tests, "OpenAiEmbedding", PKG + "atomic.openai.OpenAiEmbedding");
+    add(tests, "OpenAiImageGenerate", PKG + "atomic.openai.OpenAiImageGenerate");
+    add(tests, "RealtimeWebRtcSdpExchange", PKG + "atomic.audio.RealtimeWebRtcSdpExchange");
+    add(tests, "OssUpload", PKG + "atomic.oss.OssUpload");
     add(tests, "FilesManage", PKG + "atomic.files.FilesManage");
     add(tests, "ModelsList", PKG + "atomic.models.ModelsList");
     add(tests, "ModelsCatalog", PKG + "atomic.models.ModelsCatalog");
@@ -135,6 +144,9 @@ class ExamplesDryRunTest {
     add(tests, "ResponsesStreaming", PKG + "atomic.responses.ResponsesStreaming");
     add(tests, "ConversationContext", PKG + "atomic.conversations.ConversationContext");
     add(tests, "MessagesStreaming", PKG + "atomic.messages.MessagesStreaming");
+    add(tests, "HappyOysterAdventureWorld", PKG + "atomic.happyoyster.HappyOysterAdventureWorld");
+    add(tests, "HappyOysterDirectingScript", PKG + "atomic.happyoyster.HappyOysterDirectingScript");
+    add(tests, "HappyOysterActingSession", PKG + "atomic.happyoyster.HappyOysterActingSession");
     // 01 atomic: audio.
     add(tests, "AsrWebsocketRecognize", PKG + "atomic.audio.AsrWebsocketRecognize", speechWav);
     add(

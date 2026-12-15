@@ -8,6 +8,45 @@
 
 ## 未发布
 
+- HappyOyster 世界模型 Open API（`client.happyoyster().adventure()/directing()/acting()`）：三模式
+  全部 41 端点，走工作空间级 maas 根（`/api/v2/apps/happyoyster-1.0-<mode>/openapi/v1`），数字
+  `{code,message,data}` 信封映射，全量异步孪生 + 非阻塞 `waitForWorldReady`；Directing 增
+  pause/resume/rewind/instruct/update-script，Acting 增 pause/resume/instruct。
+- OpenAI 兼容对话（`client.openai().chat().completions()`）：`create` / `createStreaming`（SSE）
+  走 `/compatible-mode/v1/chat/completions`，扁平请求体；复用原生 chat 类型；原生专属
+  `incrementalOutput` 旋钮在此路由忽略。
+- OpenAI 兼容向量与图像（`client.openai().embeddings()` / `.images()`）：类型化
+  `OpenAiEmbeddingCreateParams`（扁平 `input`、`dimensions`）与 `OpenAiImageGenerateParams`
+  （qwen-image 系列，仅同步，size 字母 `x`，按族限制参考图数量）；新增 `types.openai` 响应类型。
+- 双客户端 `openai()` 命名空间：`files()` 委托现有兼容模式 `BatchFilesService`；全量异步孪生
+  （`CompletableFuture` + `Flowable` 流式）。
+- WebRTC 信令助手（`client.audio().realtime().exchangeSdp(model, offerSdp)`）：服务端 SDP
+  offer/answer 交换，走 `/webrtc/realtime`（`application/sdp`，请求/响应原文保真），用于
+  Qwen-Omni-Realtime WebRTC 接入；异步客户端提供异步孪生。
+- 双客户端 `oss()` 命名空间：公开两步 OSS 上传（`certificate` / `upload` /
+  `uploadWithCertificate`，文件接受 `Path` 或 `String`），返回可供多模态/视频/图像参数消费的
+  `oss://` 引用；委托既有内部上传器，零新上传逻辑。
+- image2video 路由：`wan2.2-animate-*` / `wan2.2-s2v` / `videoretalk` 改走 image2video 任务端点，
+  按族类型化入参（`videoUrl` / `audioUrl` / `refImageUrl` / `mode`）；`Job.getVideoUrl()` 兼容
+  嵌套 `output.results.video_url` 对象形状。
+- 数字人图像同步检测：`client.videos().faceDetect(imageUrl)` → `FaceDetectResult`
+  （`checkPass` / `humanoid`），含异步孪生。
+- image2image 路由：`qwen-mt-image*` / `wan2.5-i2i*` / `wanx2.1-imageedit` /
+  `image-erase-completion` 按族类型化入参；`qwen-mt-image-2.0` 在 `generate()` 中同步应答；
+  `Job.getImageUrls()` 兼容顶层标量 URL 形状。
+- 图像路由修复：`qwen-image-*` 与 `vidu/*` 模型改走 multimodal messages 协议（千问同步+异步，
+  Vidu 仅异步「提交后等待」）；参考图不再被静默丢弃。`ImageGenerateParams` 新增类型化旋钮
+  `responseFormat` / `promptExtendMode` / `enableThinking`。
+- 视频路由修复：`happyhorse-1.1-i2v` / `happyhorse-1.0-i2v` 传 `imageUrl(...)` 时改发
+  `input.media=[{type:first_frame,...}]`，不再落旧协议 `input.img_url`。
+- 音频生成（`client.audio().generation()`）：tts-next 类型化契约
+  （`textPrompt`/`references`/`channels` 等），普通 JSON POST，音频经 `output.audio.url`
+  交付（24 小时有效），异步孪生。
+- **行为变更**：`voiceDesign()` 对齐现行音色设计契约——model `voice-enrollment`、动作
+  `create_voice`/`list_voice`/`query_voice`/`delete_voice`、id 字段 `voice_id`、必填
+  `prefix`（1-10 位字母数字）、可选 `languageHints`。移除 `preferredName`/`language` 参数与
+  `DesignedVoice.getVoice()`/`getLanguage()`（`getVoiceId()` 取代 `getVoice()`）；旧
+  `qwen-voice-design` 短动作契约服务端已不再受理。
 - 模型压缩（`client.fineTunes().compress()`）：量化模板目录 `templates()` + 压缩任务 `jobs()`
   （create/get/list/cancel/delete/logs/wait），create 默认不重试（无幂等键），offset 分页跨页遍历，
   异步孪生（调度器轮询 wait）。

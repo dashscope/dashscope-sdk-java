@@ -8,6 +8,50 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
 
 ## Unreleased
 
+- HappyOyster world-model Open API (`client.happyoyster().adventure()/directing()/acting()`): all
+  41 endpoints across the three experience modes on workspace-scoped maas roots
+  (`/api/v2/apps/happyoyster-1.0-<mode>/openapi/v1`), numeric `{code,message,data}` envelope
+  mapping, full async twins and non-blocking `waitForWorldReady`; Directing adds
+  pause/resume/rewind/instruct/update-script, Acting adds pause/resume/instruct.
+- OpenAI-compatible chat (`client.openai().chat().completions()`): `create` / `createStreaming`
+  (SSE) on `/compatible-mode/v1/chat/completions` with a flat request body; reuses the native chat
+  types; the native-only `incrementalOutput` knob is ignored on this route.
+- OpenAI-compatible embeddings and images (`client.openai().embeddings()` / `.images()`): typed
+  `OpenAiEmbeddingCreateParams` (flat `input`, `dimensions`) and `OpenAiImageGenerateParams`
+  (qwen-image series, sync-only, size letter-`x`, family-aware reference-image limits); new
+  `types.openai` response types.
+- `openai()` namespace on both clients: `files()` delegates to the existing compatible-mode
+  `BatchFilesService`; full async twins (`CompletableFuture` + `Flowable` streaming).
+- WebRTC signaling helper (`client.audio().realtime().exchangeSdp(model, offerSdp)`): server-side
+  SDP offer/answer exchange on `/webrtc/realtime` (`application/sdp`, verbatim bodies) for
+  Qwen-Omni-Realtime WebRTC access; async twin on the async client.
+- `oss()` namespace on both clients: public two-step OSS upload (`certificate` / `upload` /
+  `uploadWithCertificate`, `Path` or `String` file) returning `oss://` references consumable by
+  multimodal/video/image parameters; delegates to the existing internal uploader.
+- image2video routing: `wan2.2-animate-*` / `wan2.2-s2v` / `videoretalk` now submit to the
+  image2video task endpoint with per-family typed inputs (`videoUrl` / `audioUrl` /
+  `refImageUrl` / `mode`); `Job.getVideoUrl()` also reads the nested `output.results.video_url`
+  object shape.
+- Synchronous digital-human image check: `client.videos().faceDetect(imageUrl)` →
+  `FaceDetectResult` (`checkPass` / `humanoid`), async twin included.
+- image2image routing: `qwen-mt-image*` / `wan2.5-i2i*` / `wanx2.1-imageedit` /
+  `image-erase-completion` with per-family typed inputs; `qwen-mt-image-2.0` answers
+  synchronously in `generate()`; `Job.getImageUrls()` also reads top-level scalar URL shapes.
+- Image routing fixes: `qwen-image-*` and `vidu/*` models now ride the multimodal messages
+  protocol (sync + async for qwen-image; async-only submit-and-wait for Vidu); reference images
+  are no longer silently dropped. New typed knobs `responseFormat` / `promptExtendMode` /
+  `enableThinking` on `ImageGenerateParams`.
+- Video routing fix: `happyhorse-1.1-i2v` / `happyhorse-1.0-i2v` with `imageUrl(...)` now send
+  `input.media=[{type:first_frame,...}]` instead of the legacy `input.img_url`.
+- Audio generation (`client.audio().generation()`): typed tts-next contract
+  (`textPrompt`/`references`/`channels`/...), plain JSON POST, audio delivered by
+  `output.audio.url` (24h validity), async twin.
+- **Behavior change**: `voiceDesign()` now follows the current voice-design contract — model
+  `voice-enrollment`, actions `create_voice`/`list_voice`/`query_voice`/`delete_voice`, id field
+  `voice_id`, required `prefix` (1-10 alphanumeric), optional `languageHints`.
+  `preferredName`/`language` params and `DesignedVoice.getVoice()`/`getLanguage()` are removed
+  (`getVoiceId()` replaces `getVoice()`); the old `qwen-voice-design` short-action contract is
+  no longer accepted server-side.
 - Model compression (`client.fineTunes().compress()`): quantization template catalog `templates()`
   + compression `jobs()` (create/get/list/cancel/delete/logs/wait); create defaults to zero retries
   (no idempotency key), offset pagination with cross-page traversal, async twins (scheduler-driven

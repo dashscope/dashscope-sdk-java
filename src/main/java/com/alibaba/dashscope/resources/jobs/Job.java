@@ -91,9 +91,9 @@ public final class Job extends ResponseBase {
 
   // Preserve existing empty-versus-populated collection mutability.
   /**
-   * The artifacts of a finished task (Python v2 {@code Job.results} parity): {@code output.results}
-   * when present, else the image parts lifted from a choices-style output (multimodal-generation
-   * answers image tasks with chat-style choices).
+   * The artifacts of a finished task: {@code output.results} when present, else the image parts
+   * lifted from a choices-style output (multimodal-generation answers image tasks with chat-style
+   * choices).
    */
   @SuppressWarnings("MixedMutabilityReturnType")
   public List<JobResult> getResults() {
@@ -124,6 +124,16 @@ public final class Job extends ResponseBase {
         out.add(result.getUrl());
       }
     }
+    if (out.isEmpty() && output != null && output.isObject()) {
+      // mt-image answers with a top-level image_url; erase with output_image_url.
+      JsonNode url = output.get("image_url");
+      if (url == null || !url.isTextual()) {
+        url = output.get("output_image_url");
+      }
+      if (url != null && url.isTextual()) {
+        out.add(url.asText());
+      }
+    }
     return out;
   }
 
@@ -133,7 +143,18 @@ public final class Job extends ResponseBase {
       return null;
     }
     JsonNode url = output.get("video_url");
-    return url != null && url.isTextual() ? url.asText() : null;
+    if (url != null && url.isTextual()) {
+      return url.asText();
+    }
+    // s2v/animate nest the URL in an output.results object (not the usual array).
+    JsonNode results = output.get("results");
+    if (results != null && results.isObject()) {
+      JsonNode nested = results.get("video_url");
+      if (nested != null && nested.isTextual()) {
+        return nested.asText();
+      }
+    }
+    return null;
   }
 
   /** The single artifact of a one-result task: first image URL, else output.url, else video. */

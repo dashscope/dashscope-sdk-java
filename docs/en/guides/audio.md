@@ -1,6 +1,7 @@
 # Audio (TTS / ASR / Realtime)
 
-`client.audio()` groups the speech resources: `tts()` (synthesis), `asr()` (recognition),
+`client.audio()` groups the speech resources: `tts()` (synthesis), `generation()` (tts-next
+audio generation), `asr()` (recognition),
 `realtime()` (spoken dialog over WebSocket), plus `voices()`, `vocabularies()`, `phrases()` and
 `voiceDesign()`. TingWu meeting transcription lives at `client.tingwu()`. All snippets are
 adapted from the runnable
@@ -44,6 +45,29 @@ Examples: `TtsHttpSynthesize`, `TtsHttpStreamSynthesize`, `TtsWebsocketConnect`.
     ```java
     --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TtsHttpSynthesize.java"
     ```
+
+## Audio generation (tts-next)
+
+`audio().generation().generate(...)` targets `qwen-audio-3.1-tts-next`: a plain JSON POST
+(not the TTS SSE channel). Reference clips are addressed as `@voice1`/`@voice2`/`@voice3`
+inside `textPrompt`; there is no `voice` field. Audio is delivered by `output.audio.url`
+(valid 24 hours) — download it yourself:
+
+```java
+AudioGenerationResult result = client.audio().generation().generate(
+    AudioGenerateParams.builder()
+        .model("qwen-audio-3.1-tts-next")
+        .textPrompt("用 @voice1 的声音说：你好，世界")
+        .references(Collections.singletonList(
+            AudioGenerateParams.Reference.ofUrl("https://example.com/ref.wav")))
+        .format("wav").sampleRate(24000).channels(1)
+        .build());
+System.out.println(result.getAudio().getUrl());
+```
+
+`voiceDesign()` follows the current voice-design contract: model `voice-enrollment`, actions
+`create_voice`/`list_voice`/`query_voice`/`delete_voice`, id field `voice_id`, required
+`prefix` (1-10 alphanumeric) and optional `languageHints`.
 
 ## Speech recognition
 
@@ -123,6 +147,26 @@ Examples: `RealtimeQwenAudioDialog` (Qwen-Audio dialect), `RealtimeOmniDialog` (
 ??? example "Full runnable example: RealtimeQwenAudioDialog.java (auto-synced)"
     ```java
     --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/RealtimeQwenAudioDialog.java"
+    ```
+
+## WebRTC signaling (server-side SDP exchange)
+
+For browser/mobile clients on Qwen-Omni-Realtime WebRTC, your AppServer forwards the SDP offer so
+the long-lived API key never reaches the frontend:
+
+```java
+String answerSdp = client.audio().realtime().exchangeSdp("qwen3.8-omni-flash-realtime", offerSdp);
+```
+
+- `POST {base}/webrtc/realtime?model=<id>` with `Content-Type: application/sdp`; the offer body and
+  the returned answer are verbatim SDP text — normalize line endings on the browser side.
+- Stateless helper: RTC connection setup, media tracks and DataChannel events stay with the
+  client SDK. Async twin: `asyncClient.audio().realtime().exchangeSdp(...)` returns a
+  `CompletableFuture<String>`; the WebSocket `connect()` surface remains sync-only.
+
+??? example "Full runnable example: RealtimeWebRtcSdpExchange.java (auto-synced)"
+    ```java
+    --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/RealtimeWebRtcSdpExchange.java"
     ```
 
 ## Connection reuse & voice management

@@ -1,6 +1,7 @@
 # 语音（TTS / ASR / 实时）
 
-`client.audio()` 聚合语音资源：`tts()`（合成）、`asr()`（识别）、`realtime()`（WebSocket 语音
+`client.audio()` 聚合语音资源：`tts()`（合成）、`generation()`（tts-next 音频生成）、
+`asr()`（识别）、`realtime()`（WebSocket 语音
 对话），以及 `voices()`、`vocabularies()`、`phrases()` 与 `voiceDesign()`。听悟会议转写在
 `client.tingwu()`。以下代码均改编自可运行的
 [audio 示例](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio)。
@@ -41,6 +42,28 @@ byte[] pcm = client.audio().tts().http().synthesize(
     ```java
     --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TtsHttpSynthesize.java"
     ```
+
+## 音频生成（tts-next）
+
+`audio().generation().generate(...)` 面向 `qwen-audio-3.1-tts-next`：普通 JSON POST
+（不是 TTS 的 SSE 通道）。参考音频在 `textPrompt` 中以 `@voice1`/`@voice2`/`@voice3`
+引用；没有 `voice` 字段。音频经 `output.audio.url` 交付（24 小时有效）—— 请自行下载：
+
+```java
+AudioGenerationResult result = client.audio().generation().generate(
+    AudioGenerateParams.builder()
+        .model("qwen-audio-3.1-tts-next")
+        .textPrompt("用 @voice1 的声音说：你好，世界")
+        .references(Collections.singletonList(
+            AudioGenerateParams.Reference.ofUrl("https://example.com/ref.wav")))
+        .format("wav").sampleRate(24000).channels(1)
+        .build());
+System.out.println(result.getAudio().getUrl());
+```
+
+`voiceDesign()` 对齐现行音色设计契约：model `voice-enrollment`、动作
+`create_voice`/`list_voice`/`query_voice`/`delete_voice`、id 字段 `voice_id`、必填
+`prefix`（1-10 位字母数字）与可选 `languageHints`。
 
 ## 语音识别
 
@@ -117,6 +140,26 @@ try {
 ??? example "完整可运行示例：RealtimeQwenAudioDialog.java（自动同步）"
     ```java
     --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/RealtimeQwenAudioDialog.java"
+    ```
+
+## WebRTC 信令（服务端 SDP 交换）
+
+Qwen-Omni-Realtime WebRTC 接入时，浏览器/移动端把 Offer SDP 交给您的 AppServer 转发，
+长期 API Key 不进前端：
+
+```java
+String answerSdp = client.audio().realtime().exchangeSdp("qwen3.8-omni-flash-realtime", offerSdp);
+```
+
+- `POST {base}/webrtc/realtime?model=<id>`，`Content-Type: application/sdp`；请求体与返回的
+  Answer 均为 SDP 原文——行尾规范化由浏览器端负责。
+- 无状态助手：RTC 建连、媒体轨道与 DataChannel 事件仍由客户端 SDK 负责。异步孪生：
+  `asyncClient.audio().realtime().exchangeSdp(...)` 返回 `CompletableFuture<String>`；
+  WebSocket `connect()` 会话仍仅同步。
+
+??? example "完整可运行示例：RealtimeWebRtcSdpExchange.java（自动同步）"
+    ```java
+    --8<-- "examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/RealtimeWebRtcSdpExchange.java"
     ```
 
 ## 连接复用与声音管理

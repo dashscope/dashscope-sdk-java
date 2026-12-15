@@ -15,10 +15,13 @@ import com.alibaba.dashscope.resources.deployments.DeploymentsService;
 import com.alibaba.dashscope.resources.embeddings.EmbeddingService;
 import com.alibaba.dashscope.resources.files.FilesService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
+import com.alibaba.dashscope.resources.happyoyster.HappyOysterService;
 import com.alibaba.dashscope.resources.images.ImagesService;
 import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
+import com.alibaba.dashscope.resources.openai.OpenAiService;
+import com.alibaba.dashscope.resources.oss.OssService;
 import com.alibaba.dashscope.resources.rerank.RerankService;
 import com.alibaba.dashscope.resources.responses.ResponsesService;
 import com.alibaba.dashscope.resources.tingwu.TingWuService;
@@ -67,6 +70,9 @@ public final class DashScopeClient implements AutoCloseable {
   private final ResponsesService responses;
   private final ConversationsService conversations;
   private final MessagesService messages;
+  private final OpenAiService openai;
+  private final OssService oss;
+  private final HappyOysterService happyOyster;
   private volatile AgentStudioClient agentStudio;
 
   private DashScopeClient(ClientOptions options, HttpTransport transport) {
@@ -93,6 +99,9 @@ public final class DashScopeClient implements AutoCloseable {
     this.responses = new ResponsesService(transport);
     this.conversations = new ConversationsService(transport);
     this.messages = new MessagesService(transport);
+    this.openai = new OpenAiService(transport);
+    this.oss = new OssService(transport);
+    this.happyOyster = new HappyOysterService(transport);
   }
 
   public static Builder builder() {
@@ -195,6 +204,21 @@ public final class DashScopeClient implements AutoCloseable {
   /** Anthropic-compatible Messages: create + SSE streaming with client-side aggregation. */
   public MessagesService messages() {
     return messages;
+  }
+
+  /** OpenAI-compatible namespace: chat completions / embeddings / images / files. */
+  public OpenAiService openai() {
+    return openai;
+  }
+
+  /** Public OSS upload helper: policy certificate + multipart upload returning oss:// refs. */
+  public OssService oss() {
+    return oss;
+  }
+
+  /** HappyOyster world-model Open API: adventure/directing/acting mode facades. */
+  public HappyOysterService happyoyster() {
+    return happyOyster;
   }
 
   /**

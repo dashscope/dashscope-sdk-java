@@ -3,6 +3,8 @@ package com.alibaba.dashscope;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -230,10 +233,15 @@ class AudioManagementMockTest {
     assertEquals(1, listInput.get("page_index").asInt());
     assertEquals("pre", listInput.get("prefix").asText());
 
-    // voiceDesign: shorter action words, id field "voice".
+    // voiceDesign: voice-enrollment model, long actions, voice_id field.
     enqueueJson(
-        "{\"output\":{\"voice\":\"vd-1\",\"language\":\"zh\",\"target_model\":\"qwen3-tts\","
-            + "\"preview_audio\":{\"url\":\"http://x/v.wav\"}}}");
+        "{\"output\":{\"voice_id\":\"qwen3-tts-vd-dry-abc123\","
+            + "\"preview_audio\":{\"data\":\"AQID\",\"sample_rate\":24000,"
+            + "\"response_format\":\"wav\"},\"target_model\":\"qwen3-tts\"},"
+            + "\"usage\":{\"count\":1}}");
+    Map<String, Object> designParams = new HashMap<>();
+    designParams.put("sample_rate", 24000);
+    designParams.put("response_format", "wav");
     DesignedVoice designed =
         client
             .audio()
@@ -242,38 +250,82 @@ class AudioManagementMockTest {
                 VoiceDesignCreateParams.builder()
                     .targetModel("qwen3-tts")
                     .voicePrompt("沉稳的男声")
-                    .previewText("你好，世界")
-                    .preferredName("narrator")
-                    .language("zh")
+                    .previewText("你好，世界，这是一段预览文本。")
+                    .prefix("dry")
+                    .languageHints(Collections.singletonList("zh"))
+                    .parameters(designParams)
                     .build());
-    assertEquals("vd-1", designed.getVoice());
-    assertEquals("zh", designed.getLanguage());
+    assertEquals("qwen3-tts-vd-dry-abc123", designed.getVoiceId());
     assertEquals("qwen3-tts", designed.getTargetModel());
+    assertEquals(24000, ((Number) designed.getPreviewAudio().get("sample_rate")).intValue());
     JsonNode designBody = bodyOf(server.takeRequest(5, TimeUnit.SECONDS));
-    assertEquals("qwen-voice-design", designBody.get("model").asText());
+    assertEquals("voice-enrollment", designBody.get("model").asText());
     JsonNode designInput = designBody.get("input");
-    assertEquals("create", designInput.get("action").asText());
+    assertEquals("create_voice", designInput.get("action").asText());
     assertEquals("沉稳的男声", designInput.get("voice_prompt").asText());
-    assertEquals("narrator", designInput.get("preferred_name").asText());
+    assertEquals("dry", designInput.get("prefix").asText());
+    assertEquals("zh", designInput.get("language_hints").get(0).asText());
+    assertFalse(designInput.has("preferred_name"));
+    assertFalse(designInput.has("language"));
+    assertEquals(24000, designBody.get("parameters").get("sample_rate").asInt());
+    assertEquals("wav", designBody.get("parameters").get("response_format").asText());
 
-    enqueueJson("{\"output\":{\"voice\":\"vd-1\"}}");
-    assertEquals("vd-1", client.audio().voiceDesign().get("vd-1").getVoice());
+    enqueueJson(
+        "{\"output\":{\"voice_id\":\"qwen3-tts-vd-dry-abc123\",\"status\":\"OK\","
+            + "\"gmt_create\":\"2026-12-01 10:00:00\",\"gmt_modified\":\"2026-12-02 10:00:00\","
+            + "\"target_model\":\"qwen3-tts\",\"voice_prompt\":\"沉稳的男声\","
+            + "\"preview_text\":\"你好，世界，这是一段预览文本。\"}}");
+    DesignedVoice fetched = client.audio().voiceDesign().get("qwen3-tts-vd-dry-abc123");
+    assertEquals("qwen3-tts-vd-dry-abc123", fetched.getVoiceId());
+    assertEquals("OK", fetched.getStatus());
+    assertEquals("2026-12-01 10:00:00", fetched.getGmtCreate());
+    assertEquals("2026-12-02 10:00:00", fetched.getGmtModified());
+    assertEquals("沉稳的男声", fetched.getVoicePrompt());
+    assertEquals("你好，世界，这是一段预览文本。", fetched.getPreviewText());
     JsonNode queryInput = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input");
-    assertEquals("query", queryInput.get("action").asText());
-    assertEquals("vd-1", queryInput.get("voice").asText());
+    assertEquals("query_voice", queryInput.get("action").asText());
+    assertEquals("qwen3-tts-vd-dry-abc123", queryInput.get("voice_id").asText());
 
-    enqueueJson("{\"output\":{\"voice_list\":[{\"voice\":\"vd-1\"}]}}");
-    DesignedVoiceList designedList = client.audio().voiceDesign().list(0, 10);
+    enqueueJson(
+        "{\"output\":{\"voice_list\":[{\"voice_id\":\"qwen3-tts-vd-dry-abc123\","
+            + "\"status\":\"OK\"}]}}");
+    DesignedVoiceList designedList =
+        client.audio().voiceDesign().list(0, 10, "dry", null, RequestOptions.NONE);
     assertEquals(1, designedList.getVoices().size());
-    assertEquals(
-        "list",
-        bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input").get("action").asText());
+    JsonNode designListInput = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input");
+    assertEquals("list_voice", designListInput.get("action").asText());
+    assertEquals("dry", designListInput.get("prefix").asText());
+    assertEquals(0, designListInput.get("page_index").asInt());
 
-    enqueueJson("{\"output\":{\"status\":\"SUCCEEDED\"}}");
-    assertEquals("SUCCEEDED", client.audio().voiceDesign().delete("vd-1").getStatus());
-    assertEquals(
-        "delete",
-        bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input").get("action").asText());
+    enqueueJson("{\"output\":{\"voice_list\":[]}}");
+    client.audio().voiceDesign().list(0, 10);
+    assertFalse(bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input").has("prefix"));
+
+    // delete answers with an empty output object: non-null receipt, no throw.
+    enqueueJson("{\"output\":{},\"request_id\":\"r-del\"}");
+    JobStatus receipt = client.audio().voiceDesign().delete("qwen3-tts-vd-dry-abc123");
+    assertNotNull(receipt);
+    assertNull(receipt.getStatus());
+    JsonNode deleteInput = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input");
+    assertEquals("delete_voice", deleteInput.get("action").asText());
+    assertEquals("qwen3-tts-vd-dry-abc123", deleteInput.get("voice_id").asText());
+  }
+
+  @Test
+  void voiceDesignPrefixValidation() {
+    VoiceDesignCreateParams.Builder base =
+        VoiceDesignCreateParams.builder()
+            .targetModel("qwen3-tts")
+            .voicePrompt("沉稳的男声")
+            .previewText("你好，世界，这是一段预览文本。");
+    // Missing prefix.
+    assertThrows(IllegalArgumentException.class, () -> base.build());
+    // Longer than 10 characters.
+    assertThrows(IllegalArgumentException.class, () -> base.prefix("abcdefghijk").build());
+    // Non-alphanumeric.
+    assertThrows(IllegalArgumentException.class, () -> base.prefix("dry-1").build());
+    // Valid.
+    assertEquals("dry", base.prefix("dry").build().getPrefix());
   }
 
   @Test

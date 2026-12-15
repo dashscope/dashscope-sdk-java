@@ -26,6 +26,7 @@ import com.alibaba.dashscope.resources.files.FilesAsyncService;
 import com.alibaba.dashscope.resources.files.FilesService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesAsyncService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
+import com.alibaba.dashscope.resources.happyoyster.HappyOysterAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesService;
 import com.alibaba.dashscope.resources.messages.MessagesAsyncService;
@@ -34,6 +35,10 @@ import com.alibaba.dashscope.resources.models.ModelsAsyncService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalAsyncService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
+import com.alibaba.dashscope.resources.openai.OpenAiAsyncService;
+import com.alibaba.dashscope.resources.openai.OpenAiService;
+import com.alibaba.dashscope.resources.oss.OssAsyncService;
+import com.alibaba.dashscope.resources.oss.OssService;
 import com.alibaba.dashscope.resources.rerank.RerankAsyncService;
 import com.alibaba.dashscope.resources.rerank.RerankService;
 import com.alibaba.dashscope.resources.responses.ResponsesAsyncService;
@@ -92,6 +97,9 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   private final ResponsesAsyncService responses;
   private final ConversationsAsyncService conversations;
   private final MessagesAsyncService messages;
+  private final OpenAiAsyncService openai;
+  private final OssAsyncService oss;
+  private final HappyOysterAsyncService happyOyster;
   private final ScheduledExecutorService batchWaitScheduler;
   private final boolean ownsScheduler;
   private volatile AgentStudioClient agentStudio;
@@ -132,6 +140,9 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     this.conversations =
         new ConversationsAsyncService(new ConversationsService(transport), executor);
     this.messages = new MessagesAsyncService(new MessagesService(transport), executor);
+    this.openai = new OpenAiAsyncService(new OpenAiService(transport), executor);
+    this.oss = new OssAsyncService(new OssService(transport), executor);
+    this.happyOyster = new HappyOysterAsyncService(transport, executor, batchWaitScheduler);
   }
 
   public static Builder builder() {
@@ -230,6 +241,21 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     return messages;
   }
 
+  /** OpenAI-compatible namespace (async): chat completions / embeddings / images / files. */
+  public OpenAiAsyncService openai() {
+    return openai;
+  }
+
+  /** Public OSS upload helper (async): certificate / upload / uploadWithCertificate. */
+  public OssAsyncService oss() {
+    return oss;
+  }
+
+  /** HappyOyster world-model Open API (async): adventure/directing/acting mode facades. */
+  public HappyOysterAsyncService happyoyster() {
+    return happyOyster;
+  }
+
   /**
    * AgentStudio management plane under {@code applications.agentstudio}: the same client type as on
    * {@link DashScopeClient#agentStudio()}, with native async variants and 3.0 unchecked errors.
@@ -252,7 +278,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     return c;
   }
 
-  /** Audio: asr batch transcription only (ws duplex surfaces stay on the sync client). */
+  /** Audio: asr / tts-next generation / realtime SDP exchange (ws duplex stays sync-only). */
   public AudioAsyncService audio() {
     return audio;
   }
@@ -282,6 +308,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     }
     batches.close();
     fineTunes.close();
+    happyOyster.close();
     transport.close();
     if (ownsExecutor && executor instanceof ExecutorService) {
       ((ExecutorService) executor).shutdown();
