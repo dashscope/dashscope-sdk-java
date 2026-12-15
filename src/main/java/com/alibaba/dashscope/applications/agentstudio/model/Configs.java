@@ -1,6 +1,8 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.applications.agentstudio.model;
 
+import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +137,12 @@ public final class Configs {
     @JsonProperty("reuse_workflows")
     private ReuseWorkflowsConfig reuseWorkflows;
 
+    @JsonProperty("advisor")
+    private AdvisorConfig advisor;
+
+    /** Emit {@code "advisor": null} on update to clear the configured advisor. */
+    @JsonIgnore private Boolean clearAdvisor = false;
+
     /**
      * One roster entry: {@code type} is {@code "agent"} (reference another agent by {@code id} plus
      * optional {@code version}) or {@code "self"} (a copy of the coordinator; at most one).
@@ -212,5 +220,26 @@ public final class Configs {
 
     @JsonProperty("workflows")
     private List<WorkflowResourceReference> workflows;
+  }
+
+  /**
+   * Advisor synchronous text consultation config ({@code multiagent.advisor}). Only {@code type}
+   * (currently {@code "enabled"}) and {@code model} (exact fixed model ID) are exposed.
+   */
+  @Data
+  public static class AdvisorConfig {
+    @JsonProperty("type")
+    private String type;
+
+    @JsonProperty("model")
+    private String model;
+
+    /** Build an enabled advisor config for an exact fixed model ID. */
+    public static AdvisorConfig enabled(String model) {
+      AdvisorConfig config = new AdvisorConfig();
+      config.setType(AgentStudioConstants.AdvisorType.ENABLED);
+      config.setModel(model);
+      return config;
+    }
   }
 }

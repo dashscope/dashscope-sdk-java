@@ -92,6 +92,16 @@ public final class AgentStudioConstants {
     private PermissionPolicyType() {}
   }
 
+  /** Reserved thread/agent identifier used by the built-in Advisor sub-thread. */
+  public static final String ADVISOR_AGENT_NAME = "bailian.advisor";
+
+  /** Advisor configuration type ({@code multiagent.advisor.type}). */
+  public static final class AdvisorType {
+    public static final String ENABLED = "enabled";
+
+    private AdvisorType() {}
+  }
+
   public static String resolveBaseUrl(String workspace, String region) {
     String ws = workspace;
     if (ws == null || ws.isEmpty()) {
