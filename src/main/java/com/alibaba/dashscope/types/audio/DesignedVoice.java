@@ -2,6 +2,7 @@
 package com.alibaba.dashscope.types.audio;
 
 import com.alibaba.dashscope.types.common.ResponseBase;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 
@@ -37,6 +38,27 @@ public final class DesignedVoice extends ResponseBase {
   /** The designed voice's id (wire field {@code voice_id}). */
   public String getVoiceId() {
     return voiceId;
+  }
+
+  /**
+   * @deprecated Use {@link #getVoiceId()}.
+   */
+  @Deprecated
+  @JsonIgnore
+  public String getVoice() {
+    return getVoiceId();
+  }
+
+  /**
+   * @deprecated The voice-design response has no language field; use {@code language_hints} on
+   *     {@link VoiceDesignCreateParams} instead.
+   */
+  @Deprecated
+  @JsonIgnore
+  public String getLanguage() {
+    throw new IllegalStateException(
+        "DesignedVoice.getLanguage() is unavailable: the voice-design response has no language "
+            + "field; use language_hints in VoiceDesignCreateParams");
   }
 
   /** Preview audio: {@code data} (base64), {@code sample_rate}, {@code response_format}. */

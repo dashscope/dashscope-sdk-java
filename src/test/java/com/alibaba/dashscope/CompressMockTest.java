@@ -182,6 +182,21 @@ class CompressMockTest {
   }
 
   @Test
+  void fetchAliasesGetForBothOverloads() throws Exception {
+    server.enqueue(okJson("{\"output\":{\"job_id\":\"cj-1\",\"status\":\"RUNNING\"}}"));
+    CompressJob first = client.fineTunes().compress().jobs().fetch("cj/1 a");
+    assertEquals("cj-1", first.getJobId());
+    assertEquals(
+        "/fine-tunes/compress/jobs/cj%2F1%20a", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+
+    server.enqueue(okJson("{\"output\":{\"job_id\":\"cj-2\",\"status\":\"RUNNING\"}}"));
+    CompressJob second = client.fineTunes().compress().jobs().fetch("cj/2 b", RequestOptions.NONE);
+    assertEquals("cj-2", second.getJobId());
+    assertEquals(
+        "/fine-tunes/compress/jobs/cj%2F2%20b", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
   void jobParsesAllFieldsIncludingUsageAndError() throws Exception {
     server.enqueue(
         okJson(
@@ -345,6 +360,19 @@ class CompressMockTest {
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("DELETE", request.getMethod());
     assertEquals("/fine-tunes/compress/jobs/cj-1", request.getPath());
+  }
+
+  @Test
+  void relativeDeleteIdsRejectedBeforeIo() {
+    server.enqueue(okJson("{\"output\":{\"status\":\"DELETED\"}}"));
+    server.enqueue(okJson("{\"output\":{\"status\":\"DELETED\"}}"));
+
+    assertThrows(
+        IllegalArgumentException.class, () -> client.fineTunes().compress().jobs().delete("."));
+    assertThrows(
+        IllegalArgumentException.class, () -> client.fineTunes().compress().jobs().delete(".."));
+
+    assertEquals(0, server.getRequestCount());
   }
 
   // Captured from the live service (2026-12-09): cancel/delete answer with a bare-string

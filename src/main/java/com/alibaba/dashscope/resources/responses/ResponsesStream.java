@@ -2,7 +2,6 @@
 package com.alibaba.dashscope.resources.responses;
 
 import com.alibaba.dashscope.errors.DashScopeException;
-import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.common.ResponseStream;
 import com.alibaba.dashscope.types.responses.ResponseStreamEvent;
@@ -163,23 +162,6 @@ public final class ResponsesStream implements Iterable<ResponseStreamEvent>, Aut
         JsonSupport.errorCode(terminal.get("response")),
         JsonSupport.errorMessage(terminal.get("response")),
         headers);
-    String status = response.getStatus();
-    if (raiseOnError && ("failed".equals(status) || "incomplete".equals(status))) {
-      String code =
-          response.getError() != null && response.getError().getCode() != null
-              ? response.getError().getCode()
-              : status;
-      String message =
-          response.getError() != null && response.getError().getMessage() != null
-              ? response.getError().getMessage()
-              : "response " + response.getId() + " " + status;
-      throw Errors.fromBusinessCode(
-          code,
-          message,
-          response.getRequestId(),
-          JsonSupport.toPlainValue(terminal.get("response")),
-          headers);
-    }
     return response;
   }
 

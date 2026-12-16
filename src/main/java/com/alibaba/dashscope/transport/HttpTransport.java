@@ -690,20 +690,28 @@ public final class HttpTransport implements AutoCloseable {
     }
   }
 
-  /** Per-call timeout override derives a client that shares the pool (OkHttp newBuilder). */
+  /** Per-call timeout and retry overrides derive a client that shares the pool. */
   private OkHttpClient clientFor(RequestOptions options, boolean stream) {
     Duration override = options.getTimeout();
+    int maxRetries =
+        options.getMaxRetries() != null ? options.getMaxRetries() : config.getMaxRetries();
+    if (!stream && override == null && maxRetries != 0) {
+      return client;
+    }
+    OkHttpClient.Builder builder = client.newBuilder();
+    if (maxRetries == 0) {
+      builder.retryOnConnectionFailure(false);
+    }
     if (stream) {
       // Streams must not carry a whole-call timeout; readTimeout bounds the gap between frames.
+      builder.callTimeout(Duration.ZERO);
       if (override != null) {
-        return client.newBuilder().callTimeout(Duration.ZERO).readTimeout(override).build();
+        builder.readTimeout(override);
       }
-      return client.newBuilder().callTimeout(Duration.ZERO).build();
+    } else if (override != null) {
+      builder.callTimeout(override).readTimeout(override);
     }
-    if (override != null) {
-      return client.newBuilder().callTimeout(override).readTimeout(override).build();
-    }
-    return client;
+    return builder.build();
   }
 
   private ResponseEnvelope handleResponse(Response response) {

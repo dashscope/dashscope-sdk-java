@@ -5,6 +5,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.ApiTimeoutException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.SdkErrorCode;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -56,9 +57,9 @@ public final class JobsService {
   }
 
   public Job fetch(String taskId, RequestOptions options) {
+    String id = ResourceIds.encodePathId(taskId, "task_id");
     return toJob(
-        transport.executeGet(
-            TASKS_PATH + "/" + taskId, (Map<String, String>) null, module, options));
+        transport.executeGet(TASKS_PATH + "/" + id, (Map<String, String>) null, module, options));
   }
 
   /**
@@ -148,7 +149,8 @@ public final class JobsService {
   }
 
   public Job cancel(String taskId, RequestOptions options) {
-    return toJob(transport.execute(TASKS_PATH + "/" + taskId + "/cancel", null, module, options));
+    String id = ResourceIds.encodePathId(taskId, "task_id");
+    return toJob(transport.execute(TASKS_PATH + "/" + id + "/cancel", null, module, options));
   }
 
   /** List jobs; query keys follow the wire names (page_no/page_size/model_name/status/...). */

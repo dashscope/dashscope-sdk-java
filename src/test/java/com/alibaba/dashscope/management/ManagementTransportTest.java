@@ -13,6 +13,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.ApiConnectionException;
 import com.alibaba.dashscope.errors.ApiTimeoutException;
 import com.alibaba.dashscope.errors.BadRequestException;
+import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.errors.PermissionDeniedException;
 import com.alibaba.dashscope.errors.RateLimitException;
 import com.alibaba.dashscope.errors.ServiceUnavailableException;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -228,6 +230,106 @@ class ManagementTransportTest {
     assertEquals(502, envelope.getStatusCode());
     assertEquals("HTTP_502", envelope.getBody().get("code").asText());
     assertNotNull(envelope.getBody().get("message").asText());
+  }
+
+  @Test
+  void ownedClientDoesNotFollowCrossOriginRedirects() throws Exception {
+    transport.close();
+    transport =
+        newTransport(
+            0, true, () -> new ManagementCredential("ak-test", "sk-test", "sts-test", null));
+    try (MockWebServer target = new MockWebServer()) {
+      target.start();
+      target.enqueue(okJson("{\"success\":true,\"workspaces\":[]}"));
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(302)
+              .setHeader("Location", target.url("/stolen"))
+              .setBody("{}"));
+
+      DashScopeException error =
+          assertThrows(DashScopeException.class, () -> listWorkspaces(null, null));
+
+      assertEquals(Integer.valueOf(302), error.getStatusCode());
+      assertRedirectWasNotFollowed(target);
+    }
+  }
+
+  @Test
+  void injectedClientDoesNotFollowCrossOriginRedirects() throws Exception {
+    transport.close();
+    OkHttpClient injected = new OkHttpClient();
+    transport =
+        new ManagementTransport(
+            server.url("/").toString(),
+            () -> new ManagementCredential("ak-test", "sk-test", "sts-test", null),
+            null,
+            0,
+            false,
+            injected,
+            sleeps::add);
+    try (MockWebServer target = new MockWebServer()) {
+      target.start();
+      target.enqueue(okJson("{\"success\":true,\"workspaces\":[]}"));
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(302)
+              .setHeader("Location", target.url("/stolen"))
+              .setBody("{}"));
+
+      ResponseEnvelope envelope = listWorkspaces(null, null);
+
+      assertEquals(302, envelope.getStatusCode());
+      assertEquals("HTTP_302", envelope.getBody().get("code").asText());
+      assertRedirectWasNotFollowed(target);
+    } finally {
+      injected.dispatcher().executorService().shutdown();
+      injected.connectionPool().evictAll();
+    }
+  }
+
+  @Test
+  void derivedClientDoesNotFollowCrossOriginRedirects() throws Exception {
+    transport.close();
+    transport =
+        newTransport(
+            0, true, () -> new ManagementCredential("ak-test", "sk-test", "sts-test", null));
+    ManagementTransport derived =
+        transport.derive(
+            server.url("/").toString(),
+            () -> new ManagementCredential("ak-test", "sk-test", "sts-test", null),
+            null,
+            0,
+            true,
+            null);
+    try (MockWebServer target = new MockWebServer()) {
+      target.start();
+      target.enqueue(okJson("{\"success\":true,\"workspaces\":[]}"));
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(302)
+              .setHeader("Location", target.url("/stolen"))
+              .setBody("{}"));
+
+      DashScopeException error =
+          assertThrows(
+              DashScopeException.class,
+              () ->
+                  derived.execute("ListWorkspaces", "GET", "/modelstudio/workspaces", null, null));
+
+      assertEquals(Integer.valueOf(302), error.getStatusCode());
+      assertRedirectWasNotFollowed(target);
+    } finally {
+      derived.close();
+    }
+  }
+
+  private void assertRedirectWasNotFollowed(MockWebServer target) throws Exception {
+    assertEquals(0, target.getRequestCount());
+    assertNull(target.takeRequest(100, TimeUnit.MILLISECONDS));
+    RecordedRequest original = server.takeRequest(5, TimeUnit.SECONDS);
+    assertNotNull(original.getHeader("Authorization"));
+    assertEquals("sts-test", original.getHeader("x-acs-security-token"));
   }
 
   @Test

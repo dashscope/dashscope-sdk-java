@@ -33,6 +33,10 @@ public final class OpenAiImagesService {
 
   public OpenAiImageResponse generate(OpenAiImageGenerateParams params, RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    // Image generation has no idempotency key: do not replay it unless the caller opts in.
+    if (opts.getMaxRetries() == null) {
+      opts = opts.toBuilder().maxRetries(0).build();
+    }
     ResponseEnvelope envelope =
         transport.execute(
             CompatibleModeSupport.endpoint(transport.config(), PATH),

@@ -64,8 +64,17 @@ final class VideosSupport {
       Map<String, Object> extraInput) {
     ObjectMapper mapper = JsonSupport.mapper();
     ObjectNode input = mapper.createObjectNode();
+    if (params.getPrompt() != null) {
+      input.put("prompt", params.getPrompt());
+    }
     if (imageUrl != null) {
-      input.put("image_url", imageUrl);
+      String imageField = "image_url";
+      if (VideoGenerateParams.usesLegacyKeyframes(params.getModel())) {
+        imageField = "first_frame_url";
+      } else if (params.getModel().startsWith("videoretalk")) {
+        imageField = "ref_image_url";
+      }
+      input.put(imageField, imageUrl);
     }
     if (videoUrl != null) {
       input.put("video_url", videoUrl);
@@ -86,15 +95,20 @@ final class VideosSupport {
     return input;
   }
 
-  /** image2video route: mode/resolution named knobs plus passthrough; named wins. */
+  /** image2video route: common named knobs plus mode/passthrough; named wins. */
   private static ObjectNode image2VideoParameters(VideoGenerateParams params) {
     ObjectMapper mapper = JsonSupport.mapper();
     ObjectNode merged = mapper.createObjectNode();
     if (params.getParameters() != null) {
       params.getParameters().forEach((k, v) -> merged.set(k, mapper.valueToTree(v)));
     }
-    putIfNotNull(merged, "mode", params.getMode());
+    putIfNotNull(merged, "seed", params.getSeed());
+    putIfNotNull(merged, "size", params.getSize());
+    putIfNotNull(merged, "duration", params.getDuration());
     putIfNotNull(merged, "resolution", params.getResolution());
+    putIfNotNull(merged, "ratio", params.getRatio());
+    putIfNotNull(merged, "prompt_extend", params.getPromptExtend());
+    putIfNotNull(merged, "mode", params.getMode());
     if (params.getWatermark() != null && !params.getModel().startsWith("wan2.2-animate-")) {
       merged.put("watermark", params.getWatermark());
     }
@@ -112,14 +126,19 @@ final class VideosSupport {
       input.put("prompt", params.getPrompt());
     }
     if (VideoGenerateParams.usesMediaProtocol(params.getModel())) {
-      ArrayNode items = input.putArray("media");
-      if (imageUrl != null) {
-        // image_url is shorthand for a lone first_frame asset.
-        items.addObject().put("type", "first_frame").put("url", imageUrl);
-      }
-      if (media != null) {
-        for (Map<String, Object> item : media) {
-          items.add(mapper.valueToTree(item));
+      if (imageUrl != null || (media != null && !media.isEmpty())) {
+        ArrayNode items = input.putArray("media");
+        if (imageUrl != null) {
+          // image_url is shorthand for one model-specific image asset.
+          items
+              .addObject()
+              .put("type", VideoGenerateParams.mediaImageType(params.getModel()))
+              .put("url", imageUrl);
+        }
+        if (media != null) {
+          for (Map<String, Object> item : media) {
+            items.add(mapper.valueToTree(item));
+          }
         }
       }
     } else {

@@ -149,6 +149,23 @@ class JobsMockTest {
   }
 
   @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(jobJson("task-1", "SUCCEEDED"));
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> jobs.fetch(".", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.fetch("..", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.cancel(".", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.cancel("..", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.wait(".", Duration.ofSeconds(1), null));
+    assertThrows(
+        IllegalArgumentException.class, () -> jobs.wait("..", Duration.ofSeconds(1), null));
+
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void listParsesPage() throws Exception {
     server.enqueue(
         new MockResponse()
@@ -198,6 +215,171 @@ class JobsMockTest {
     assertEquals("t-1", page.getItems().get(0).getTaskId());
     assertTrue(page.getItems().get(0).isSucceeded());
     assertEquals("req-top", page.getRequestId());
+  }
+
+  @Test
+  void syncTopLevelJobsAreReadOnlyAndDelegateQueries() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      assertReadOnly(client.jobs());
+
+      server.enqueue(jobJson("task-fetch", "SUCCEEDED"));
+      Job fetched = client.jobs().fetch("task-fetch", RequestOptions.NONE);
+      assertEquals("task-fetch", fetched.getTaskId());
+      assertEquals("/tasks/task-fetch", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody(
+                  "{\"request_id\":\"req-list\",\"data\":["
+                      + "{\"task_id\":\"task-listed\",\"task_status\":\"RUNNING\"}],"
+                      + "\"total\":1,\"page_no\":1,\"page_size\":1}"));
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      Page<Job> page = client.jobs().list(query, RequestOptions.NONE);
+      assertEquals("task-listed", page.getItems().get(0).getTaskId());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait", "SUCCEEDED"));
+      Job waited = client.jobs().wait("task-wait", Duration.ofSeconds(1), RequestOptions.NONE);
+      assertTrue(waited.isSucceeded());
+      assertEquals("/tasks/task-wait", server.takeRequest().getPath());
+      assertEquals(3, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void asyncTopLevelJobsAreReadOnlyAndDelegateQueries() throws Exception {
+    try (DashScopeAsyncClient client =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      assertReadOnly(client.jobs());
+
+      server.enqueue(jobJson("task-fetch", "SUCCEEDED"));
+      Job fetched =
+          client
+              .jobs()
+              .fetch("task-fetch", RequestOptions.NONE)
+              .get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals("task-fetch", fetched.getTaskId());
+      assertEquals("/tasks/task-fetch", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody(
+                  "{\"request_id\":\"req-list\",\"data\":["
+                      + "{\"task_id\":\"task-listed\",\"task_status\":\"RUNNING\"}],"
+                      + "\"total\":1,\"page_no\":1,\"page_size\":1}"));
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      Page<Job> page =
+          client
+              .jobs()
+              .list(query, RequestOptions.NONE)
+              .get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals("task-listed", page.getItems().get(0).getTaskId());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait", "SUCCEEDED"));
+      Job waited =
+          client
+              .jobs()
+              .wait("task-wait", Duration.ofSeconds(1), RequestOptions.NONE)
+              .get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertTrue(waited.isSucceeded());
+      assertEquals("/tasks/task-wait", server.takeRequest().getPath());
+      assertEquals(3, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void syncTopLevelJobsConvenienceOverloadsDelegateQueries() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(jobJson("task-fetch-default", "SUCCEEDED"));
+      assertEquals("task-fetch-default", client.jobs().fetch("task-fetch-default").getTaskId());
+      assertEquals("/tasks/task-fetch-default", server.takeRequest().getPath());
+
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-query\",\"data\":[],\"total\":0}"));
+      assertEquals(0, client.jobs().list(query).getTotalCount());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-all\",\"data\":[],\"total\":0}"));
+      assertEquals(0, client.jobs().list().getTotalCount());
+      assertEquals("/tasks", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait-default", "SUCCEEDED"));
+      assertTrue(client.jobs().wait("task-wait-default").isSucceeded());
+      assertEquals("/tasks/task-wait-default", server.takeRequest().getPath());
+    }
+  }
+
+  @Test
+  void asyncTopLevelJobsConvenienceOverloadsDelegateQueries() throws Exception {
+    try (DashScopeAsyncClient client =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(jobJson("task-fetch-default", "SUCCEEDED"));
+      Job fetched =
+          client.jobs().fetch("task-fetch-default").get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals("task-fetch-default", fetched.getTaskId());
+      assertEquals("/tasks/task-fetch-default", server.takeRequest().getPath());
+
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-query\",\"data\":[],\"total\":0}"));
+      Page<Job> queried = client.jobs().list(query).get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals(0, queried.getTotalCount());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-all\",\"data\":[],\"total\":0}"));
+      Page<Job> all = client.jobs().list().get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals(0, all.getTotalCount());
+      assertEquals("/tasks", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait-default", "SUCCEEDED"));
+      Job waited =
+          client.jobs().wait("task-wait-default").get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertTrue(waited.isSucceeded());
+      assertEquals("/tasks/task-wait-default", server.takeRequest().getPath());
+    }
+  }
+
+  private static void assertReadOnly(Object facade) {
+    for (java.lang.reflect.Method method : facade.getClass().getMethods()) {
+      assertFalse("create".equals(method.getName()), "top-level jobs must not expose create");
+      assertFalse("cancel".equals(method.getName()), "top-level jobs must not expose cancel");
+    }
   }
 
   @Test

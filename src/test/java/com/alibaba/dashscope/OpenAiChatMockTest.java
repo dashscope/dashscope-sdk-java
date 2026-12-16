@@ -13,9 +13,11 @@ import com.alibaba.dashscope.types.completions.ChatCompletion;
 import com.alibaba.dashscope.types.completions.ChatCompletionChunk;
 import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
 import com.alibaba.dashscope.types.messages.Message;
+import com.alibaba.dashscope.types.multimodal.ContentPart;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -43,7 +45,7 @@ class OpenAiChatMockTest {
           + "\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}";
   private static final String SSE_FRAMES =
       "data:"
-          + " {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"he\"}}]}\n\n"
+          + " {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"he\",\"audio\":{\"id\":\"a1\",\"data\":\"QUJD\",\"transcript\":\"hello\",\"expires_at\":1700000060}}}]}\n\n"
           + "data:"
           + " {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"llo\"},\"finish_reason\":\"stop\"}]}\n\n"
           + "data: [DONE]\n\n";
@@ -183,12 +185,146 @@ class OpenAiChatMockTest {
     assertEquals(2, chunks.size());
     assertEquals("he", chunks.get(0).delta().getContent());
     assertEquals("llo", chunks.get(1).delta().getContent());
+    JsonNode delta = JsonSupport.mapper().valueToTree(chunks.get(0).delta());
+    assertTrue(delta.has("audio"));
+    assertEquals("a1", delta.get("audio").get("id").asText());
+    assertEquals("QUJD", delta.get("audio").get("data").asText());
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("/chat/completions", request.getPath());
     JsonNode body = JsonSupport.readTree(request.getBody().readUtf8());
     assertTrue(body.get("stream").asBoolean());
     assertTrue(body.get("stream_options").get("include_usage").asBoolean());
     assertFalse(body.has("incremental_output"));
+  }
+
+  @Test
+  void createRetainsMessageAudio() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setBody(
+                "{\"id\":\"chatcmpl-audio\",\"object\":\"chat.completion\","
+                    + "\"created\":1700000000,\"model\":\"qwen-omni\",\"choices\":[{\"index\":0,"
+                    + "\"message\":{\"role\":\"assistant\",\"content\":\"hi\","
+                    + "\"audio\":{\"id\":\"a1\",\"data\":\"QUJD\",\"transcript\":\"hello\","
+                    + "\"expires_at\":1700000060}},\"finish_reason\":\"stop\"}],"
+                    + "\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}"));
+    ChatCompletion result = client.openai().chat().completions().create(params());
+    JsonNode message = JsonSupport.mapper().valueToTree(result.getChoices().get(0).getMessage());
+    assertTrue(message.has("audio"));
+    assertEquals("a1", message.get("audio").get("id").asText());
+    assertEquals("QUJD", message.get("audio").get("data").asText());
+  }
+
+  @Test
+  void createTranslatesTypedMultimodalContent() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(COMPLETION_JSON));
+    Message message =
+        Message.userParts(
+            Arrays.asList(
+                ContentPart.text("describe")
+                    .withValue("cache_control", Collections.singletonMap("type", "ephemeral")),
+                ContentPart.image("https://example.com/image.png")
+                    .withValue("detail", "low")
+                    .withValue("min_pixels", 64)
+                    .withValue("max_pixels", 2048),
+                ContentPart.audioData("QUJD", "wav"),
+                ContentPart.video("https://example.com/video.mp4")
+                    .withValue("fps", 2.0)
+                    .withValue("total_pixels", 4096),
+                ContentPart.video(
+                        Arrays.asList("https://example.com/f1.png", "https://example.com/f2.png"))
+                    .withValue("min_pixels", 64)));
+    assertNull(message.getContent());
+    assertEquals(5, message.getContentParts().size());
+
+    client
+        .openai()
+        .chat()
+        .completions()
+        .create(
+            ChatCompletionCreateParams.builder()
+                .model("qwen-omni")
+                .messages(Collections.singletonList(message))
+                .build());
+
+    JsonNode body =
+        JsonSupport.readTree(server.takeRequest(5, TimeUnit.SECONDS).getBody().readUtf8());
+    JsonNode content = body.get("messages").get(0).get("content");
+    assertEquals("text", content.get(0).get("type").asText());
+    assertEquals("describe", content.get(0).get("text").asText());
+    assertEquals("ephemeral", content.get(0).get("cache_control").get("type").asText());
+    assertEquals("image_url", content.get(1).get("type").asText());
+    assertEquals(
+        "https://example.com/image.png", content.get(1).get("image_url").get("url").asText());
+    assertEquals("low", content.get(1).get("image_url").get("detail").asText());
+    assertEquals(64, content.get(1).get("min_pixels").asInt());
+    assertEquals(2048, content.get(1).get("max_pixels").asInt());
+    assertEquals("input_audio", content.get(2).get("type").asText());
+    assertEquals("QUJD", content.get(2).get("input_audio").get("data").asText());
+    assertEquals("wav", content.get(2).get("input_audio").get("format").asText());
+    assertEquals("video_url", content.get(3).get("type").asText());
+    assertEquals(
+        "https://example.com/video.mp4", content.get(3).get("video_url").get("url").asText());
+    assertEquals(2.0, content.get(3).get("fps").asDouble());
+    assertEquals(4096, content.get(3).get("total_pixels").asInt());
+    assertEquals("video", content.get(4).get("type").asText());
+    assertEquals("https://example.com/f1.png", content.get(4).get("video").get(0).asText());
+    assertEquals("https://example.com/f2.png", content.get(4).get("video").get(1).asText());
+    assertEquals(64, content.get(4).get("min_pixels").asInt());
+  }
+
+  @Test
+  void asyncCreateTranslatesTypedImageAndAudioUrl() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(COMPLETION_JSON));
+    Message message =
+        Message.userParts(
+            Arrays.asList(
+                ContentPart.image("https://example.com/image.png"),
+                ContentPart.audio("https://example.com/audio.mp3").withValue("format", "mp3")));
+
+    asyncClient
+        .openai()
+        .chat()
+        .completions()
+        .create(
+            ChatCompletionCreateParams.builder()
+                .model("qwen-omni")
+                .messages(Collections.singletonList(message))
+                .build())
+        .get(10, TimeUnit.SECONDS);
+
+    JsonNode body =
+        JsonSupport.readTree(server.takeRequest(5, TimeUnit.SECONDS).getBody().readUtf8());
+    JsonNode content = body.get("messages").get(0).get("content");
+    assertEquals("image_url", content.get(0).get("type").asText());
+    assertEquals(
+        "https://example.com/image.png", content.get(0).get("image_url").get("url").asText());
+    assertEquals("input_audio", content.get(1).get("type").asText());
+    assertEquals(
+        "https://example.com/audio.mp3", content.get(1).get("input_audio").get("data").asText());
+    assertEquals("mp3", content.get(1).get("input_audio").get("format").asText());
+  }
+
+  @Test
+  void nativeOnlyImageOptionFailsBeforeOpenAiRequest() {
+    ChatCompletionCreateParams params =
+        ChatCompletionCreateParams.builder()
+            .model("qwen-vl")
+            .messages(
+                Collections.singletonList(
+                    Message.userParts(
+                        Collections.singletonList(
+                            ContentPart.image("https://example.com/image.png")
+                                .withValue("enable_rotate", true)))))
+            .build();
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> client.openai().chat().completions().create(params));
+    assertTrue(e.getMessage().contains("enable_rotate"));
+    assertEquals(0, server.getRequestCount());
   }
 
   @Test
@@ -252,5 +388,9 @@ class OpenAiChatMockTest {
     assertNull(error.get());
     assertEquals(2, chunks.size());
     assertEquals("llo", chunks.get(1).delta().getContent());
+    JsonNode delta = JsonSupport.mapper().valueToTree(chunks.get(0).delta());
+    assertTrue(delta.has("audio"));
+    assertEquals("a1", delta.get("audio").get("id").asText());
+    assertEquals("QUJD", delta.get("audio").get("data").asText());
   }
 }

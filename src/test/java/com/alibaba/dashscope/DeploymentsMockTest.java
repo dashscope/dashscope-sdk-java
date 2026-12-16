@@ -231,6 +231,40 @@ class DeploymentsMockTest {
   }
 
   @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(okJson("{\"output\":{\"deployed_model\":\"dep-1\",\"status\":\"RUNNING\"}}"));
+    }
+    server.enqueue(
+        new MockResponse().setResponseCode(200).setHeader("Content-Type", "text/event-stream"));
+    server.enqueue(
+        new MockResponse().setResponseCode(200).setHeader("Content-Type", "text/event-stream"));
+
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().get("."));
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().get(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().delete(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().scale(".", 1));
+    assertThrows(IllegalArgumentException.class, () -> client.deployments().scale("..", 1));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> {
+          try (DeploymentEventStream ignored = client.deployments().streamEvents(".")) {
+            // The pre-fix request completes so the assertion fails without leaking the stream.
+          }
+        });
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> {
+          try (DeploymentEventStream ignored = client.deployments().streamEvents("..")) {
+            // The pre-fix request completes so the assertion fails without leaking the stream.
+          }
+        });
+
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void pathIdEncodedExactlyOnce() throws Exception {
     server.enqueue(okJson("{\"output\":{\"deployed_model\":\"dep/a?b#c\"}}"));
     client.deployments().get("dep/a?b#c");

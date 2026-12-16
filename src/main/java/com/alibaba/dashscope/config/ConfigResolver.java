@@ -125,6 +125,7 @@ public final class ConfigResolver {
             // 2.x env name, honored as fallback so existing setups keep working
             System.getenv(EnvNames.DASHSCOPE_HTTP_BASE_URL),
             file.get(ConfigFile.KEY_BASE_URL));
+    boolean configuredBaseUrl = baseUrl != null;
     if (baseUrl == null) {
       if (workspace != null) {
         baseUrl =
@@ -211,6 +212,7 @@ public final class ConfigResolver {
     return new ResolvedConfig(
         apiKey,
         stripTrailingSlash(baseUrl),
+        configuredBaseUrl,
         stripTrailingSlash(wsBaseUrl),
         workspace,
         region,

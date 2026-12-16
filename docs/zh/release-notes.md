@@ -13,8 +13,9 @@
   `{code,message,data}` 信封映射，全量异步孪生 + 非阻塞 `waitForWorldReady`；Directing 增
   pause/resume/rewind/instruct/update-script，Acting 增 pause/resume/instruct。
 - OpenAI 兼容对话（`client.openai().chat().completions()`）：`create` / `createStreaming`（SSE）
-  走 `/compatible-mode/v1/chat/completions`，扁平请求体；复用原生 chat 类型；原生专属
-  `incrementalOutput` 旋钮在此路由忽略。
+  走 `/compatible-mode/v1/chat/completions`，扁平请求体；复用原生 chat 类型；通过 `Message`
+  parts 工厂与 `ContentPart` 提供强类型文本/图像/音频/视频输入；原生专属 `incrementalOutput`
+  旋钮在此路由忽略。
 - OpenAI 兼容向量与图像（`client.openai().embeddings()` / `.images()`）：类型化
   `OpenAiEmbeddingCreateParams`（扁平 `input`、`dimensions`）与 `OpenAiImageGenerateParams`
   （qwen-image 系列，仅同步，size 字母 `x`，按族限制参考图数量）；新增 `types.openai` 响应类型。
@@ -44,9 +45,11 @@
   交付（24 小时有效），异步孪生。
 - **行为变更**：`voiceDesign()` 对齐现行音色设计契约——model `voice-enrollment`、动作
   `create_voice`/`list_voice`/`query_voice`/`delete_voice`、id 字段 `voice_id`、必填
-  `prefix`（1-10 位字母数字）、可选 `languageHints`。移除 `preferredName`/`language` 参数与
-  `DesignedVoice.getVoice()`/`getLanguage()`（`getVoiceId()` 取代 `getVoice()`）；旧
-  `qwen-voice-design` 短动作契约服务端已不再受理。
+  `prefix`（1-10 位字母数字）、可选 `languageHints`。已废弃的 `preferredName`/`language`
+  请求方法仍以源码和二进制兼容 shim 保留，分别映射到 `prefix`/单元素 `languageHints`；
+  `DesignedVoice.getVoice()` 转发到 `getVoiceId()`。`DesignedVoice.getLanguage()` 同样保留兼容
+  接口，但因新响应没有 language 字段而抛出明确的迁移错误。旧 `qwen-voice-design` 短动作契约
+  服务端已不再受理。
 - 模型压缩（`client.fineTunes().compress()`）：量化模板目录 `templates()` + 压缩任务 `jobs()`
   （create/get/list/cancel/delete/logs/wait），create 默认不重试（无幂等键），offset 分页跨页遍历，
   异步孪生（调度器轮询 wait）。

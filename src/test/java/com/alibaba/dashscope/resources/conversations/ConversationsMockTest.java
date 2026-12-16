@@ -131,6 +131,19 @@ class ConversationsMockTest {
   }
 
   @Test
+  void relativeDeleteIdsRejectedBeforeIo() {
+    server.enqueue(
+        new MockResponse().setResponseCode(200).setBody("{\"id\":\"conv_1\",\"deleted\":true}"));
+    server.enqueue(
+        new MockResponse().setResponseCode(200).setBody("{\"id\":\"conv_1\",\"deleted\":true}"));
+
+    assertThrows(IllegalArgumentException.class, () -> client.conversations().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.conversations().delete(".."));
+
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void sdkClientHeaderCarriesSingleGenerationMarker() throws Exception {
     server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"id\":\"conv_1\"}"));
     client.conversations().get("conv_1");

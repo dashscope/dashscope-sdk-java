@@ -312,6 +312,101 @@ class AudioManagementMockTest {
   }
 
   @Test
+  void voiceDesignLegacyAliasesRoundTrip() {
+    VoiceDesignCreateParams legacy =
+        VoiceDesignCreateParams.builder()
+            .targetModel("qwen3-tts")
+            .voicePrompt("沉稳的男声")
+            .previewText("你好，世界，这是一段预览文本。")
+            .preferredName("dry")
+            .language("zh")
+            .build();
+    assertEquals("dry", legacy.getPrefix());
+    assertEquals("dry", legacy.getPreferredName());
+    assertEquals(Collections.singletonList("zh"), legacy.getLanguageHints());
+    assertEquals("zh", legacy.getLanguage());
+
+    VoiceDesignCreateParams namedFieldsLast =
+        VoiceDesignCreateParams.builder()
+            .targetModel("qwen3-tts")
+            .voicePrompt("prompt")
+            .previewText("preview")
+            .preferredName("old")
+            .language("en")
+            .prefix("new")
+            .languageHints(Arrays.asList("zh", "en"))
+            .build();
+    assertEquals("new", namedFieldsLast.getPrefix());
+    assertEquals("new", namedFieldsLast.getPreferredName());
+    assertEquals(Arrays.asList("zh", "en"), namedFieldsLast.getLanguageHints());
+    assertEquals("zh", namedFieldsLast.getLanguage());
+
+    VoiceDesignCreateParams legacyFieldsLast =
+        VoiceDesignCreateParams.builder()
+            .targetModel("qwen3-tts")
+            .voicePrompt("prompt")
+            .previewText("preview")
+            .prefix("new")
+            .languageHints(Arrays.asList("zh", "en"))
+            .preferredName("old")
+            .language("en")
+            .build();
+    assertEquals("old", legacyFieldsLast.getPrefix());
+    assertEquals("old", legacyFieldsLast.getPreferredName());
+    assertEquals(Collections.singletonList("en"), legacyFieldsLast.getLanguageHints());
+    assertEquals("en", legacyFieldsLast.getLanguage());
+  }
+
+  @Test
+  void voiceDesignLegacyAliasesKeepNewWireShape() throws Exception {
+    enqueueJson("{\"output\":{\"voice_id\":\"qwen3-tts-vd-dry-abc123\"}}");
+    DesignedVoice designed =
+        client
+            .audio()
+            .voiceDesign()
+            .create(
+                VoiceDesignCreateParams.builder()
+                    .targetModel("qwen3-tts")
+                    .voicePrompt("沉稳的男声")
+                    .previewText("你好，世界，这是一段预览文本。")
+                    .preferredName("dry")
+                    .language("zh")
+                    .build());
+    assertEquals("qwen3-tts-vd-dry-abc123", designed.getVoiceId());
+    assertEquals(designed.getVoiceId(), designed.getVoice());
+
+    JsonNode input = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("input");
+    assertEquals("dry", input.get("prefix").asText());
+    assertEquals("zh", input.get("language_hints").get(0).asText());
+    assertFalse(input.has("preferred_name"));
+    assertFalse(input.has("language"));
+
+    JsonNode serialized = MAPPER.valueToTree(designed);
+    assertFalse(serialized.has("voice"));
+    assertFalse(serialized.has("language"));
+    IllegalStateException migration =
+        assertThrows(IllegalStateException.class, designed::getLanguage);
+    assertTrue(migration.getMessage().contains("language"));
+    assertTrue(migration.getMessage().contains("language_hints"));
+  }
+
+  @Test
+  void voiceDesignLegacyPreferredNameValidationPointsToPrefix() {
+    IllegalArgumentException error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                VoiceDesignCreateParams.builder()
+                    .targetModel("qwen3-tts")
+                    .voicePrompt("prompt")
+                    .previewText("preview")
+                    .preferredName("dry-1")
+                    .build());
+    assertTrue(error.getMessage().contains("preferredName"));
+    assertTrue(error.getMessage().contains("prefix"));
+  }
+
+  @Test
   void voiceDesignPrefixValidation() {
     VoiceDesignCreateParams.Builder base =
         VoiceDesignCreateParams.builder()
@@ -402,6 +497,20 @@ class AudioManagementMockTest {
     RecordedRequest delete = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals("DELETE", delete.getMethod());
     assertEquals("/fine-tunes/outputs/phrase-1", delete.getPath());
+  }
+
+  @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 4; i++) {
+      enqueueJson("{\"output\":{\"job_id\":\"phrase-1\",\"status\":\"SUCCEEDED\"}}");
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> client.audio().phrases().get("."));
+    assertThrows(IllegalArgumentException.class, () -> client.audio().phrases().get(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.audio().phrases().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.audio().phrases().delete(".."));
+
+    assertEquals(0, server.getRequestCount());
   }
 
   @Test

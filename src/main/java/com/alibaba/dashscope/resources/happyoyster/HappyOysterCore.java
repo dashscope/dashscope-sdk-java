@@ -53,12 +53,14 @@ final class HappyOysterCore {
 
   <T extends ResponseBase> T post(
       String path, ObjectNode body, Class<T> type, RequestOptions options) {
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    // These POSTs mutate state or mint credentials: only an explicit opt-in may replay them.
+    if (opts.getMaxRetries() == null) {
+      opts = opts.toBuilder().maxRetries(0).build();
+    }
     ResponseEnvelope envelope =
         transport.executeUnchecked(
-            HappyOysterSupport.endpoint(transport.config(), mode, path),
-            body,
-            MODULE,
-            options == null ? RequestOptions.NONE : options);
+            HappyOysterSupport.endpoint(transport.config(), mode, path), body, MODULE, opts);
     return HappyOysterSupport.unwrap(envelope, type, raiseOnError());
   }
 

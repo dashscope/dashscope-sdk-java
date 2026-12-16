@@ -82,6 +82,14 @@ public final class CompressJobsService {
             BASE_PATH + "/jobs/" + id, (Map<String, String>) null, MODULE, options));
   }
 
+  public CompressJob fetch(String jobId) {
+    return get(jobId);
+  }
+
+  public CompressJob fetch(String jobId, RequestOptions options) {
+    return get(jobId, options);
+  }
+
   public CompressJobList list() {
     return list(CompressJobListParams.builder().build(), RequestOptions.NONE);
   }

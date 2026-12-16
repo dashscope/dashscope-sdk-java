@@ -9,6 +9,9 @@ public final class ResourceIds {
     if (value == null || value.trim().isEmpty()) {
       throw new IllegalArgumentException(name + " must be a non-empty string");
     }
+    if (".".equals(value) || "..".equals(value)) {
+      throw new IllegalArgumentException(name + " must not be a relative path segment");
+    }
     return UrlEncoding.percentEncode(value, false);
   }
 }

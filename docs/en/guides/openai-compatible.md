@@ -37,6 +37,33 @@ ChatCompletion resp = client.openai().chat().completions().create(
         .build());
 ```
 
+For typed multimodal input, use `Message.userParts(...)` with the existing
+`com.alibaba.dashscope.types.multimodal.ContentPart` factories:
+
+```java
+ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+    .model("qwen-vl")
+    .messages(Collections.singletonList(Message.userParts(Arrays.asList(
+        ContentPart.image("https://example.com/image.png")
+            .withValue("detail", "high")
+            .withValue("min_pixels", 65536),
+        ContentPart.text("Describe this image")))))
+    .build();
+```
+
+Image parts become `image_url`; `detail` is nested under `image_url`, while `min_pixels` /
+`max_pixels` and `cache_control` remain part-level fields. Audio parts become `input_audio`: use
+`ContentPart.audio(url)` for a URL or `ContentPart.audioData(base64, format)` for inline data.
+`ContentPart.video(url)` becomes `video_url`, and `ContentPart.video(frameUrls)` becomes a `video`
+frame list. Video hints (`fps`, `min_pixels`, `max_pixels`, `total_pixels`) are set with
+`withValue(...)`. The native-only `enable_rotate` image option is rejected before sending instead
+of being silently dropped.
+
+Plain-text messages keep `Message.getContent()` and their existing String-based factories. For a
+parts message, `getContent()` is null and `getContentParts()` returns the typed parts. The
+`ofParts`, `systemParts`, and `assistantParts` factories cover other roles without introducing
+ambiguous `null` overloads.
+
 Streaming is SSE terminated by `data: [DONE]`. The `stream` flag is method-owned: `create` strips
 any passthrough-injected `stream` key, `createStreaming` forces `stream=true`. Pass
 `stream_options` via `parameters`:

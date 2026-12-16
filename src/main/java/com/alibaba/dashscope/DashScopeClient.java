@@ -17,6 +17,8 @@ import com.alibaba.dashscope.resources.files.FilesService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
 import com.alibaba.dashscope.resources.happyoyster.HappyOysterService;
 import com.alibaba.dashscope.resources.images.ImagesService;
+import com.alibaba.dashscope.resources.jobs.JobsQueryService;
+import com.alibaba.dashscope.resources.jobs.JobsService;
 import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
@@ -61,6 +63,7 @@ public final class DashScopeClient implements AutoCloseable {
   private final VideosService videos;
   private final FilesService files;
   private final ModelsService models;
+  private final JobsQueryService jobs;
   private final FineTunesService fineTunes;
   private final DeploymentsService deployments;
   private final TingWuService tingwu;
@@ -90,6 +93,7 @@ public final class DashScopeClient implements AutoCloseable {
     this.videos = new VideosService(transport);
     this.files = new FilesService(transport);
     this.models = new ModelsService(transport);
+    this.jobs = new JobsQueryService(new JobsService(transport, "jobs"));
     this.fineTunes = new FineTunesService(transport);
     this.deployments = new DeploymentsService(transport);
     this.tingwu = new TingWuService(transport);
@@ -156,6 +160,11 @@ public final class DashScopeClient implements AutoCloseable {
   /** Model catalog: list/get. */
   public ModelsService models() {
     return models;
+  }
+
+  /** Generic task queries: fetch/list/wait only. */
+  public JobsQueryService jobs() {
+    return jobs;
   }
 
   /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait. */

@@ -6,6 +6,7 @@ import com.alibaba.dashscope.errors.ApiStatusException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.PublicErrorCode;
 import com.alibaba.dashscope.errors.SdkErrorCode;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -92,8 +93,8 @@ public final class FilesService {
   }
 
   public FileObject get(String fileId, RequestOptions options) {
-    requireFileId(fileId);
-    ResponseEnvelope envelope = getById(fileId, options);
+    String id = ResourceIds.encodePathId(fileId, "file_id");
+    ResponseEnvelope envelope = getById(id, options);
     FileObject result = parseFile(envelope.getBody());
     fillEnvelope(result, envelope);
     return result;
@@ -104,8 +105,8 @@ public final class FilesService {
   }
 
   public DeletionStatus delete(String fileId, RequestOptions options) {
-    requireFileId(fileId);
-    ResponseEnvelope envelope = transport.executeDelete(BASE_PATH + "/" + fileId, MODULE, options);
+    String id = ResourceIds.encodePathId(fileId, "file_id");
+    ResponseEnvelope envelope = transport.executeDelete(BASE_PATH + "/" + id, MODULE, options);
     boolean deleted = true;
     JsonNode data = envelope.getBody() == null ? null : envelope.getBody().get("data");
     if (data != null && data.isObject() && data.has("deleted")) {
@@ -122,14 +123,6 @@ public final class FilesService {
     // catalog-driven BadRequestException with the gateway's real status/code/message.
     return transport.executeGet(
         BASE_PATH + "/" + fileId, (Map<String, String>) null, MODULE, options);
-  }
-
-  private static void requireFileId(String fileId) {
-    // An empty id would collapse the path to "/files/", silently hitting the list endpoint
-    // (or a confusing gateway error); fail locally.
-    if (fileId == null || fileId.trim().isEmpty()) {
-      throw new IllegalArgumentException("file_id must be a non-empty string");
-    }
   }
 
   private static void validateUpload(Path file, String purpose) {

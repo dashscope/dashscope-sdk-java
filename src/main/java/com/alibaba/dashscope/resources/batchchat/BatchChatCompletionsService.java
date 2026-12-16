@@ -15,15 +15,14 @@ import java.time.Duration;
 
 /**
  * Batch chat completions (spec §2.2/§7): OpenAI-shaped flat body on the dedicated batch gateway.
- * Default-resolution roots (ending {@code /api/v1}) pin the documented batch host — no
- * region/workspace derivation; an explicit custom base URL is the service root (escape hatch).
- * Single request, never streaming; default timeout 3600s, custom values bounded to 60..3600s.
+ * SDK-derived roots pin the documented batch host — no region/workspace derivation; an explicit
+ * base URL is preserved as the service root (escape hatch). Single request, never streaming;
+ * default timeout 3600s, custom values bounded to 60..3600s.
  */
 public final class BatchChatCompletionsService {
   static final String MODULE = "batch_chat";
   static final String BATCH_GATEWAY =
       "https://batch.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
-  private static final String NATIVE_SUFFIX = "/api/v1";
   private static final String COMPLETIONS_PATH = "/chat/completions";
   private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(3600);
   private static final Duration MIN_TIMEOUT = Duration.ofSeconds(60);
@@ -36,7 +35,7 @@ public final class BatchChatCompletionsService {
 
   static String endpoint(ResolvedConfig config) {
     String base = config.getBaseUrl();
-    if (base.endsWith(NATIVE_SUFFIX)) {
+    if (!config.isBaseUrlConfigured()) {
       return BATCH_GATEWAY;
     }
     return base.endsWith(COMPLETIONS_PATH) ? base : base + COMPLETIONS_PATH;

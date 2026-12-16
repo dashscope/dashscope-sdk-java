@@ -133,6 +133,19 @@ class ResponsesMockTest {
   }
 
   @Test
+  void relativeDeleteIdsRejectedBeforeIo() {
+    server.enqueue(
+        new MockResponse().setResponseCode(200).setBody("{\"id\":\"resp_1\",\"deleted\":true}"));
+    server.enqueue(
+        new MockResponse().setResponseCode(200).setBody("{\"id\":\"resp_1\",\"deleted\":true}"));
+
+    assertThrows(IllegalArgumentException.class, () -> client.responses().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.responses().delete(".."));
+
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void nestedHttpErrorMapsToTypedException() {
     server.enqueue(
         new MockResponse()

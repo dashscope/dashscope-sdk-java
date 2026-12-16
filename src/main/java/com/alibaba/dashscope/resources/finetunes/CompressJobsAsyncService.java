@@ -61,6 +61,10 @@ public final class CompressJobsAsyncService {
     return AsyncFutures.supplyAsync(() -> sync.get(jobId, options), executor);
   }
 
+  public CompletableFuture<CompressJob> fetch(String jobId, RequestOptions options) {
+    return get(jobId, options);
+  }
+
   public CompletableFuture<CompressJobList> list(
       CompressJobListParams params, RequestOptions options) {
     CompressJobListParams p = params == null ? CompressJobListParams.builder().build() : params;

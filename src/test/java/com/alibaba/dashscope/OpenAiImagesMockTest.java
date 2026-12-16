@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.alibaba.dashscope.errors.ApiConnectionException;
+import com.alibaba.dashscope.errors.ServiceUnavailableException;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.openai.OpenAiImageGenerateParams;
 import com.alibaba.dashscope.types.openai.OpenAiImageResponse;
@@ -14,10 +16,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import okhttp3.mockwebserver.SocketPolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +74,26 @@ class OpenAiImagesMockTest {
         + "\"usage\":"
         + usage
         + "}";
+  }
+
+  private void useDefaultRetryClients() {
+    client.close();
+    asyncClient.close();
+    client =
+        DashScopeClient.builder().apiKey("test-key").baseUrl(server.url("/").toString()).build();
+    asyncClient =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .build();
+  }
+
+  private static OpenAiImageGenerateParams params() {
+    return OpenAiImageGenerateParams.builder().model("qwen-image-2.1-turbo").prompt("x").build();
+  }
+
+  private static MockResponse unavailable() {
+    return new MockResponse().setResponseCode(503).setHeader("Retry-After-ms", "0").setBody("{}");
   }
 
   @Test
@@ -322,6 +346,76 @@ class OpenAiImagesMockTest {
         JsonSupport.readTree(server.takeRequest(5, TimeUnit.SECONDS).getBody().readUtf8());
     assertTrue(body.get("custom_flag").asBoolean());
     assertFalse(body.get("watermark").asBoolean());
+  }
+
+  @Test
+  void generateDefaultsToZeroRetries() {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+
+    assertThrows(
+        ServiceUnavailableException.class, () -> client.openai().images().generate(params()));
+
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
+  void generateHonorsExplicitMaxRetries() {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+
+    assertThrows(
+        ServiceUnavailableException.class,
+        () ->
+            client
+                .openai()
+                .images()
+                .generate(params(), RequestOptions.builder().maxRetries(1).build()));
+
+    assertEquals(2, server.getRequestCount());
+  }
+
+  @Test
+  void asyncGenerateDefaultsToZeroRetries() {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+
+    ExecutionException error =
+        assertThrows(
+            ExecutionException.class,
+            () -> asyncClient.openai().images().generate(params()).get(10, TimeUnit.SECONDS));
+
+    assertTrue(error.getCause() instanceof ServiceUnavailableException);
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
+  void zeroRetriesDisableOkHttpConnectionReplay() {
+    useDefaultRetryClients();
+    server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(answer(USAGE_21)));
+
+    assertThrows(ApiConnectionException.class, () -> client.openai().images().generate(params()));
+
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
+  void explicitRetryAllowsOkHttpConnectionRecovery() throws Exception {
+    useDefaultRetryClients();
+    server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(answer(USAGE_21)));
+
+    OpenAiImageResponse response =
+        client.openai().images().generate(params(), RequestOptions.builder().maxRetries(1).build());
+
+    assertEquals("https://img.example/a.png", response.getImageUrls().get(0));
+    assertEquals(2, server.getRequestCount());
   }
 
   @Test

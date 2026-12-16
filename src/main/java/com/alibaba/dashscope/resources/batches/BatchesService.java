@@ -7,7 +7,7 @@ import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.SdkErrorCode;
 import com.alibaba.dashscope.shared.CompatibleModeSupport;
-import com.alibaba.dashscope.shared.UrlEncoding;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -104,13 +104,10 @@ public final class BatchesService {
   }
 
   public Batch get(String batchId, RequestOptions options) {
-    String id = BatchValidation.requireId(batchId, "batch_id");
+    String id = ResourceIds.encodePathId(batchId, "batch_id");
     return toBatch(
         transport.executeGet(
-            endpoint("/batches/" + UrlEncoding.percentEncode(id, false)),
-            (Map<String, String>) null,
-            MODULE,
-            options));
+            endpoint("/batches/" + id), (Map<String, String>) null, MODULE, options));
   }
 
   public CursorPage<Batch> list(BatchListParams params) {
@@ -177,13 +174,9 @@ public final class BatchesService {
   }
 
   public Batch cancel(String batchId, RequestOptions options) {
-    String id = BatchValidation.requireId(batchId, "batch_id");
+    String id = ResourceIds.encodePathId(batchId, "batch_id");
     return toBatch(
-        transport.execute(
-            endpoint("/batches/" + UrlEncoding.percentEncode(id, false) + "/cancel"),
-            null,
-            MODULE,
-            options));
+        transport.execute(endpoint("/batches/" + id + "/cancel"), null, MODULE, options));
   }
 
   private Batch toBatch(ResponseEnvelope envelope) {

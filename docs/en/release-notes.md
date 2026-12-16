@@ -15,7 +15,8 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   pause/resume/rewind/instruct/update-script, Acting adds pause/resume/instruct.
 - OpenAI-compatible chat (`client.openai().chat().completions()`): `create` / `createStreaming`
   (SSE) on `/compatible-mode/v1/chat/completions` with a flat request body; reuses the native chat
-  types; the native-only `incrementalOutput` knob is ignored on this route.
+  types; typed text/image/audio/video input is available through `Message` parts factories and
+  `ContentPart`; the native-only `incrementalOutput` knob is ignored on this route.
 - OpenAI-compatible embeddings and images (`client.openai().embeddings()` / `.images()`): typed
   `OpenAiEmbeddingCreateParams` (flat `input`, `dimensions`) and `OpenAiImageGenerateParams`
   (qwen-image series, sync-only, size letter-`x`, family-aware reference-image limits); new
@@ -48,10 +49,12 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   `output.audio.url` (24h validity), async twin.
 - **Behavior change**: `voiceDesign()` now follows the current voice-design contract — model
   `voice-enrollment`, actions `create_voice`/`list_voice`/`query_voice`/`delete_voice`, id field
-  `voice_id`, required `prefix` (1-10 alphanumeric), optional `languageHints`.
-  `preferredName`/`language` params and `DesignedVoice.getVoice()`/`getLanguage()` are removed
-  (`getVoiceId()` replaces `getVoice()`); the old `qwen-voice-design` short-action contract is
-  no longer accepted server-side.
+  `voice_id`, required `prefix` (1-10 alphanumeric), optional `languageHints`. The deprecated
+  `preferredName`/`language` request methods remain as source- and binary-compatible shims to
+  `prefix`/singleton `languageHints`; `DesignedVoice.getVoice()` forwards to `getVoiceId()`.
+  `DesignedVoice.getLanguage()` also remains for compatibility but throws an explicit migration
+  error because the new response has no language field. The old `qwen-voice-design` short-action
+  contract is no longer accepted server-side.
 - Model compression (`client.fineTunes().compress()`): quantization template catalog `templates()`
   + compression `jobs()` (create/get/list/cancel/delete/logs/wait); create defaults to zero retries
   (no idempotency key), offset pagination with cross-page traversal, async twins (scheduler-driven

@@ -77,8 +77,12 @@ public final class AsrService {
     ObjectNode root = mapper.createObjectNode();
     root.put("model", params.getModel());
     ObjectNode input = root.putObject("input");
-    ArrayNode urls = input.putArray("file_urls");
-    params.getFileUrls().forEach(urls::add);
+    if ("qwen3-asr-flash-filetrans".equals(params.getModel())) {
+      input.put("file_url", params.getFileUrls().get(0));
+    } else {
+      ArrayNode urls = input.putArray("file_urls");
+      params.getFileUrls().forEach(urls::add);
+    }
     if (params.getExtraInput() != null) {
       params.getExtraInput().forEach((k, v) -> input.set(k, mapper.valueToTree(v)));
     }

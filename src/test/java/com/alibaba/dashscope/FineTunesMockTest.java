@@ -378,6 +378,51 @@ class FineTunesMockTest {
   }
 
   @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 10; i++) {
+      server.enqueue(okJson("{\"output\":{\"job_id\":\"ft-1\",\"status\":\"SUCCEEDED\"}}"));
+    }
+    for (int i = 0; i < 2; i++) {
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(200)
+              .setHeader("Content-Type", "text/event-stream")
+              .setBody(""));
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().get("."));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().get(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().cancel("."));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().cancel(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().delete(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().logs(".", 0, 10));
+    assertThrows(IllegalArgumentException.class, () -> client.fineTunes().logs("..", 0, 10));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client.fineTunes().wait(".", Duration.ofSeconds(1), RequestOptions.NONE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client.fineTunes().wait("..", Duration.ofSeconds(1), RequestOptions.NONE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> {
+          try (FineTuneEventStream ignored = client.fineTunes().streamEvents(".")) {
+            // The pre-fix request must be closed; the fixed call throws before opening it.
+          }
+        });
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> {
+          try (FineTuneEventStream ignored = client.fineTunes().streamEvents("..")) {
+            // The pre-fix request must be closed; the fixed call throws before opening it.
+          }
+        });
+
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void validationRejectsBadInput() {
     assertThrows(
         IllegalArgumentException.class,

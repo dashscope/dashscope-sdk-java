@@ -6,13 +6,13 @@ import java.util.Map;
 
 /**
  * Parameters for {@code videos().generate} / {@code videos().jobs().create} (design §3). One
- * service, two input protocols, picked by model name prefix ({@link #MEDIA_MODEL_PREFIXES}): legacy
- * models take {@code img_url} first-frame input (the public name is {@code imageUrl}; {@code
- * prompt}-only works too); media-protocol models take a {@code media} list of typed assets ({@code
- * first_frame} / {@code last_frame} / {@code driving_audio} / {@code first_clip}), with {@code
- * imageUrl} accepted as shorthand for a lone {@code first_frame} asset. HappyHorse i2v variants
- * ({@code happyhorse-1.1-i2v} / {@code happyhorse-1.0-i2v}) take exactly one {@code first_frame}
- * asset; {@code ratio} is not supported there (the aspect follows the first frame).
+ * service, two input protocols, selected by model family: legacy models take {@code img_url}
+ * first-frame input (the public name is {@code imageUrl}; {@code prompt}-only works too);
+ * media-protocol models take a {@code media} list of typed assets ({@code first_frame} / {@code
+ * last_frame} / {@code driving_audio} / {@code first_clip}), with {@code imageUrl} accepted as
+ * shorthand for one model-specific image asset. HappyHorse i2v variants ({@code happyhorse-1.1-i2v}
+ * / {@code happyhorse-1.0-i2v}) take exactly one {@code first_frame} asset; {@code ratio} is not
+ * supported there (the aspect follows the first frame).
  *
  * <p>Media items are wire-shaped maps ({@code {type, url}} plus any per-model extras); local paths
  * and {@code file://}/{@code oss://} values anywhere in the inputs are uploaded/resolved before the
@@ -26,13 +26,13 @@ public final class VideoGenerateParams {
    */
   @SuppressWarnings("MutablePublicArray")
   public static final String[] MEDIA_MODEL_PREFIXES = {
-    "wan2.7-i2v", "happyhorse-1.1-i2v", "happyhorse-1.0-i2v"
+    "wan2.7-i2v", "happyhorse-1.1-i2v", "happyhorse-1.0-i2v", "happywan", "wan3.0-video"
   };
 
   /** Models served by the legacy image2video task endpoint (prefix match). */
   @SuppressWarnings("MutablePublicArray")
   public static final String[] IMAGE2VIDEO_MODEL_PREFIXES = {
-    "wan2.2-animate-", "wan2.2-s2v", "videoretalk"
+    "wan2.2-animate-", "wan2.2-s2v", "videoretalk", "wan2.1-kf2v", "wan2.2-kf2v", "wanx2.1-kf2v"
   };
 
   private final String model;
@@ -81,15 +81,43 @@ public final class VideoGenerateParams {
 
   /** true when {@code model} routes to the media-based input protocol. */
   public static boolean usesMediaProtocol(String model) {
+    return mediaImageType(model) != null;
+  }
+
+  /** Media item type for the {@code imageUrl} shorthand, or null for non-media models. */
+  public static String mediaImageType(String model) {
     if (model == null) {
-      return false;
+      return null;
+    }
+    switch (model) {
+      case "vidu/viduq2-pro-fast_img2video":
+        return "image";
+      case "pixverse/pixverse-v6-it2v":
+      case "pixverse/pixverse-v6-r2v":
+        return "image_url";
+      case "pixverse/pixverse-v6-kf2v":
+        return "first_frame";
+      default:
+        break;
     }
     for (String prefix : MEDIA_MODEL_PREFIXES) {
       if (model.startsWith(prefix)) {
-        return true;
+        return "first_frame";
       }
     }
-    return false;
+    return null;
+  }
+
+  /** true when {@code model} uses the legacy flat first/last-frame fields. */
+  public static boolean usesLegacyKeyframes(String model) {
+    return model != null
+        && (model.startsWith("wan2.1-kf2v")
+            || model.startsWith("wan2.2-kf2v")
+            || model.startsWith("wanx2.1-kf2v"));
+  }
+
+  private static boolean usesOptionalMedia(String model) {
+    return model.startsWith("happywan") || model.startsWith("wan3.0-video");
   }
 
   /** true when {@code model} routes to the legacy image2video task endpoint. */
@@ -318,7 +346,7 @@ public final class VideoGenerateParams {
           if (audioUrl == null || audioUrl.isEmpty()) {
             throw new IllegalArgumentException("audio_url is required with " + model);
           }
-        } else {
+        } else if (!usesLegacyKeyframes(model)) {
           if (videoUrl == null || videoUrl.isEmpty()) {
             throw new IllegalArgumentException("video_url is required with " + model);
           }
@@ -329,19 +357,22 @@ public final class VideoGenerateParams {
         return new VideoGenerateParams(this);
       }
       if (usesMediaProtocol(model)) {
-        boolean hasFirstFrame = false;
+        String imageType = mediaImageType(model);
+        boolean hasImageItem = false;
         if (media != null) {
           for (Map<String, Object> item : media) {
-            if (item != null && "first_frame".equals(item.get("type"))) {
-              hasFirstFrame = true;
+            if (item != null && imageType.equals(item.get("type"))) {
+              hasImageItem = true;
               break;
             }
           }
         }
-        if (imageUrl != null && hasFirstFrame) {
-          throw new IllegalArgumentException("image_url duplicates a first_frame media item");
+        if (imageUrl != null && hasImageItem) {
+          throw new IllegalArgumentException("image_url duplicates media item type " + imageType);
         }
-        if (imageUrl == null && (media == null || media.isEmpty())) {
+        if (imageUrl == null
+            && (media == null || media.isEmpty())
+            && !(usesOptionalMedia(model) && prompt != null)) {
           throw new IllegalArgumentException(
               "videos.generate requires media or image_url with " + model);
         }

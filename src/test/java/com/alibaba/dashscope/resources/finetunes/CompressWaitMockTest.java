@@ -30,6 +30,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -253,6 +254,17 @@ class CompressWaitMockTest {
     assertEquals(
         "x",
         asyncJobs.logs("cj-1", 0, 100, RequestOptions.NONE).get(5, TimeUnit.SECONDS).getContent());
+  }
+
+  @Test
+  void asyncFetchDelegatesToGet() throws Exception {
+    server.enqueue(okJson("{\"output\":{\"job_id\":\"cj-1\",\"status\":\"RUNNING\"}}"));
+    CompressJob job = asyncJobs.fetch("cj/1 a", RequestOptions.NONE).get(5, TimeUnit.SECONDS);
+    assertEquals("cj-1", job.getJobId());
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("GET", request.getMethod());
+    assertEquals("/fine-tunes/compress/jobs/cj%2F1%20a", request.getPath());
+    assertEquals(1, server.getRequestCount());
   }
 
   @Test

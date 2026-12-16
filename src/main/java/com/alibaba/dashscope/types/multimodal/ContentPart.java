@@ -40,6 +40,11 @@ public final class ContentPart {
     return of("audio", url);
   }
 
+  /** Inline base64 audio with its codec, such as {@code wav} or {@code mp3}. */
+  public static ContentPart audioData(String data, String format) {
+    return of("audio", data).withValue("format", format);
+  }
+
   /** Video as a frame list (wire value is {@code List<String>}) or a single video URL. */
   public static ContentPart video(List<String> frames) {
     return of("video", new ArrayList<>(frames));

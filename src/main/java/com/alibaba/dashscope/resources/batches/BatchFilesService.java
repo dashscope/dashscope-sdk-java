@@ -5,7 +5,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.SdkErrorCode;
 import com.alibaba.dashscope.shared.CompatibleModeSupport;
-import com.alibaba.dashscope.shared.UrlEncoding;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.RawResponse;
@@ -14,7 +14,6 @@ import com.alibaba.dashscope.types.batches.BatchFile;
 import com.alibaba.dashscope.types.batches.BatchFile.FileDeletion;
 import com.alibaba.dashscope.types.batches.BatchFileListParams;
 import com.alibaba.dashscope.types.batches.BatchFileUploadParams;
-import com.alibaba.dashscope.types.batches.BatchValidation;
 import com.alibaba.dashscope.types.batches.FileContent;
 import com.alibaba.dashscope.types.common.CursorPage;
 import com.alibaba.dashscope.types.common.ResponseBase;
@@ -91,12 +90,9 @@ public final class BatchFilesService {
   }
 
   public FileContent content(String fileId, RequestOptions options) {
-    String id = BatchValidation.requireId(fileId, "file_id");
+    String id = ResourceIds.encodePathId(fileId, "file_id");
     RawResponse raw =
-        transport.executeGetRaw(
-            endpoint(BASE_PATH + "/" + UrlEncoding.percentEncode(id, false) + "/content"),
-            MODULE,
-            options);
+        transport.executeGetRaw(endpoint(BASE_PATH + "/" + id + "/content"), MODULE, options);
     FileContent result = new FileContent(raw.getBody());
     result.fillEnvelope(
         raw.getRequestId(),
@@ -161,13 +157,10 @@ public final class BatchFilesService {
   }
 
   public BatchFile get(String fileId, RequestOptions options) {
-    String id = BatchValidation.requireId(fileId, "file_id");
+    String id = ResourceIds.encodePathId(fileId, "file_id");
     ResponseEnvelope envelope =
         transport.executeGet(
-            endpoint(BASE_PATH + "/" + UrlEncoding.percentEncode(id, false)),
-            (Map<String, String>) null,
-            MODULE,
-            options);
+            endpoint(BASE_PATH + "/" + id), (Map<String, String>) null, MODULE, options);
     BatchFile result =
         JsonSupport.mapper()
             .convertValue(
@@ -182,10 +175,9 @@ public final class BatchFilesService {
   }
 
   public FileDeletion delete(String fileId, RequestOptions options) {
-    String id = BatchValidation.requireId(fileId, "file_id");
+    String id = ResourceIds.encodePathId(fileId, "file_id");
     ResponseEnvelope envelope =
-        transport.executeDelete(
-            endpoint(BASE_PATH + "/" + UrlEncoding.percentEncode(id, false)), MODULE, options);
+        transport.executeDelete(endpoint(BASE_PATH + "/" + id), MODULE, options);
     FileDeletion result =
         JsonSupport.mapper()
             .convertValue(

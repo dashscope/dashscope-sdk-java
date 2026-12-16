@@ -31,12 +31,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+import org.junitpioneer.jupiter.ClearSystemProperty;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
 @ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
 @ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
 @ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
 @ClearEnvironmentVariable(key = "DASHSCOPE_REGION")
+@ClearSystemProperty(key = "dashscope.base.url")
+@ClearSystemProperty(key = "dashscope.workspace")
 @SetEnvironmentVariable(key = "DASHSCOPE_CONFIG", value = "/nonexistent/dashscope-config.toml")
 class BatchChatMockTest {
   private MockWebServer server;
@@ -97,14 +100,21 @@ class BatchChatMockTest {
 
   @Test
   void endpointDerivation() {
-    // Default-resolution roots (any /api/v1 suffix) pin the documented batch gateway.
+    ResolvedConfig derived = ConfigResolver.resolve(ClientOptions.builder().apiKey("k").build());
     assertEquals(
         "https://batch.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        BatchChatCompletionsService.endpoint(derived));
+
+    // Explicit roots stay on their configured gateway, including native /api/v1 roots.
+    assertEquals(
+        "https://dashscope.aliyuncs.com/api/v1/chat/completions",
         BatchChatCompletionsService.endpoint(config("https://dashscope.aliyuncs.com/api/v1")));
     assertEquals(
-        "https://batch.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        "https://dashscope-intl.aliyuncs.com/api/v1/chat/completions",
         BatchChatCompletionsService.endpoint(config("https://dashscope-intl.aliyuncs.com/api/v1")));
-    // Explicit custom root is the service root; path appended unless already present.
+    assertEquals(
+        "http://localhost:8080/api/v1/chat/completions",
+        BatchChatCompletionsService.endpoint(config("http://localhost:8080/api/v1")));
     assertEquals(
         "http://localhost:8080/chat/completions",
         BatchChatCompletionsService.endpoint(config("http://localhost:8080")));
@@ -151,6 +161,23 @@ class BatchChatMockTest {
     assertFalse(body.has("stream"));
     assertFalse(body.has("input"));
     assertFalse(body.has("parameters"));
+  }
+
+  @Test
+  void explicitNativeBaseUrlReceivesBatchRequest() throws Exception {
+    client.close();
+    client =
+        DashScopeClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/api/v1").toString())
+            .maxRetries(0)
+            .build();
+    server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"choices\":[]}"));
+
+    client.batchChat().completions().create(params());
+
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/api/v1/chat/completions", request.getPath());
   }
 
   @Test

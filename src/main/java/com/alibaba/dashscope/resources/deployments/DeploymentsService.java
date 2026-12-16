@@ -2,7 +2,7 @@
 package com.alibaba.dashscope.resources.deployments;
 
 import com.alibaba.dashscope.RequestOptions;
-import com.alibaba.dashscope.shared.UrlEncoding;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -183,8 +183,7 @@ public final class DeploymentsService {
 
   /** Validate then percent-encode exactly once, so the id occupies exactly one path segment. */
   private static String pathId(String deployedModel) {
-    requireDeployedModel(deployedModel);
-    return UrlEncoding.percentEncode(deployedModel, false);
+    return ResourceIds.encodePathId(deployedModel, "deployed_model");
   }
 
   /**

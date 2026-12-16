@@ -6,8 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Parameters for {@code audio.asr().transcribe} (HTTP async job). Wire shape: {@code {model,
- * input:{file_urls:[...]}, parameters:{...}, resources?}}.
+ * Parameters for {@code audio.asr().transcribe} (HTTP async job). Most models use {@code
+ * input.file_urls}; legacy {@code qwen3-asr-flash-filetrans} takes exactly one scalar {@code
+ * input.file_url}.
  */
 public final class AsrTranscribeParams {
   /**
@@ -94,6 +95,9 @@ public final class AsrTranscribeParams {
       }
       if (fileUrls == null || fileUrls.isEmpty()) {
         throw new IllegalArgumentException("fileUrls must not be empty");
+      }
+      if ("qwen3-asr-flash-filetrans".equals(model) && fileUrls.size() != 1) {
+        throw new IllegalArgumentException(model + " requires exactly one file URL");
       }
       return new AsrTranscribeParams(this);
     }

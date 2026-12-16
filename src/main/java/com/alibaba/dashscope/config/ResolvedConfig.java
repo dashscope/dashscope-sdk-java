@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient;
 public final class ResolvedConfig {
   private final String apiKey;
   private final String baseUrl;
+  private final boolean configuredBaseUrl;
   private final String wsBaseUrl;
   private final String workspace;
   private final String region;
@@ -25,6 +26,7 @@ public final class ResolvedConfig {
   ResolvedConfig(
       String apiKey,
       String baseUrl,
+      boolean configuredBaseUrl,
       String wsBaseUrl,
       String workspace,
       String region,
@@ -40,6 +42,7 @@ public final class ResolvedConfig {
       String networkLoggingLevel) {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl;
+    this.configuredBaseUrl = configuredBaseUrl;
     this.wsBaseUrl = wsBaseUrl;
     this.workspace = workspace;
     this.region = region;
@@ -63,6 +66,11 @@ public final class ResolvedConfig {
   /** HTTP service root, e.g. {@code https://dashscope.aliyuncs.com/api/v1}. */
   public String getBaseUrl() {
     return baseUrl;
+  }
+
+  /** Whether the HTTP service root was explicitly configured rather than derived by the SDK. */
+  public boolean isBaseUrlConfigured() {
+    return configuredBaseUrl;
   }
 
   /** WebSocket service root, e.g. {@code wss://dashscope.aliyuncs.com/api-ws/v1/inference}. */

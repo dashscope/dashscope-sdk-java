@@ -223,4 +223,20 @@ class BatchFilesMockTest {
     assertThrows(IllegalArgumentException.class, () -> client.batches().files().delete(""));
     assertEquals(0, server.getRequestCount());
   }
+
+  @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(okJson("{\"id\":\"file-1\",\"deleted\":true}"));
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> client.batches().files().content("."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().files().content(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().files().get("."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().files().get(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().files().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().files().delete(".."));
+
+    assertEquals(0, server.getRequestCount());
+  }
 }

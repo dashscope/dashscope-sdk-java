@@ -457,6 +457,84 @@ class AsrMockTest {
   }
 
   @Test
+  void legacyQwenTranscribeUsesScalarFileUrl() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setBody("{\"output\":{\"task_id\":\"tx-legacy\",\"task_status\":\"PENDING\"}}"));
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setBody("{\"output\":{\"task_id\":\"tx-legacy\",\"task_status\":\"SUCCEEDED\"}}"));
+
+    client
+        .audio()
+        .asr()
+        .transcribe(
+            AsrTranscribeParams.builder()
+                .model("qwen3-asr-flash-filetrans")
+                .fileUrls(Collections.singletonList("https://media.test/legacy.wav"))
+                .build());
+
+    RecordedRequest submit = server.takeRequest(5, TimeUnit.SECONDS);
+    JsonNode input = MAPPER.readTree(submit.getBody().readUtf8()).get("input");
+    assertTrue(input.has("file_url"));
+    assertFalse(input.has("file_urls"));
+    assertEquals("https://media.test/legacy.wav", input.get("file_url").asText());
+  }
+
+  @Test
+  void asyncLegacyQwenTranscribeUsesScalarFileUrl() throws Exception {
+    try (DashScopeAsyncClient async =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(200)
+              .setBody(
+                  "{\"output\":{\"task_id\":\"tx-legacy-async\",\"task_status\":\"PENDING\"}}"));
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(200)
+              .setBody(
+                  "{\"output\":{\"task_id\":\"tx-legacy-async\",\"task_status\":\"SUCCEEDED\"}}"));
+
+      async
+          .audio()
+          .asr()
+          .transcribe(
+              AsrTranscribeParams.builder()
+                  .model("qwen3-asr-flash-filetrans")
+                  .fileUrls(Collections.singletonList("https://media.test/async-legacy.wav"))
+                  .build())
+          .get(10, TimeUnit.SECONDS);
+
+      RecordedRequest submit = server.takeRequest(5, TimeUnit.SECONDS);
+      JsonNode input = MAPPER.readTree(submit.getBody().readUtf8()).get("input");
+      assertTrue(input.has("file_url"));
+      assertFalse(input.has("file_urls"));
+      assertEquals("https://media.test/async-legacy.wav", input.get("file_url").asText());
+    }
+  }
+
+  @Test
+  void legacyQwenTranscribeRejectsMultipleFileUrls() {
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                AsrTranscribeParams.builder()
+                    .model("qwen3-asr-flash-filetrans")
+                    .fileUrls(java.util.Arrays.asList("https://a/1.wav", "https://a/2.wav"))
+                    .build());
+    assertTrue(e.getMessage().contains("exactly one"));
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void eventsBeforeStartFailsFastInsteadOfSpinning() {
     try (RecognitionSession asr = client.audio().asr().recognize(params())) {
       // Regression: with no channel there is no blocking recv — the iterator must fail fast,

@@ -34,6 +34,31 @@ ChatCompletion resp = client.openai().chat().completions().create(
         .build());
 ```
 
+强类型多模态输入使用 `Message.userParts(...)` 和现有的
+`com.alibaba.dashscope.types.multimodal.ContentPart` 工厂：
+
+```java
+ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+    .model("qwen-vl")
+    .messages(Collections.singletonList(Message.userParts(Arrays.asList(
+        ContentPart.image("https://example.com/image.png")
+            .withValue("detail", "high")
+            .withValue("min_pixels", 65536),
+        ContentPart.text("描述这张图片")))))
+    .build();
+```
+
+图像 part 转换为 `image_url`；`detail` 位于 `image_url` 内，`min_pixels` / `max_pixels` 和
+`cache_control` 保持在 part 顶层。音频 part 转换为 `input_audio`：URL 使用
+`ContentPart.audio(url)`，内联数据使用 `ContentPart.audioData(base64, format)`。
+`ContentPart.video(url)` 转换为 `video_url`，`ContentPart.video(frameUrls)` 转换为 `video`
+帧列表。视频提示参数（`fps`、`min_pixels`、`max_pixels`、`total_pixels`）通过
+`withValue(...)` 设置。原生协议专属的图像 `enable_rotate` 选项会在发送前明确拒绝，不会静默丢弃。
+
+纯文本消息仍使用 `Message.getContent()` 和原有 String 工厂。parts 消息的 `getContent()`
+返回 null，应使用 `getContentParts()` 读取强类型 parts。其他角色可使用 `ofParts`、
+`systemParts` 和 `assistantParts`；独立命名避免 `null` 调用产生重载二义性。
+
 流式为 SSE，以 `data: [DONE]` 终止。`stream` 标志归方法所有：`create` 会移除透传注入的
 `stream` 键，`createStreaming` 强制 `stream=true`。`stream_options` 经 `parameters` 传入：
 

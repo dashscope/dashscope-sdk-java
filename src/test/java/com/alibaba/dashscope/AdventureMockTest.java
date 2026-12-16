@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.alibaba.dashscope.errors.ApiConnectionException;
 import com.alibaba.dashscope.errors.ApiStatusException;
+import com.alibaba.dashscope.errors.ServiceUnavailableException;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.happyoyster.AdventureWorldCreateParams;
 import com.alibaba.dashscope.types.happyoyster.EndTravelParams;
@@ -24,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import okhttp3.mockwebserver.SocketPolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +84,33 @@ class AdventureMockTest {
         .prompt("a quiet valley at dawn")
         .firstFrameImage(
             ImageRef.builder().url("https://example.com/f.png").referenceType("default").build());
+  }
+
+  private void useDefaultRetryClients() {
+    client.close();
+    asyncClient.close();
+    client =
+        DashScopeClient.builder().apiKey("test-key").baseUrl(server.url("/").toString()).build();
+    asyncClient =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .build();
+  }
+
+  private static MockResponse unavailable() {
+    return new MockResponse().setResponseCode(503).setHeader("Retry-After-ms", "0").setBody("{}");
+  }
+
+  private void assertDefaultsToZeroRetries(Runnable action) {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+
+    assertThrows(ServiceUnavailableException.class, action::run);
+
+    assertEquals(1, server.getRequestCount());
   }
 
   @Test
@@ -384,6 +414,113 @@ class AdventureMockTest {
         IllegalArgumentException.class,
         () -> client.happyoyster().adventure().getTravelArtifacts(""));
     assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void createWorldDefaultsToZeroRetries() {
+    assertDefaultsToZeroRetries(
+        () -> client.happyoyster().adventure().createWorld(createParams().build()));
+  }
+
+  @Test
+  void getTicketDefaultsToZeroRetries() {
+    assertDefaultsToZeroRetries(() -> client.happyoyster().adventure().getTicket("enc_1"));
+  }
+
+  @Test
+  void enterTravelDefaultsToZeroRetries() {
+    assertDefaultsToZeroRetries(() -> client.happyoyster().adventure().enterTravel("tk_1"));
+  }
+
+  @Test
+  void endTravelDefaultsToZeroRetries() {
+    assertDefaultsToZeroRetries(() -> client.happyoyster().adventure().endTravel("trvl_1"));
+  }
+
+  @Test
+  void deleteWorldDefaultsToZeroRetries() {
+    assertDefaultsToZeroRetries(() -> client.happyoyster().adventure().deleteWorld("enc_1"));
+  }
+
+  @Test
+  void createWorldHonorsExplicitMaxRetries() {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+
+    assertThrows(
+        ServiceUnavailableException.class,
+        () ->
+            client
+                .happyoyster()
+                .adventure()
+                .createWorld(
+                    createParams().build(), RequestOptions.builder().maxRetries(1).build()));
+
+    assertEquals(2, server.getRequestCount());
+  }
+
+  @Test
+  void asyncCreateWorldDefaultsToZeroRetries() {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+    server.enqueue(unavailable());
+
+    ExecutionException error =
+        assertThrows(
+            ExecutionException.class,
+            () ->
+                asyncClient
+                    .happyoyster()
+                    .adventure()
+                    .createWorld(createParams().build())
+                    .get(10, TimeUnit.SECONDS));
+
+    assertTrue(error.getCause() instanceof ServiceUnavailableException);
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
+  void getRequestKeepsConfiguredRetries() {
+    useDefaultRetryClients();
+    server.enqueue(unavailable());
+    ok("{\"encryptedWorldId\":\"enc_1\",\"status\":\"ready\",\"firstFrame\":null}");
+
+    assertEquals(
+        "ready", client.happyoyster().adventure().getWorldBuildStatus("enc_1").getStatus());
+
+    assertEquals(2, server.getRequestCount());
+  }
+
+  @Test
+  void zeroRetriesDisableOkHttpConnectionReplay() {
+    useDefaultRetryClients();
+    server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+    ok("{\"encryptedWorldId\":\"enc_1\",\"status\":\"generating\",\"firstFrame\":null}");
+
+    assertThrows(
+        ApiConnectionException.class,
+        () -> client.happyoyster().adventure().createWorld(createParams().build()));
+
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
+  void explicitRetryAllowsOkHttpConnectionRecovery() {
+    useDefaultRetryClients();
+    server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+    ok("{\"encryptedWorldId\":\"enc_1\",\"status\":\"generating\",\"firstFrame\":null}");
+
+    assertEquals(
+        "enc_1",
+        client
+            .happyoyster()
+            .adventure()
+            .createWorld(createParams().build(), RequestOptions.builder().maxRetries(1).build())
+            .getEncryptedWorldId());
+
+    assertEquals(2, server.getRequestCount());
   }
 
   @Test

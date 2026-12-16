@@ -207,4 +207,20 @@ class BatchesMockTest {
     assertThrows(IllegalArgumentException.class, () -> client.batches().cancel(null));
     assertEquals(0, server.getRequestCount());
   }
+
+  @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(okJson("{\"id\":\"batch-1\",\"status\":\"completed\"}"));
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> client.batches().get("."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().get(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().cancel("."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().cancel(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().wait("."));
+    assertThrows(IllegalArgumentException.class, () -> client.batches().wait(".."));
+
+    assertEquals(0, server.getRequestCount());
+  }
 }

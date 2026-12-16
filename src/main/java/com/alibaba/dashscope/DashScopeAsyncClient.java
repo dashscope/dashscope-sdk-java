@@ -29,6 +29,9 @@ import com.alibaba.dashscope.resources.finetunes.FineTunesService;
 import com.alibaba.dashscope.resources.happyoyster.HappyOysterAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesService;
+import com.alibaba.dashscope.resources.jobs.JobsAsyncService;
+import com.alibaba.dashscope.resources.jobs.JobsQueryAsyncService;
+import com.alibaba.dashscope.resources.jobs.JobsService;
 import com.alibaba.dashscope.resources.messages.MessagesAsyncService;
 import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsAsyncService;
@@ -88,6 +91,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   private final VideosAsyncService videos;
   private final FilesAsyncService files;
   private final ModelsAsyncService models;
+  private final JobsQueryAsyncService jobs;
   private final FineTunesAsyncService fineTunes;
   private final DeploymentsAsyncService deployments;
   private final TingWuAsyncService tingwu;
@@ -128,6 +132,9 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     this.videos = new VideosAsyncService(new VideosService(transport), executor);
     this.files = new FilesAsyncService(new FilesService(transport), executor);
     this.models = new ModelsAsyncService(new ModelsService(transport), executor);
+    this.jobs =
+        new JobsQueryAsyncService(
+            new JobsAsyncService(new JobsService(transport, "jobs"), executor));
     this.fineTunes =
         new FineTunesAsyncService(new FineTunesService(transport), executor, batchWaitScheduler);
     this.deployments = new DeploymentsAsyncService(new DeploymentsService(transport), executor);
@@ -189,6 +196,11 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   /** Model catalog: list/get. */
   public ModelsAsyncService models() {
     return models;
+  }
+
+  /** Generic task queries: fetch/list/wait only. */
+  public JobsQueryAsyncService jobs() {
+    return jobs;
   }
 
   /** The resolved configuration (config chain applied). */

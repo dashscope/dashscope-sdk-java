@@ -189,4 +189,18 @@ class FilesMockTest {
     assertThrows(IllegalArgumentException.class, () -> client.files().delete("  "));
     assertThrows(IllegalArgumentException.class, () -> client.files().get(null));
   }
+
+  @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 4; i++) {
+      server.enqueue(okJson("{\"data\":{\"file_id\":\"f1\",\"deleted\":true}}"));
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> client.files().get("."));
+    assertThrows(IllegalArgumentException.class, () -> client.files().get(".."));
+    assertThrows(IllegalArgumentException.class, () -> client.files().delete("."));
+    assertThrows(IllegalArgumentException.class, () -> client.files().delete(".."));
+
+    assertEquals(0, server.getRequestCount());
+  }
 }

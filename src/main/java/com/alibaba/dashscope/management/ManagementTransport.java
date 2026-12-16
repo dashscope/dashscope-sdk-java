@@ -118,7 +118,8 @@ public final class ManagementTransport implements AutoCloseable {
       // Derive from the injected client: the derivation shares the caller's connection pool and
       // dispatcher (lifecycle stays with the caller). An injected client keeps its own timeout
       // unless the caller set one explicitly here.
-      OkHttpClient.Builder builder = httpClient.newBuilder();
+      OkHttpClient.Builder builder =
+          httpClient.newBuilder().followRedirects(false).followSslRedirects(false);
       if (timeout != null) {
         builder.readTimeout(timeout).callTimeout(timeout);
       }
@@ -132,6 +133,8 @@ public final class ManagementTransport implements AutoCloseable {
               .writeTimeout(WRITE_TIMEOUT)
               .readTimeout(effective)
               .callTimeout(effective)
+              .followRedirects(false)
+              .followSslRedirects(false)
               .retryOnConnectionFailure(true)
               .addInterceptor(loggingInterceptor())
               .build();
@@ -178,7 +181,8 @@ public final class ManagementTransport implements AutoCloseable {
     this.maxRetries = Math.max(maxRetries, 0);
     this.raiseOnError = raiseOnError;
     this.sleeper = sleeper;
-    OkHttpClient.Builder builder = shared.newBuilder();
+    OkHttpClient.Builder builder =
+        shared.newBuilder().followRedirects(false).followSslRedirects(false);
     if (timeout != null) {
       builder.readTimeout(timeout).callTimeout(timeout);
     }

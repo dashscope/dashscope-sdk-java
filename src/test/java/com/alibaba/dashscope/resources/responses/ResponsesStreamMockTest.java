@@ -1,6 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.resources.responses;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -125,7 +126,7 @@ class ResponsesStreamMockTest {
   }
 
   @Test
-  void failedAndIncompleteTerminalsThrowWhenRaising() throws Exception {
+  void failedAndIncompleteTerminalsReturnWhenRaising() throws Exception {
     for (String status : new String[] {"failed", "incomplete"}) {
       server.enqueue(
           sse(
@@ -136,8 +137,10 @@ class ResponsesStreamMockTest {
                   + status
                   + "\",\"error\":{\"code\":\"InternalError\",\"message\":\"boom\"}}}\n\n"));
       try (ResponsesStream stream = client.responses().createStreaming(params())) {
-        DashScopeException e = assertThrows(DashScopeException.class, stream::getFinalResponse);
-        assertTrue(e.getMessage().contains("boom"), e.getMessage());
+        StoredResponse response = assertDoesNotThrow(stream::getFinalResponse);
+        assertEquals(status, response.getStatus());
+        assertEquals("InternalError", response.getCode());
+        assertEquals("boom", response.getMessage());
       }
     }
   }

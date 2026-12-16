@@ -1,6 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.types.audio;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -56,6 +57,22 @@ public final class VoiceDesignCreateParams {
     return languageHints;
   }
 
+  /**
+   * @deprecated Use {@link #getPrefix()}.
+   */
+  @Deprecated
+  public String getPreferredName() {
+    return prefix;
+  }
+
+  /**
+   * @deprecated Use {@link #getLanguageHints()}.
+   */
+  @Deprecated
+  public String getLanguage() {
+    return languageHints == null || languageHints.isEmpty() ? null : languageHints.get(0);
+  }
+
   public Map<String, Object> getExtraInput() {
     return extraInput;
   }
@@ -73,6 +90,7 @@ public final class VoiceDesignCreateParams {
     private String voicePrompt;
     private String previewText;
     private String prefix;
+    private boolean legacyPreferredName;
     private List<String> languageHints;
     private Map<String, Object> extraInput;
     private String model;
@@ -97,11 +115,31 @@ public final class VoiceDesignCreateParams {
 
     public Builder prefix(String prefix) {
       this.prefix = prefix;
+      this.legacyPreferredName = false;
+      return this;
+    }
+
+    /**
+     * @deprecated Use {@link #prefix(String)}.
+     */
+    @Deprecated
+    public Builder preferredName(String preferredName) {
+      this.prefix = preferredName;
+      this.legacyPreferredName = true;
       return this;
     }
 
     public Builder languageHints(List<String> languageHints) {
       this.languageHints = languageHints;
+      return this;
+    }
+
+    /**
+     * @deprecated Use {@link #languageHints(List)} with a single-element list.
+     */
+    @Deprecated
+    public Builder language(String language) {
+      this.languageHints = language == null ? null : Collections.singletonList(language);
       return this;
     }
 
@@ -131,9 +169,17 @@ public final class VoiceDesignCreateParams {
         throw new IllegalArgumentException("previewText is required");
       }
       if (prefix == null || prefix.isEmpty()) {
+        if (legacyPreferredName) {
+          throw new IllegalArgumentException(
+              "preferredName is invalid; use prefix with 1-10 alphanumeric characters");
+        }
         throw new IllegalArgumentException("prefix is required");
       }
       if (prefix.length() > 10 || !prefix.matches("[A-Za-z0-9]+")) {
+        if (legacyPreferredName) {
+          throw new IllegalArgumentException(
+              "preferredName is invalid; use prefix with 1-10 alphanumeric characters");
+        }
         throw new IllegalArgumentException("prefix must be 1-10 alphanumeric characters");
       }
       return new VoiceDesignCreateParams(this);
