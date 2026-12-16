@@ -29,7 +29,6 @@ import com.alibaba.dashscope.resources.finetunes.FineTunesService;
 import com.alibaba.dashscope.resources.happyoyster.HappyOysterAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesAsyncService;
 import com.alibaba.dashscope.resources.images.ImagesService;
-import com.alibaba.dashscope.resources.jobs.JobsAsyncService;
 import com.alibaba.dashscope.resources.jobs.JobsQueryAsyncService;
 import com.alibaba.dashscope.resources.jobs.JobsService;
 import com.alibaba.dashscope.resources.messages.MessagesAsyncService;
@@ -133,8 +132,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     this.files = new FilesAsyncService(new FilesService(transport), executor);
     this.models = new ModelsAsyncService(new ModelsService(transport), executor);
     this.jobs =
-        new JobsQueryAsyncService(
-            new JobsAsyncService(new JobsService(transport, "jobs"), executor));
+        new JobsQueryAsyncService(new JobsService(transport, "jobs"), executor, batchWaitScheduler);
     this.fineTunes =
         new FineTunesAsyncService(new FineTunesService(transport), executor, batchWaitScheduler);
     this.deployments = new DeploymentsAsyncService(new DeploymentsService(transport), executor);
@@ -318,6 +316,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     if (c != null) {
       c.close();
     }
+    jobs.close();
     batches.close();
     fineTunes.close();
     happyOyster.close();
