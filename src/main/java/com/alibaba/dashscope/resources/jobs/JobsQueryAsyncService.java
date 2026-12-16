@@ -6,6 +6,8 @@ import com.alibaba.dashscope.types.common.Page;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
 
 /** Async read-only top-level task queries: fetch, list, and wait. */
 public final class JobsQueryAsyncService {
@@ -13,6 +15,11 @@ public final class JobsQueryAsyncService {
 
   public JobsQueryAsyncService(JobsAsyncService delegate) {
     this.delegate = delegate;
+  }
+
+  public JobsQueryAsyncService(
+      JobsService sync, Executor executor, ScheduledExecutorService scheduler) {
+    this(new JobsAsyncService(sync, executor, scheduler));
   }
 
   public CompletableFuture<Job> fetch(String taskId) {
@@ -45,5 +52,10 @@ public final class JobsQueryAsyncService {
 
   public CompletableFuture<Job> wait(String taskId, Duration waitTimeout, RequestOptions options) {
     return delegate.wait(taskId, waitTimeout, options);
+  }
+
+  /** Stop pending waits when the owning client closes, without cancelling the remote jobs. */
+  public void close() {
+    delegate.closeWaits();
   }
 }

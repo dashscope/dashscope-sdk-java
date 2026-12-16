@@ -4,6 +4,7 @@ package com.alibaba.dashscope;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,6 +19,11 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -373,6 +379,110 @@ class JobsMockTest {
       assertTrue(waited.isSucceeded());
       assertEquals("/tasks/task-wait-default", server.takeRequest().getPath());
     }
+  }
+
+  @Test
+  void lenientWaitReturnsOriginalErrorWithoutAnotherPoll() throws Exception {
+    try (DashScopeClient client =
+            DashScopeClient.builder()
+                .apiKey("test-key")
+                .baseUrl(server.url("/").toString())
+                .raiseOnError(false)
+                .build();
+        DashScopeAsyncClient async = asyncClient().raiseOnError(false).build()) {
+      Duration budget = Duration.ofSeconds(2);
+      server.enqueue(taskNotFound());
+      Job syncResult = client.jobs().wait("missing", budget, RequestOptions.NONE);
+      assertTrue(syncResult.isError());
+      assertEquals(404, syncResult.getStatusCode());
+      assertEquals("TaskNotFound", syncResult.getCode());
+      assertEquals(1, server.getRequestCount());
+
+      server.enqueue(taskNotFound());
+      Job asyncResult =
+          async.jobs().wait("missing", budget, RequestOptions.NONE).get(5, TimeUnit.SECONDS);
+      assertTrue(asyncResult.isError());
+      assertEquals(404, asyncResult.getStatusCode());
+      assertEquals("TaskNotFound", asyncResult.getCode());
+      assertEquals(2, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void asyncWaitReleasesOnlyWorkerBetweenPolls() throws Exception {
+    ExecutorService worker = Executors.newSingleThreadExecutor();
+    try (DashScopeAsyncClient client = asyncClient().executor(worker).build()) {
+      server.enqueue(jobJson("task-running", "RUNNING"));
+      server.enqueue(jobJson("task-other", "SUCCEEDED"));
+      server.enqueue(jobJson("task-running", "SUCCEEDED"));
+      CompletableFuture<Job> wait =
+          client.jobs().wait("task-running", Duration.ofSeconds(5), RequestOptions.NONE);
+      assertNextTaskRequest("task-running");
+
+      Job other = client.jobs().fetch("task-other").get(5, TimeUnit.SECONDS);
+      assertEquals("task-other", other.getTaskId());
+      assertNextTaskRequest("task-other");
+      assertTrue(wait.get(5, TimeUnit.SECONDS).isSucceeded());
+      assertNextTaskRequest("task-running");
+    } finally {
+      worker.shutdownNow();
+    }
+  }
+
+  @Test
+  void cancelledAsyncWaitDoesNotPollAgain() throws Exception {
+    ExecutorService worker = Executors.newSingleThreadExecutor();
+    try (DashScopeAsyncClient client = asyncClient().executor(worker).build()) {
+      server.enqueue(jobJson("task-running", "RUNNING"));
+      server.enqueue(jobJson("task-other", "SUCCEEDED"));
+      CompletableFuture<Job> wait =
+          client.jobs().wait("task-running", Duration.ofSeconds(5), RequestOptions.NONE);
+      assertNextTaskRequest("task-running");
+
+      assertTrue(wait.cancel(true));
+      assertEquals(
+          "task-other", client.jobs().fetch("task-other").get(5, TimeUnit.SECONDS).getTaskId());
+      assertNextTaskRequest("task-other");
+      assertNull(server.takeRequest(1250, TimeUnit.MILLISECONDS));
+    } finally {
+      worker.shutdownNow();
+    }
+  }
+
+  @Test
+  void closingAsyncClientSettlesPendingWait() throws Exception {
+    try (DashScopeAsyncClient client = asyncClient().build()) {
+      server.enqueue(jobJson("task-running", "RUNNING"));
+      CompletableFuture<Job> wait = client.jobs().wait("task-running");
+      assertNextTaskRequest("task-running");
+
+      client.close();
+      ExecutionException error =
+          assertThrows(ExecutionException.class, () -> wait.get(5, TimeUnit.SECONDS));
+      assertTrue(error.getCause() instanceof IllegalStateException);
+      assertNull(server.takeRequest(1250, TimeUnit.MILLISECONDS));
+    }
+  }
+
+  private DashScopeAsyncClient.Builder asyncClient() {
+    return DashScopeAsyncClient.builder()
+        .apiKey("test-key")
+        .baseUrl(server.url("/").toString())
+        .maxRetries(0);
+  }
+
+  private void assertNextTaskRequest(String taskId) throws InterruptedException {
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertNotNull(request);
+    assertEquals("GET", request.getMethod());
+    assertEquals("/tasks/" + taskId, request.getPath());
+  }
+
+  private static MockResponse taskNotFound() {
+    return new MockResponse()
+        .setResponseCode(404)
+        .setHeader("Content-Type", "application/json")
+        .setBody("{\"code\":\"TaskNotFound\",\"message\":\"Missing task\"}");
   }
 
   private static void assertReadOnly(Object facade) {

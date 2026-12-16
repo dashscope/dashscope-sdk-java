@@ -20,6 +20,7 @@ import java.util.Map;
 import okhttp3.ConnectionPool;
 import okhttp3.Dispatcher;
 import okhttp3.HttpUrl;
+import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.OkHttpClient;
@@ -27,6 +28,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okio.BufferedSink;
 
 /**
  * 3.0 HTTP transport (design §6): one OkHttpClient (pool maxRequests=100 / perHost=20, keepAlive
@@ -618,7 +620,10 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   private Response send(Request request, RequestOptions options, boolean stream) {
-    OkHttpClient callClient = clientFor(options == null ? RequestOptions.NONE : options, stream);
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    int maxRetries = opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries();
+    boolean noRetry = maxRetries == 0 || request.tag(RequestTags.NoRetry.class) != null;
+    OkHttpClient callClient = clientFor(opts, stream, noRetry);
     try {
       return callClient.newCall(request).execute();
     } catch (IOException e) {
@@ -626,17 +631,56 @@ public final class HttpTransport implements AutoCloseable {
     }
   }
 
+  private static Response forbidBodyReplay(Interceptor.Chain chain) throws IOException {
+    Request request = chain.request();
+    RequestBody body = request.body();
+    if (body != null && !body.isOneShot()) {
+      // Connection retry settings alone do not prevent HTTP follow-ups such as 503 with
+      // Retry-After: 0 from re-sending the same body.
+      request = request.newBuilder().method(request.method(), oneShotBody(body)).build();
+    }
+    return chain.proceed(request);
+  }
+
+  private static RequestBody oneShotBody(RequestBody body) {
+    return new RequestBody() {
+      @Override
+      public MediaType contentType() {
+        return body.contentType();
+      }
+
+      @Override
+      public long contentLength() throws IOException {
+        return body.contentLength();
+      }
+
+      @Override
+      public void writeTo(BufferedSink sink) throws IOException {
+        body.writeTo(sink);
+      }
+
+      @Override
+      public boolean isDuplex() {
+        return body.isDuplex();
+      }
+
+      @Override
+      public boolean isOneShot() {
+        return true;
+      }
+    };
+  }
+
   /** Per-call timeout and retry overrides derive a client that shares the pool. */
-  private OkHttpClient clientFor(RequestOptions options, boolean stream) {
+  private OkHttpClient clientFor(RequestOptions options, boolean stream, boolean noRetry) {
     Duration override = options.getTimeout();
-    int maxRetries =
-        options.getMaxRetries() != null ? options.getMaxRetries() : config.getMaxRetries();
-    if (!stream && override == null && maxRetries != 0) {
+    if (!stream && override == null && !noRetry) {
       return client;
     }
     OkHttpClient.Builder builder = client.newBuilder();
-    if (maxRetries == 0) {
-      builder.retryOnConnectionFailure(false);
+    if (noRetry) {
+      // Mark it only after the SDK logger has seen the original, loggable request body.
+      builder.retryOnConnectionFailure(false).addInterceptor(HttpTransport::forbidBodyReplay);
     }
     if (stream) {
       // Streams must not carry a whole-call timeout; readTimeout bounds the gap between frames.

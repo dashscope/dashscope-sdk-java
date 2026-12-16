@@ -362,6 +362,17 @@ class OpenAiImagesMockTest {
   }
 
   @Test
+  void zeroRetriesDisableOkHttp503FollowUp() {
+    useDefaultRetryClients();
+    server.enqueue(new MockResponse().setResponseCode(503).setHeader("Retry-After", "0"));
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(answer(USAGE_21)));
+
+    assertThrows(
+        ServiceUnavailableException.class, () -> client.openai().images().generate(params()));
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
   void generateHonorsExplicitMaxRetries() {
     useDefaultRetryClients();
     server.enqueue(unavailable());
