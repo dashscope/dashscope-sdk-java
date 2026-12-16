@@ -32,8 +32,9 @@ try (ResponsesStream stream = client.responses().createStreaming(params)) {
 ```
 
 一个流只消费一种方式：迭代事件、读 `textStream()`/`reasoningStream()`、或调
-`getFinalResponse()`。`raiseOnError(true)` 下 failed/incomplete 终态抛映射异常；
-`raiseOnError(false)` 下返回错误信封（`isError()`）。流无终态事件结束时抛 `DashScopeException`。
+`getFinalResponse()`。后者对 completed/failed/incomplete 均返回终态 `StoredResponse`，与
+`raiseOnError` 无关；调用方应检查返回响应的终态和错误详情。流无终态事件结束时抛
+`DashScopeException`；流中错误帧仍按 `raiseOnError` 处理。
 
 ## 工具与函数调用回传
 

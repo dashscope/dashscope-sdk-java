@@ -34,9 +34,10 @@ try (ResponsesStream stream = client.responses().createStreaming(params)) {
 ```
 
 Consume a stream ONE way: iterate events, read `textStream()`/`reasoningStream()`, or call
-`getFinalResponse()`. `failed`/`incomplete` terminal responses throw under `raiseOnError(true)`
-and return an error envelope (`isError()`) under `raiseOnError(false)`. A stream that ends
-without a terminal event throws `DashScopeException`.
+`getFinalResponse()`. The latter returns the terminal `StoredResponse` for `completed`, `failed`,
+or `incomplete` regardless of `raiseOnError`; inspect the response for terminal status and error
+details. A stream that ends without a terminal event throws `DashScopeException`; mid-stream error
+frames still follow `raiseOnError`.
 
 ## Tools and function-call round trips
 

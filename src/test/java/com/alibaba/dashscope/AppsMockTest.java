@@ -165,6 +165,38 @@ class AppsMockTest {
   }
 
   @Test
+  void createRejectsRelativePathSegmentAppIdsBeforeRequest() {
+    for (String appId : Arrays.asList(".", "..")) {
+      server.enqueue(okJson("{\"output\":{\"text\":\"ok\"}}"));
+      assertThrows(
+          IllegalArgumentException.class, () -> client.apps().completions().create(appId, "q"));
+    }
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void createStreamingRejectsRelativePathSegmentAppIdsBeforeRequest() {
+    for (String appId : Arrays.asList(".", "..")) {
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(200)
+              .setHeader("Content-Type", "text/event-stream")
+              .setBody("data: {\"output\":{\"text\":\"ok\"}}\n\n"));
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> {
+            try (ResponseStream<AppCompletion> stream =
+                client
+                    .apps()
+                    .completions()
+                    .createStreaming(
+                        AppCompletionCreateParams.builder().appId(appId).prompt("q").build())) {}
+          });
+    }
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void inputOptionsAndParametersMerge() throws Exception {
     server.enqueue(okJson("{\"output\":{\"text\":\"ok\"},\"request_id\":\"r3\"}"));
 
