@@ -8,6 +8,7 @@ import com.alibaba.dashscope.applications.agentstudio.model.Configs.MultiAgentCo
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.SkillConfig;
 import com.alibaba.dashscope.applications.agentstudio.model.Configs.ToolConfig;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,11 @@ public class AgentUpdateParam extends FlattenHalfDuplexParamBase {
   @Default private Map<String, String> metadata = null;
 
   @Override
+  public boolean shouldSerializeExplicitNulls() {
+    return multiagent != null && Boolean.TRUE.equals(multiagent.getClearAdvisor());
+  }
+
+  @Override
   public JsonObject getHttpBody() {
     JsonObject body = new JsonObject();
     if (version != null) {
@@ -65,7 +71,7 @@ public class AgentUpdateParam extends FlattenHalfDuplexParamBase {
       body.add("skills", AgentStudioJson.toGsonTree(skills));
     }
     if (multiagent != null) {
-      body.add("multiagent", AgentStudioJson.toGsonTree(multiagent));
+      body.add("multiagent", serializeMultiagent(multiagent));
     }
     if (metadata != null && !metadata.isEmpty()) {
       body.add("metadata", AgentStudioJson.toGsonTree(metadata));
@@ -98,6 +104,24 @@ public class AgentUpdateParam extends FlattenHalfDuplexParamBase {
     if (modelConfig != null && (modelConfig.getId() == null || modelConfig.getId().isEmpty())) {
       throw new IllegalArgumentException("model.id is required, e.g. .model(\"qwen3-max\")");
     }
+    validateMultiagent(multiagent);
+  }
+
+  static void validateMultiagent(MultiAgentConfig multiagent) {
+    if (multiagent != null
+        && multiagent.getAdvisor() != null
+        && Boolean.TRUE.equals(multiagent.getClearAdvisor())) {
+      throw new IllegalArgumentException("advisor and clearAdvisor cannot both be set");
+    }
+  }
+
+  static JsonObject serializeMultiagent(MultiAgentConfig multiagent) {
+    validateMultiagent(multiagent);
+    JsonObject ma = AgentStudioJson.toGsonTree(multiagent).getAsJsonObject();
+    if (Boolean.TRUE.equals(multiagent.getClearAdvisor())) {
+      ma.add("advisor", JsonNull.INSTANCE);
+    }
+    return ma;
   }
 
   /** Adds the {@code model(...)} aliases for {@code modelConfig(...)}. */

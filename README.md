@@ -198,6 +198,7 @@ One entry point per capability on `client.` — each links to a minimal runnable
 | TingWu | `tingwu().jobs().create / wait` | [TingWuJobsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TingWuJobsCreate.java) |
 | Decision model | `decision().create` | [DecisionCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/decision/DecisionCreate.java) |
 | AgentStudio | `agentStudio()`: environments / agents / sessions / events | [AgentStudioQuickStart](examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioQuickStart.java) |
+| CMaaS (confidential inference) | four entry points: OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine`, and the typed `cmaas.Client`; TEE attestation and transparency logs | [CMaaS guide](docs/en/guides/cmaas.md) |
 
 Also available: `client.wsConnection()` for multiplexing several audio tasks over one WebSocket
 ([AudioConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AudioConnectionReuse.java)),

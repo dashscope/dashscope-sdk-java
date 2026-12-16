@@ -47,6 +47,7 @@ The following example class names are relative to `com.alibaba.dashscope.example
 | Count tokens locally or remotely | `atomic.chat.TokenizationLocalCount`, `atomic.chat.TokenizationCount` | [Tokenization](guides/tokenization.md) |
 | Call an app or get a structured decision | `atomic.apps.AppsCompletionsCreate`, `atomic.decision.DecisionCreate` | [App example](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/apps/AppsCompletionsCreate.java), [decision example](https://github.com/dashscope/dashscope-sdk-java/blob/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/decision/DecisionCreate.java) |
 | Run a managed agent and consume session events | `recipes.agentstudio.AgentStudioQuickStart` | [AgentStudio](guides/agentstudio.md) |
+| Run confidential inference (CMaaS) with TEE attestation — interceptor, raw protocol JSON, caller-owned HTTP, local gateway or typed client | `engineering.cmaas.CmaasInterceptorUsage`, `CmaasProtocolProxyUsage`, `CmaasEngineUsage`, `CmaasGatewayServer`, `CmaasClientUsage` | [CMaaS](guides/cmaas.md) |
 
 ## Go from a call to an application
 

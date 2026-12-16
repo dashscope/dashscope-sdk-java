@@ -104,6 +104,7 @@ plugins:
             Management (RAM): 管理面（RAM）
             AgentStudio Guide: AgentStudio
             Sandbox Guide: Sandbox 沙箱
+            CMaaS Guide: CMaaS 机密推理
             Tokenization: 分词器
             Local Mock Debugging: 本地 Mock 调试
             Errors and Diagnosis: 错误与诊断
@@ -118,6 +119,7 @@ plugins:
             Client Resources: 客户端资源
             AgentStudio: 托管智能体（AgentStudio）
             Sandbox: 沙箱（Sandbox）
+            CMaaS: CMaaS（机密推理）
             Types: 类型（Types）
             Errors: 错误（Errors）
             Devkit: 开发工具
@@ -191,6 +193,7 @@ nav:
           - Management (RAM): guides/management.md
           - AgentStudio Guide: guides/agentstudio.md
           - Sandbox Guide: guides/sandbox.md
+          - CMaaS Guide: guides/cmaas.md
           - Tokenization: guides/tokenization.md
           - Local Mock Debugging: guides/local-mock.md
           - Errors and Diagnosis: guides/errors.md
@@ -204,6 +207,7 @@ nav:
       - Client Resources: reference/resources.md
       - AgentStudio: reference/agentstudio.md
       - Sandbox: reference/sandbox.md
+      - CMaaS: reference/cmaas.md
       - Types: reference/types.md
       - Errors: reference/errors.md
       - Devkit: reference/devkit.md

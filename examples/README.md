@@ -76,6 +76,10 @@ mvn -f examples/pom.xml clean test
 HTTP/SSE/WebSocket endpoints. `AsrMicrophoneRecognize` (hardware), `AsrJobsTranscribe` (HTTPS
 result download), and `SandboxWebUiOpen` (Node and a native Sandbox UI) are not part of that
 mock run. `TokenizationLocalCount` receives a synthetic vocabulary through `DASHSCOPE_QWEN_VOCAB`.
+The five CMaaS examples are also excluded from this dry-run backend, which does not implement
+key negotiation. All are compiled; the root `CmaasExamplesTest` checks typed calls, protocol proxy,
+interceptor and local gateway (including SSE), while `CmaasEngineTest` checks Engine recovery and
+resending against a local gateway with real key negotiation.
 The standalone offline recipes introduced below can be run directly without cloud credentials:
 
 ```bash
@@ -149,6 +153,51 @@ These classes are also under `atomic.`. See each class for its live settings.
 | Client-side semantic cache | `cache.ClientSideCache` | Skips the chat call after an embedding cosine-similarity cache hit |
 | Local mock debugging | `testing.LocalMockDebugging` | Includes an HttpServer and demonstrates error paths and `raiseOnError(false)` |
 | Concurrent batch polling | `batches.AsyncBatchWait` | Local gateway by default: one worker observes two jobs to terminal states. `--live <id-a> <id-b>` polls existing jobs; it never submits or cancels them. |
+| CMaaS typed client | `cmaas.CmaasClientUsage` | Synchronous and streaming calls with internal session recovery |
+| CMaaS caller-owned HTTP | `cmaas.CmaasEngineUsage` | encrypt → HTTP/SSE send → recover and resend on 422 → decrypt |
+| CMaaS OkHttp interceptor | `cmaas.CmaasInterceptorUsage` | Automatic or explicit OpenAI / Anthropic / native DashScope protocol selection |
+| CMaaS raw-JSON protocol proxy | `cmaas.CmaasProtocolProxyUsage` | Direct ProtocolProxy calls in three formats, synchronous and streaming |
+| CMaaS local gateway server | `cmaas.CmaasGatewayServer` | Loopback-only HTTP/SSE relay for three formats, with `/healthz` |
+
+### CMaaS configuration
+
+Set `DASHSCOPE_API_KEY` and `CMAAS_MODEL` to an enabled confidential inference model.
+Optional `CMAAS_ENDPOINT` maps to `Options.setEndpoint()`, takes highest priority, and retains
+its `/api/v1/services` address format. Without it, CMaaS uses the SDK's `baseUrl`, `workspace`,
+and `region` resolution, including JVM properties, `DASHSCOPE_BASE_URL`, `DASHSCOPE_WORKSPACE`,
+`DASHSCOPE_REGION`, and the configuration file. `baseUrl` ends at `/api/v1`; CMaaS adds
+`/services` before applying model routing. Explicit configuration is available through
+`Options.setBaseUrl()`, `setWorkspace()`, and `setRegion()`.
+
+All five CMaaS samples are active examples in `02_advanced_engineering`, using the
+`com.alibaba.dashscope.examples.engineering.cmaas` package. From the repository root:
+
+```bash
+# Choose any of the five class names in the table above.
+EXAMPLE=CmaasClientUsage
+mvn -q -f examples/pom.xml compile exec:java \
+  -Dexec.mainClass=com.alibaba.dashscope.examples.engineering.cmaas.$EXAMPLE
+```
+
+`CmaasInterceptorUsage` defaults to `auto` for all three protocols (three calls); add
+`-Dexec.args=openai`, `anthropic`, or `dashscope` to select an explicit interceptor (one call).
+`CmaasProtocolProxyUsage` directly uses the proxy API and defaults to six calls (sync + stream
+per protocol); the same argument limits it to two calls. Both examples create one `Client` without
+binding a model and pass `model` in each request body, so the same client can call different
+models. Real calls may incur charges.
+
+`CmaasGatewayServer` is a long-running local service, not a one-shot API call. It listens only on
+`127.0.0.1`, defaults to port 8080 (`PORT` overrides it), and stops on Enter. It requires an API key;
+each incoming request supplies its own enabled CMaaS `model`, so `CMAAS_MODEL` is not required.
+It accepts POST on `/v1/chat/completions`, `/v1/messages`, and
+`/api/v1/services/aigc/text-generation/generation`; GET `/healthz` checks readiness. Request bodies
+are limited to 1 MiB. Unknown routes are rejected, caller credentials and hop-by-hop headers are
+not forwarded, and SSE output is flushed as it arrives. This unauthenticated loopback example is
+not a public gateway.
+
+`mvn -f examples/pom.xml compile` checks all five sources. The root `mvn test` also compiles them
+as test sources and verifies their call paths and Engine HTTP/SSE recovery against a local mock
+gateway, without calling a live service.
 
 ## 03 Agent Recipes (omit the `recipes.` prefix)
 

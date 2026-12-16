@@ -46,10 +46,16 @@ public class AgentCreateParam extends FlattenHalfDuplexParamBase {
   }
 
   @Override
+  public boolean shouldSerializeExplicitNulls() {
+    return multiagent != null && Boolean.TRUE.equals(multiagent.getClearAdvisor());
+  }
+
+  @Override
   public void validate() {
     if (modelConfig == null || modelConfig.getId() == null || modelConfig.getId().isEmpty()) {
       throw new IllegalArgumentException("model.id is required, e.g. .model(\"qwen3-max\")");
     }
+    AgentUpdateParam.validateMultiagent(multiagent);
   }
 
   @Override
@@ -73,7 +79,7 @@ public class AgentCreateParam extends FlattenHalfDuplexParamBase {
       body.add("skills", AgentStudioJson.toGsonTree(skills));
     }
     if (multiagent != null) {
-      body.add("multiagent", AgentStudioJson.toGsonTree(multiagent));
+      body.add("multiagent", AgentUpdateParam.serializeMultiagent(multiagent));
     }
     if (metadata != null && !metadata.isEmpty()) {
       body.add("metadata", AgentStudioJson.toGsonTree(metadata));

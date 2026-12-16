@@ -68,7 +68,10 @@ mvn -f examples/pom.xml clean test
 `ExamplesDryRunTest` 在子 JVM 中运行已注册的 `main`，HTTP/SSE/WebSocket 端点均指向 mock。
 `AsrMicrophoneRecognize`（麦克风）、`AsrJobsTranscribe`（HTTPS 结果下载）和 `SandboxWebUiOpen`
 （Node 与原生 Sandbox UI）不在该 mock 干跑内。`TokenizationLocalCount` 通过
-`DASHSCOPE_QWEN_VOCAB` 注入合成词表。以下独立案例可以直接离线运行，不需要云端密钥：
+`DASHSCOPE_QWEN_VOCAB` 注入合成词表。五个 CMaaS 示例不使用此干跑后端：该后端不实现密钥协商。
+根工程的 `CmaasExamplesTest` 验证强类型调用、ProtocolProxy、Interceptor 和本地网关（含 SSE）；
+`CmaasEngineTest` 验证 Engine 恢复重发。测试使用支持真实密钥协商的本地网关，五个示例均参与编译检查。
+以下独立案例可以直接离线运行，不需要云端密钥：
 
 ```bash
 run_example engineering.batches.AsyncBatchWait
@@ -141,6 +144,46 @@ run_example scenarios.triage.BatchTicketTriageHarness
 | 客户端语义缓存 | `cache.ClientSideCache` | embedding 余弦相似度命中后跳过 chat 调用 |
 | 本地 mock 调试 | `testing.LocalMockDebugging` | 自带 HttpServer，演示错误分支与 `raiseOnError(false)` |
 | 并发轮询批任务 | `batches.AsyncBatchWait` | 默认本地 mock，一个工作线程观察两个任务直至终态；`--live <id-a> <id-b>` 只轮询已有任务，不创建或取消任务。 |
+| CMaaS 强类型接入 | `cmaas.CmaasClientUsage` | 同步与流式调用，Client 内部处理会话恢复 |
+| CMaaS 自有 HTTP 接入 | `cmaas.CmaasEngineUsage` | encrypt → HTTP/SSE 发送 → 422 recover 并重发 → decrypt |
+| CMaaS OkHttp 拦截器 | `cmaas.CmaasInterceptorUsage` | 自动识别或显式指定 OpenAI / Anthropic / 原生 DashScope 协议 |
+| CMaaS JSON 协议代理 | `cmaas.CmaasProtocolProxyUsage` | 直接调用 ProtocolProxy，演示三协议同步与流式接口 |
+| CMaaS 本地网关服务 | `cmaas.CmaasGatewayServer` | 仅监听本机，三协议 HTTP/SSE 转发及 `/healthz` |
+
+### CMaaS 配置
+
+运行前设置 `DASHSCOPE_API_KEY` 和 `CMAAS_MODEL`（已开通的机密推理模型）。可选的
+`CMAAS_ENDPOINT` 对应 `Options.setEndpoint()`，其优先级最高，沿用 `/api/v1/services`
+地址格式。未指定时，CMaaS 复用 SDK 的 `baseUrl`、`workspace`、`region` 配置解析，包括
+JVM 属性、`DASHSCOPE_BASE_URL` / `DASHSCOPE_WORKSPACE` / `DASHSCOPE_REGION` 环境变量和
+配置文件；`baseUrl` 止于 `/api/v1`，CMaaS 自动补齐 `/services` 后按模型路由。
+显式配置可使用 `Options.setBaseUrl()`、`setWorkspace()`、`setRegion()`。
+
+五个 CMaaS samples 均位于 `02_advanced_engineering` 活动源目录，包名统一为
+`com.alibaba.dashscope.examples.engineering.cmaas`。从仓库根目录运行：
+
+```bash
+# EXAMPLE 可替换为上表中的任一 CMaaS 类名。
+EXAMPLE=CmaasClientUsage
+mvn -q -f examples/pom.xml compile exec:java \
+  -Dexec.mainClass=com.alibaba.dashscope.examples.engineering.cmaas.$EXAMPLE
+```
+
+`CmaasInterceptorUsage` 默认用 `auto` 演示三协议（调用三次）；追加
+`-Dexec.args=openai`、`anthropic` 或 `dashscope`，改为指定协议的拦截器（调用一次）。
+`CmaasProtocolProxyUsage` 直接调用代理 API，默认三协议各演示同步、流式接口（调用六次），
+同样的参数可限制为一个协议（调用两次）。两个示例都只创建一个不绑定 model 的 `Client`，
+模型写在每次请求体中，因此同一个客户端可以调用不同模型。真实调用可能计费。
+
+`CmaasGatewayServer` 是本地服务，不是一次性调用程序。仅监听 `127.0.0.1`，默认端口
+8080，可通过 `PORT` 修改，按回车停止。需要配置 API key；请求体必须携带已开通的 CMaaS
+`model`，无需配置 `CMAAS_MODEL`。支持 POST `/v1/chat/completions`、`/v1/messages`、
+`/api/v1/services/aigc/text-generation/generation`，GET `/healthz` 检查就绪状态。
+请求体限制为 1 MiB，未知路径拒绝转发；调用方凭据与逐跳头不传给上游，SSE 内容及时刷新。
+此示例无调用方鉴权，仅用于本机调试，不可作为公网网关。
+
+`mvn -f examples/pom.xml compile` 检查全部五个示例；根 `mvn test` 也将其编译为测试源，
+使用本地 mock 网关验证调用路径及 Engine 的 HTTP/SSE 恢复重发，不调用真实服务。
 
 ## 03 Agent 配方（`recipes.` 前缀从略）
 

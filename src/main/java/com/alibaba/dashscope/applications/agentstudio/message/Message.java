@@ -170,7 +170,8 @@ public class Message {
     for (String key :
         new String[] {
           "to_session_thread_id", "to_agent_name",
-          "from_session_thread_id", "from_agent_name"
+          "from_session_thread_id", "from_agent_name",
+          "advisor_call_id", "result_event_id"
         }) {
       if (metadata.containsKey(key)) routing.put(key, metadata.get(key));
     }
