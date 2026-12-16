@@ -21,9 +21,6 @@
   （qwen-image 系列，仅同步，size 字母 `x`，按族限制参考图数量）；新增 `types.openai` 响应类型。
 - 双客户端 `openai()` 命名空间：`files()` 委托现有兼容模式 `BatchFilesService`；全量异步孪生
   （`CompletableFuture` + `Flowable` 流式）。
-- WebRTC 信令助手（`client.audio().realtime().exchangeSdp(model, offerSdp)`）：服务端 SDP
-  offer/answer 交换，走 `/webrtc/realtime`（`application/sdp`，请求/响应原文保真），用于
-  Qwen-Omni-Realtime WebRTC 接入；异步客户端提供异步孪生。
 - 双客户端 `oss()` 命名空间：公开两步 OSS 上传（`certificate` / `upload` /
   `uploadWithCertificate`，文件接受 `Path` 或 `String`），返回可供多模态/视频/图像参数消费的
   `oss://` 引用；委托既有内部上传器，零新上传逻辑。
@@ -40,16 +37,6 @@
   `responseFormat` / `promptExtendMode` / `enableThinking`。
 - 视频路由修复：`happyhorse-1.1-i2v` / `happyhorse-1.0-i2v` 传 `imageUrl(...)` 时改发
   `input.media=[{type:first_frame,...}]`，不再落旧协议 `input.img_url`。
-- 音频生成（`client.audio().generation()`）：tts-next 类型化契约
-  （`textPrompt`/`references`/`channels` 等），普通 JSON POST，音频经 `output.audio.url`
-  交付（24 小时有效），异步孪生。
-- **行为变更**：`voiceDesign()` 对齐现行音色设计契约——model `voice-enrollment`、动作
-  `create_voice`/`list_voice`/`query_voice`/`delete_voice`、id 字段 `voice_id`、必填
-  `prefix`（1-10 位字母数字）、可选 `languageHints`。已废弃的 `preferredName`/`language`
-  请求方法仍以源码和二进制兼容 shim 保留，分别映射到 `prefix`/单元素 `languageHints`；
-  `DesignedVoice.getVoice()` 转发到 `getVoiceId()`。`DesignedVoice.getLanguage()` 同样保留兼容
-  接口，但因新响应没有 language 字段而抛出明确的迁移错误。旧 `qwen-voice-design` 短动作契约
-  服务端已不再受理。
 - 模型压缩（`client.fineTunes().compress()`）：量化模板目录 `templates()` + 压缩任务 `jobs()`
   （create/get/list/cancel/delete/logs/wait），create 默认不重试（无幂等键），offset 分页跨页遍历，
   异步孪生（调度器轮询 wait）。
@@ -70,9 +57,8 @@
 - `RegionRouter`/`AsyncRegionRouter`：显式开启的跨地域模型发现（不路由、无回退）。
 - Deployments：id 去空白校验 + 路径中恰好一次百分号编码；PTU 吞吐预留请求
   在发送前被拒绝（延期特性）。
-- **源码兼容**：`HttpTransport.executeGet` 新增 `QueryParams` 重载；查询参数位置
-  传裸 `null` 字面量的调用现在会产生二义性、无法编译，需显式强转：
-  `executeGet(path, (Map<String, String>) null, module, options)`。二进制兼容不受影响。
+- `HttpTransport.executeGetWithQueryParams` 支持有序、可重复的查询键；原有 `executeGet`
+  传 map 或 `null` 的调用无需修改。
 - **行为变更**：调用方自带的查询 map 若含 null 值（如 `jobs().list(map, …)`），
   现在会跳过这些条目；此前 wire 上会输出不带 `=` 的裸 `key`。
 - Batches：`client.batches()` 提供 OpenAI 兼容批量推理——兼容模式文件子资源

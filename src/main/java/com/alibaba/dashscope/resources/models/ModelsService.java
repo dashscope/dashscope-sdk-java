@@ -287,7 +287,7 @@ public final class ModelsService {
         return cached;
       }
     }
-    ResponseEnvelope envelope = transport.executeGet(BASE_PATH, query, MODULE, opts);
+    ResponseEnvelope envelope = transport.executeGetWithQueryParams(BASE_PATH, query, MODULE, opts);
     if (cacheable
         && envelope.getStatusCode() >= 200
         && envelope.getStatusCode() < 300

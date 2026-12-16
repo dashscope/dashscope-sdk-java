@@ -23,9 +23,6 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   `types.openai` response types.
 - `openai()` namespace on both clients: `files()` delegates to the existing compatible-mode
   `BatchFilesService`; full async twins (`CompletableFuture` + `Flowable` streaming).
-- WebRTC signaling helper (`client.audio().realtime().exchangeSdp(model, offerSdp)`): server-side
-  SDP offer/answer exchange on `/webrtc/realtime` (`application/sdp`, verbatim bodies) for
-  Qwen-Omni-Realtime WebRTC access; async twin on the async client.
 - `oss()` namespace on both clients: public two-step OSS upload (`certificate` / `upload` /
   `uploadWithCertificate`, `Path` or `String` file) returning `oss://` references consumable by
   multimodal/video/image parameters; delegates to the existing internal uploader.
@@ -44,17 +41,6 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   `enableThinking` on `ImageGenerateParams`.
 - Video routing fix: `happyhorse-1.1-i2v` / `happyhorse-1.0-i2v` with `imageUrl(...)` now send
   `input.media=[{type:first_frame,...}]` instead of the legacy `input.img_url`.
-- Audio generation (`client.audio().generation()`): typed tts-next contract
-  (`textPrompt`/`references`/`channels`/...), plain JSON POST, audio delivered by
-  `output.audio.url` (24h validity), async twin.
-- **Behavior change**: `voiceDesign()` now follows the current voice-design contract — model
-  `voice-enrollment`, actions `create_voice`/`list_voice`/`query_voice`/`delete_voice`, id field
-  `voice_id`, required `prefix` (1-10 alphanumeric), optional `languageHints`. The deprecated
-  `preferredName`/`language` request methods remain as source- and binary-compatible shims to
-  `prefix`/singleton `languageHints`; `DesignedVoice.getVoice()` forwards to `getVoiceId()`.
-  `DesignedVoice.getLanguage()` also remains for compatibility but throws an explicit migration
-  error because the new response has no language field. The old `qwen-voice-design` short-action
-  contract is no longer accepted server-side.
 - Model compression (`client.fineTunes().compress()`): quantization template catalog `templates()`
   + compression `jobs()` (create/get/list/cancel/delete/logs/wait); create defaults to zero retries
   (no idempotency key), offset pagination with cross-page traversal, async twins (scheduler-driven
@@ -80,10 +66,8 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   no fallback).
 - Deployments: id trim validation + exactly-once percent-encoding in paths; PTU throughput
   reservation requests are rejected before send (deferred feature).
-- **Source compatibility**: `HttpTransport.executeGet` gained a `QueryParams` overload; a call
-  passing a bare `null` literal for the query argument is now ambiguous and no longer compiles.
-  Cast it explicitly: `executeGet(path, (Map<String, String>) null, module, options)`. Binary
-  compatibility is unaffected.
+- `HttpTransport.executeGetWithQueryParams` accepts ordered query parameters with repeated keys.
+  Existing `executeGet` calls with a map or `null` continue to compile unchanged.
 - **Behavior change**: caller-supplied query maps with null values (e.g. `jobs().list(map, …)`)
   now skip those entries; previously the wire carried a bare `key` without `=`.
 - Batches: OpenAI-compatible batch inference via `client.batches()` — compatible-mode file

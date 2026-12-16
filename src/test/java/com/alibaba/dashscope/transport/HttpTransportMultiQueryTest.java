@@ -59,7 +59,7 @@ class HttpTransportMultiQueryTest {
             .add("page_no", "1")
             .add("capabilities", Arrays.asList("TG", "Reasoning"))
             .add("page_size", "10");
-    transport.executeGet("/models", query, "models", RequestOptions.NONE);
+    transport.executeGetWithQueryParams("/models", query, "models", RequestOptions.NONE);
     RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
     assertEquals(
         "/models?page_no=1&capabilities=TG&capabilities=Reasoning&page_size=10", request.getPath());

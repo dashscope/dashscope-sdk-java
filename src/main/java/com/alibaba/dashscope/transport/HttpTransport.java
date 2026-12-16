@@ -161,13 +161,13 @@ public final class HttpTransport implements AutoCloseable {
   /** GET {@code path} with query parameters (jobs fetch/cancel/list). */
   public ResponseEnvelope executeGet(
       String path, Map<String, String> query, String module, RequestOptions options) {
-    return executeGet(path, query == null ? null : QueryParams.of(query), module, options);
+    return executeGetWithQueryParams(path, QueryParams.of(query), module, options);
   }
 
   /**
    * GET {@code path} with ordered multi-value query parameters (repeated keys keep their order).
    */
-  public ResponseEnvelope executeGet(
+  public ResponseEnvelope executeGetWithQueryParams(
       String path, QueryParams query, String module, RequestOptions options) {
     Request request =
         bodyless(
@@ -315,70 +315,6 @@ public final class HttpTransport implements AutoCloseable {
         new Request.Builder()
             .url(resolveUrl(path))
             .get()
-            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
-            .tag(
-                RequestTags.MaxRetries.class,
-                new RequestTags.MaxRetries(
-                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()));
-    if (module != null && !module.isEmpty()) {
-      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
-    }
-    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
-      builder.header(e.getKey(), e.getValue());
-    }
-    Response response = send(builder.build(), opts, false);
-    Map<String, String> headers = headersOf(response);
-    int status = response.code();
-    byte[] bytes;
-    try {
-      bytes = response.body() == null ? new byte[0] : response.body().bytes();
-    } catch (IOException e) {
-      throw toException(e);
-    } finally {
-      response.close();
-    }
-    String requestId = JsonSupport.requestId(null, headers);
-    if (status >= 400) {
-      JsonNode errorBody =
-          JsonSupport.parseErrorBody(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-      String code = JsonSupport.errorCode(errorBody);
-      if (code == null) {
-        code = "HTTP_" + status;
-      }
-      ApiStatusException error =
-          Errors.fromStatus(
-              status,
-              code,
-              messageOr(errorBody, "HTTP " + status),
-              JsonSupport.requestId(errorBody, headers),
-              JsonSupport.toPlainValue(errorBody),
-              headers);
-      if (config.isRaiseOnError()) {
-        throw error;
-      }
-      return new RawResponse(
-          status, headers, bytes, code, error.getMessage(), error.getRequestId());
-    }
-    return new RawResponse(status, headers, bytes, null, null, requestId);
-  }
-
-  /**
-   * POST returning the raw response without JSON parsing of success bodies (WebRTC SDP exchange).
-   * The request body is sent verbatim with the given content type; error responses (status &ge;
-   * 400) go through the standard error envelope and raise when configured.
-   */
-  public RawResponse executePostRaw(
-      String path, String contentType, String body, String module, RequestOptions options) {
-    RequestOptions opts = options == null ? RequestOptions.NONE : options;
-    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
-    if (apiKey == null || apiKey.isEmpty()) {
-      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
-    }
-    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
-    Request.Builder builder =
-        new Request.Builder()
-            .url(resolveUrl(path))
-            .post(RequestBody.create(body, MediaType.get(contentType)))
             .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
             .tag(
                 RequestTags.MaxRetries.class,

@@ -290,7 +290,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     return c;
   }
 
-  /** Audio: asr / tts-next generation / realtime SDP exchange (ws duplex stays sync-only). */
+  /** Audio: asr batch transcription only (ws duplex surfaces stay on the sync client). */
   public AudioAsyncService audio() {
     return audio;
   }

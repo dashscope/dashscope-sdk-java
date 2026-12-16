@@ -2,14 +2,13 @@
 
 English | [中文](README_zh.md)
 
-The examples use a four-layer structure (design document §8): one file per capability, minimal
-runnable programs, and class names in the form `<resource><verb>`. The API key is read only from
-`DASHSCOPE_API_KEY` (or `-Ddashscope.api.key=`). If it is missing, the example prints setup
-instructions and exits with a non-zero status.
+Layer 01 contains small API examples. Layers 02–04 show what to add around an API call: polling
+and failure handling, multi-step agent flows, and end-to-end scenarios. Cloud examples read the
+API key from `DASHSCOPE_API_KEY` or `-Ddashscope.api.key=` unless noted otherwise.
 
 ```
 01_atomic_capabilities/    # Atomic capabilities: one API per file
-02_advanced_engineering/   # Engineering: retry/circuit breaking, caching, local mock debugging
+02_advanced_engineering/   # Engineering: retry/circuit breaking, caching, mock debugging, async polling
 03_agent_recipes/          # Agent recipes: function calling, RAG, AgentStudio
 04_real_world_scenarios/   # Scenario harnesses: customer service, production RAG, meetings, ticket triage
 legacy_2x/                 # 66 archived 2.x examples (not compiled); see legacy_2x/README.md
@@ -26,18 +25,23 @@ annotations, so javac reports their use as deprecated. Package declarations reta
 ## Setup
 
 ```bash
-# From the repository root, install the SDK locally first (the examples resolve version 3.0.1)
-JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
+# From the repository root, with JAVA_HOME pointing to JDK 8 or newer:
+mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
 # Optional: DASHSCOPE_REGION / DASHSCOPE_WORKSPACE / DASHSCOPE_BASE_URL
 ```
 
-Run examples from the repository root, using `RUN` as the command prefix for the tables below:
+Run examples from the repository root. Use the class suffix listed below, passing program arguments
+with `-Dexec.args='...'`:
 
 ```bash
-RUN="mvn -q -f examples/pom.xml compile exec:java -Dexec.mainClass="
-$RUN com.alibaba.dashscope.examples.atomic.chat.ChatCompletionsCreate
+run_example() {
+  local class="$1"
+  shift
+  mvn -q -f examples/pom.xml compile exec:java "-Dexec.mainClass=com.alibaba.dashscope.examples.$class" "$@"
+}
+run_example atomic.chat.ChatCompletionsCreate
 ```
 
 You can also run `mvn -o -f examples/pom.xml compile` first and then invoke `java -cp` directly,
@@ -65,21 +69,24 @@ mvn -f examples/pom.xml clean test
 > Formatting checks remain separate: the `./*/src/.*java` filters in `lint.sh` and `linter.yml`
 > match the three files under `examples/src/test/java/` (`ExamplesDryRunTest`,
 > `DryRunDispatcher`, and `MockWs`), which must comply with google-java-format (100-column limit).
-> The other 116 files (50 active four-layer files: 48 runnable examples plus the two shared support
-> classes `ExampleSupport`/`AudioCommon`, and 66 archived `legacy_2x/` examples) are outside this
-> formatting gate; the archived examples are not compiled.
+> The four sample source roots and `legacy_2x/` are outside this gate; archived examples are not
+> compiled.
 
-`ExamplesDryRunTest` uses MockWebServer to emulate every HTTP/SSE/WebSocket endpoint and runs each
-example's `main` method in a child JVM, with apiKey/baseUrl/wsBaseUrl pointing to the mock via `-D`.
-It asserts a zero exit code. Three examples require a real environment and are excluded from dry
-runs: `AsrMicrophoneRecognize` (microphone hardware) and `AsrJobsTranscribe` (requires an https://
-result download URL), and `SandboxWebUiOpen` (Node and a native Sandbox UI; its wait/close branches
-are tested locally). `TokenizationLocalCount` runs offline; its dry run injects a synthetic vocab
-through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
+`ExamplesDryRunTest` runs the registered example `main` methods in child JVMs against mock
+HTTP/SSE/WebSocket endpoints. `AsrMicrophoneRecognize` (hardware), `AsrJobsTranscribe` (HTTPS
+result download), and `SandboxWebUiOpen` (Node and a native Sandbox UI) are not part of that
+mock run. `TokenizationLocalCount` receives a synthetic vocabulary through `DASHSCOPE_QWEN_VOCAB`.
+The standalone offline recipes introduced below can be run directly without cloud credentials:
+
+```bash
+run_example engineering.batches.AsyncBatchWait
+run_example recipes.responses.ResponsesToolLoop
+run_example scenarios.triage.BatchTicketTriageHarness
+```
 
 ## 01 Atomic Capabilities: Text, Multimodal, and Embeddings
 
-| Capability | Class (omit the `com.alibaba.dashscope.examples.atomic.` prefix) | API path | Arguments appended to `$RUN<class>` |
+| Capability | Class (after `atomic.`) | API path | Program arguments |
 |---|---|---|---|
 | Chat completions (sync + SSE) | `chat.ChatCompletionsCreate` | `client.chat().completions().create / createStreaming` | None |
 | Chat completions (async Future/Flowable) | `chat.ChatCompletionsCreateAsync` | `asyncClient.chat().completions().create / createStreaming` | None |
@@ -97,6 +104,24 @@ through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
 | Model deployments | `deployments.DeploymentsManage` | `client.deployments().list/get` | None |
 | Application calls (App) | `apps.AppsCompletionsCreate` | `client.apps().completions().create / createStreaming` | None (`DASHSCOPE_APP_ID`) |
 | Decision model | `decision.DecisionCreate` | `client.decision().create` | None |
+
+### Additional atomic examples
+
+These classes are also under `atomic.`. See each class for its live settings.
+
+| Capability | Class suffixes |
+|---|---|
+| Batch inference | `batches.BatchWorkflow`, `batches.BatchChatExample` |
+| Responses and Conversations | `responses.ResponsesStreaming`, `responses.ResponsesMultiTurn`, `responses.ResponsesFunctionCall`, `conversations.ConversationContext` |
+| Anthropic Messages | `messages.MessagesStreaming` |
+| Model catalog and cross-region discovery | `models.ModelsCatalog`, `models.ModelsRegionDiscovery` |
+| Management plane (RAM AK/SK) | `management.ManagementReadOnly` |
+| Model compression | `finetunes.CompressJobLifecycle` |
+| OpenAI-compatible resources | `openai.OpenAiChatCompletion`, `openai.OpenAiEmbedding`, `openai.OpenAiImageGenerate` |
+| Image editing and translation | `images.WanxImageEdit`, `images.QwenMtImageTranslate` |
+| Video generation and motion transfer | `videos.HappyHorseTextToVideo`, `videos.WanAnimateMoveVideo` |
+| HappyOyster (workspace required) | `happyoyster.HappyOysterAdventureWorld`, `happyoyster.HappyOysterDirectingScript`, `happyoyster.HappyOysterActingSession` |
+| OSS upload | `oss.OssUpload` |
 
 ## 01 Atomic Capabilities: Audio (omit the `atomic.audio.` prefix)
 
@@ -123,12 +148,14 @@ through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
 | Backoff retry + cross-region circuit breaking | `resilience.CircuitBreakerRetry` | Includes two local HttpServers; no API key required |
 | Client-side semantic cache | `cache.ClientSideCache` | Skips the chat call after an embedding cosine-similarity cache hit |
 | Local mock debugging | `testing.LocalMockDebugging` | Includes an HttpServer and demonstrates error paths and `raiseOnError(false)` |
+| Concurrent batch polling | `batches.AsyncBatchWait` | Local gateway by default: one worker observes two jobs to terminal states. `--live <id-a> <id-b>` polls existing jobs; it never submits or cancels them. |
 
 ## 03 Agent Recipes (omit the `recipes.` prefix)
 
 | Capability | Class | API path |
 |---|---|---|
 | Multi-turn function-calling loop | `chat.ToolCallLoop` | `client.chat().completions().create(tools)` |
+| Bounded Responses tool loop | `responses.ResponsesToolLoop` | Scripted by default; `--live` uses `client.responses().create()`. Validates tool arguments and pairs results by `call_id`. |
 | RAG expert system | `rag.RagExpertSystem` | Embeddings + rerank + chat pipeline |
 | AgentStudio quick start | `agentstudio.AgentStudioQuickStart` | `client.agentStudio()`: environments/agents/sessions/events.stream(SSE)/archive |
 | AgentStudio scheduled deployments | `agentstudio.AgentStudioDeploymentsManage` | `deployments().create/run/listRuns` (`DASHSCOPE_AGENT_ID`) |
@@ -161,10 +188,17 @@ a custom endpoint directly.
 | Production-grade RAG | `rag.ProductionRagHarness` | Offline by default (includes two regional HttpServers); set `RAG_HARNESS_LIVE=1` for real services |
 | Real-time audio meeting | `meeting.RealtimeMeetingHarness` | Offline scripted replay by default (including reconnection and business-failure fallback); set `MEETING_HARNESS_LIVE=1` for real-time TingWu |
 | Ticket triage | `triage.TicketTriageHarness` | Offline in-process decision backend by default; set `TRIAGE_HARNESS_LIVE=1` for the decision model |
+| Batch ticket triage | `triage.BatchTicketTriageHarness` | Reconciles output and error JSONL by `custom_id`; missing, failed, or invalid results go to manual review. |
+
+Batch ticket triage replays sample artifacts by default. With a test workspace, use
+`-Dexec.args=--submit` to upload and submit the synthetic tickets. If the local wait ends before
+the job does, use `-Dexec.args='--resume <batch-id>'` for that same job and input manifest. The
+example intentionally leaves remote files and jobs available for resuming; live submission may
+incur charges.
 
 ## Path to Production
 
-The examples remain minimal and runnable. For production guidance, see the circuit-breaking,
-caching, and mock examples in layer 02 and the three harnesses in layer 04. The internal document
+Start with a small 01 example, then use layer 02 for timeouts and failure handling, layer 03 for
+agent composition, and layer 04 for end-to-end workflows. The internal document
 `../md/dashscope-3.0-migration.md` (not distributed with this repository) covers error-code
 semantics; see `legacy_2x/README.md` for archived 2.x examples.

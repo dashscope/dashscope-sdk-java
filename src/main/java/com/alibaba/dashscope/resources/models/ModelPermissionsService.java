@@ -55,7 +55,7 @@ public final class ModelPermissionsService {
       query.add("action", action);
     }
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH, query, ModelsService.MODULE, options);
+        transport.executeGetWithQueryParams(BASE_PATH, query, ModelsService.MODULE, options);
     MetaPages.MetaPage meta = MetaPages.lift(envelope.getBody(), "permissions");
     PermissionList result =
         new PermissionList(
@@ -86,7 +86,7 @@ public final class ModelPermissionsService {
     QueryParams query =
         QueryParams.create().add("model", model).add("page_no", "1").add("page_size", "1");
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH, query, ModelsService.MODULE, options);
+        transport.executeGetWithQueryParams(BASE_PATH, query, ModelsService.MODULE, options);
     MetaPages.MetaPage meta = MetaPages.lift(envelope.getBody(), "permissions");
     if (meta.items.isEmpty()) {
       if (transport.config().isRaiseOnError()) {

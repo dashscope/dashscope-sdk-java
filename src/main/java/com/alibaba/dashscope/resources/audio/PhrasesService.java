@@ -2,7 +2,6 @@
 package com.alibaba.dashscope.resources.audio;
 
 import com.alibaba.dashscope.RequestOptions;
-import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.audio.Phrase;
@@ -62,13 +61,10 @@ public final class PhrasesService {
   }
 
   public Phrase get(String phraseId, RequestOptions options) {
-    String id = ResourceIds.encodePathId(phraseId, "phrase_id");
+    CustomizationSupport.requireId(phraseId, "phrase_id");
     return CustomizationSupport.parse(
         transport.executeGet(
-            OUTPUTS_PATH + "/" + id,
-            (Map<String, String>) null,
-            CustomizationSupport.MODULE,
-            options),
+            OUTPUTS_PATH + "/" + phraseId, null, CustomizationSupport.MODULE, options),
         Phrase.class);
   }
 
@@ -92,9 +88,10 @@ public final class PhrasesService {
   }
 
   public JobStatus delete(String phraseId, RequestOptions options) {
-    String id = ResourceIds.encodePathId(phraseId, "phrase_id");
+    CustomizationSupport.requireId(phraseId, "phrase_id");
     return CustomizationSupport.parse(
-        transport.executeDelete(OUTPUTS_PATH + "/" + id, CustomizationSupport.MODULE, options),
+        transport.executeDelete(
+            OUTPUTS_PATH + "/" + phraseId, CustomizationSupport.MODULE, options),
         JobStatus.class);
   }
 

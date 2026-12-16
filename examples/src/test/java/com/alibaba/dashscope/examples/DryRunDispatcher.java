@@ -36,11 +36,6 @@ public final class DryRunDispatcher extends Dispatcher {
   /** Must match the content SandboxTemplateFiles uploads, so its download check is meaningful. */
   private static final byte[] TEMPLATE_FILE_CONTENT = "模板文件干跑内容。".getBytes(StandardCharsets.UTF_8);
 
-  /** Canned Answer SDP for the WebRTC signaling dry-run route (non-JSON body). */
-  private static final String WEBRTC_ANSWER_SDP =
-      "v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-          + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=ice-ufrag:dry\r\n";
-
   private static final String SANDBOX_INSTANCE_JSON =
       "{\"sandboxID\":\"sbx-sandbox-dry\",\"templateID\":\"tpl-sandbox-dry\",\"state\":\"running\"}";
 
@@ -118,13 +113,6 @@ public final class DryRunDispatcher extends Dispatcher {
           "{\"request_id\":\"key-dry\",\"data\":{\"public_key\":\""
               + publicKey
               + "\",\"public_key_id\":\"key-dry\"}}");
-    }
-    // WebRTC signaling: return a canned Answer SDP verbatim (non-JSON body).
-    if (path.startsWith("/webrtc/realtime")) {
-      return new MockResponse()
-          .setResponseCode(200)
-          .setHeader("Content-Type", "application/sdp")
-          .setBody(WEBRTC_ANSWER_SDP);
     }
     // HappyOyster world-model Open API: numeric envelope, per-mode slug.
     if (path.startsWith("/api/v2/apps/happyoyster-1.0-")) {

@@ -11,15 +11,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * {@code audio.voiceDesign} — voice design on the tts customization endpoint: model {@code
- * voice-enrollment}, long action words ({@code create_voice} / {@code list_voice} / {@code
- * query_voice} / {@code delete_voice}) and the {@code voice_id} id field; there is no {@code
- * update} verb on this family. The designed voice name is {@code
- * {target_model}-vd-{prefix}-{unique}}; status is DEPLOYING / OK / UNDEPLOYED.
+ * {@code audio.voiceDesign} — qwen voice design (audio design §1.4). Shares the tts customization
+ * endpoint with shorter action words and a {@code voice} id field instead of {@code voice_id};
+ * there is no {@code update} verb on this family.
  */
 public final class VoiceDesignService {
   static final String PATH = "/services/audio/tts/customization";
-  static final String DEFAULT_MODEL = "voice-enrollment";
+  static final String DEFAULT_MODEL = "qwen-voice-design";
 
   private final HttpTransport transport;
 
@@ -27,7 +25,7 @@ public final class VoiceDesignService {
     this.transport = transport;
   }
 
-  /** Design a voice from a text prompt; the result carries {@code voice_id} + preview audio. */
+  /** Design a voice from a text prompt; the result carries {@code voice} + preview. */
   public DesignedVoice create(VoiceDesignCreateParams params) {
     return create(params, RequestOptions.NONE);
   }
@@ -41,15 +39,17 @@ public final class VoiceDesignService {
     fields.put("target_model", params.getTargetModel());
     fields.put("voice_prompt", params.getVoicePrompt());
     fields.put("preview_text", params.getPreviewText());
-    fields.put("prefix", params.getPrefix());
-    if (params.getLanguageHints() != null) {
-      fields.put("language_hints", params.getLanguageHints());
+    if (params.getPreferredName() != null) {
+      fields.put("preferred_name", params.getPreferredName());
+    }
+    if (params.getLanguage() != null) {
+      fields.put("language", params.getLanguage());
     }
     return CustomizationSupport.parse(
         transport.execute(
             PATH,
             CustomizationSupport.body(
-                DEFAULT_MODEL, params.getModel(), "create_voice", fields, params.getParameters()),
+                DEFAULT_MODEL, params.getModel(), "create", fields, params.getParameters()),
             CustomizationSupport.MODULE,
             options),
         DesignedVoice.class);
@@ -57,62 +57,53 @@ public final class VoiceDesignService {
 
   /** List designed voices; pages are 0-based on the wire. */
   public DesignedVoiceList list(int pageIndex, int pageSize) {
-    return list(pageIndex, pageSize, null, null, RequestOptions.NONE);
+    return list(pageIndex, pageSize, null, RequestOptions.NONE);
   }
 
   public DesignedVoiceList list(int pageIndex, int pageSize, String model, RequestOptions options) {
-    return list(pageIndex, pageSize, null, model, options);
-  }
-
-  /** List with an optional voice-name {@code prefix} filter. */
-  public DesignedVoiceList list(
-      int pageIndex, int pageSize, String prefix, String model, RequestOptions options) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("page_index", pageIndex);
     fields.put("page_size", pageSize);
-    if (prefix != null) {
-      fields.put("prefix", prefix);
-    }
     return CustomizationSupport.parse(
         transport.execute(
             PATH,
-            CustomizationSupport.body(DEFAULT_MODEL, model, "list_voice", fields, null),
+            CustomizationSupport.body(DEFAULT_MODEL, model, "list", fields, null),
             CustomizationSupport.MODULE,
             options),
         DesignedVoiceList.class);
   }
 
-  /** Fetch one designed voice by its {@code voice_id}. */
-  public DesignedVoice get(String voiceId) {
-    return get(voiceId, null, RequestOptions.NONE);
+  /** Fetch one designed voice (wire action {@code query}). */
+  public DesignedVoice get(String voice) {
+    return get(voice, null, RequestOptions.NONE);
   }
 
-  public DesignedVoice get(String voiceId, String model, RequestOptions options) {
-    CustomizationSupport.requireId(voiceId, "voiceId");
+  public DesignedVoice get(String voice, String model, RequestOptions options) {
+    CustomizationSupport.requireId(voice, "voice");
     Map<String, Object> fields = new LinkedHashMap<>();
-    fields.put("voice_id", voiceId);
+    fields.put("voice", voice);
     return CustomizationSupport.parse(
         transport.execute(
             PATH,
-            CustomizationSupport.body(DEFAULT_MODEL, model, "query_voice", fields, null),
+            CustomizationSupport.body(DEFAULT_MODEL, model, "query", fields, null),
             CustomizationSupport.MODULE,
             options),
         DesignedVoice.class);
   }
 
-  /** Delete one designed voice; the wire answers with an empty output object. */
-  public JobStatus delete(String voiceId) {
-    return delete(voiceId, null, RequestOptions.NONE);
+  /** Delete one designed voice. */
+  public JobStatus delete(String voice) {
+    return delete(voice, null, RequestOptions.NONE);
   }
 
-  public JobStatus delete(String voiceId, String model, RequestOptions options) {
-    CustomizationSupport.requireId(voiceId, "voiceId");
+  public JobStatus delete(String voice, String model, RequestOptions options) {
+    CustomizationSupport.requireId(voice, "voice");
     Map<String, Object> fields = new LinkedHashMap<>();
-    fields.put("voice_id", voiceId);
+    fields.put("voice", voice);
     return CustomizationSupport.parse(
         transport.execute(
             PATH,
-            CustomizationSupport.body(DEFAULT_MODEL, model, "delete_voice", fields, null),
+            CustomizationSupport.body(DEFAULT_MODEL, model, "delete", fields, null),
             CustomizationSupport.MODULE,
             options),
         JobStatus.class);

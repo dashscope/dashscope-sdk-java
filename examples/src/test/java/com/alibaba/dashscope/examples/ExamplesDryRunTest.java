@@ -128,7 +128,6 @@ class ExamplesDryRunTest {
     add(tests, "OpenAiChatCompletion", PKG + "atomic.openai.OpenAiChatCompletion");
     add(tests, "OpenAiEmbedding", PKG + "atomic.openai.OpenAiEmbedding");
     add(tests, "OpenAiImageGenerate", PKG + "atomic.openai.OpenAiImageGenerate");
-    add(tests, "RealtimeWebRtcSdpExchange", PKG + "atomic.audio.RealtimeWebRtcSdpExchange");
     add(tests, "OssUpload", PKG + "atomic.oss.OssUpload");
     add(tests, "FilesManage", PKG + "atomic.files.FilesManage");
     add(tests, "ModelsList", PKG + "atomic.models.ModelsList");

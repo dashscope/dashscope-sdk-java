@@ -53,9 +53,12 @@ The following example class names are relative to `com.alibaba.dashscope.example
 | Layer | What to look for |
 | --- | --- |
 | `01_atomic_capabilities` | One capability per class: request builders, typed responses, and inputs. |
-| `02_advanced_engineering` | Inject a mock, cache results, or use a circuit breaker to switch regions. |
-| `03_agent_recipes` | Combine calls in a tool loop, a RAG pipeline, or a managed AgentStudio workflow. |
-| `04_real_world_scenarios` | Customer service uses cloud calls. `scenarios.rag.ProductionRagHarness`, `scenarios.meeting.RealtimeMeetingHarness`, and `scenarios.triage.TicketTriageHarness` default to local demos. |
+| `02_advanced_engineering` | Inject a mock, cache results, switch regions with a circuit breaker, or watch two jobs with `engineering.batches.AsyncBatchWait`. |
+| `03_agent_recipes` | Compose calls in a tool loop, a RAG pipeline, or a managed AgentStudio workflow. `recipes.responses.ResponsesToolLoop` validates tools and caps the number of rounds. |
+| `04_real_world_scenarios` | The RAG, meeting, and triage harnesses default to local demos. `scenarios.triage.BatchTicketTriageHarness` shows how to resume a batch job and reconcile partial results. |
+
+The three named batch and Responses examples run offline by default. See the repository catalog
+above for exact commands and flags to opt in to the cloud.
 
 After installing the SDK from the same checkout, run `mvn -f examples/pom.xml clean test` to exercise the example dry runs without a cloud key. The suite uses mock endpoints; hardware-dependent microphone input and the HTTPS batch-transcription download are not covered. Maven may still need to fetch dependencies on first use.
 

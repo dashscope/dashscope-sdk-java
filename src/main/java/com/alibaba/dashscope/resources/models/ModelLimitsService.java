@@ -37,7 +37,7 @@ public final class ModelLimitsService {
       query.add("model", model);
     }
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH, query, ModelsService.MODULE, options);
+        transport.executeGetWithQueryParams(BASE_PATH, query, ModelsService.MODULE, options);
     MetaPages.MetaPage meta = MetaPages.lift(envelope.getBody(), "quotas");
     QuotaList result =
         new QuotaList(
@@ -65,7 +65,7 @@ public final class ModelLimitsService {
     QueryParams query =
         QueryParams.create().add("model", model).add("page_no", "1").add("page_size", "1");
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH, query, ModelsService.MODULE, options);
+        transport.executeGetWithQueryParams(BASE_PATH, query, ModelsService.MODULE, options);
     MetaPages.MetaPage meta = MetaPages.lift(envelope.getBody(), "quotas");
     if (meta.items.isEmpty()) {
       if (transport.config().isRaiseOnError()) {

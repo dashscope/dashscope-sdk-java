@@ -53,9 +53,11 @@ mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 | 层次 | 学习重点 |
 | --- | --- |
 | `01_atomic_capabilities` | 一类一个能力，重点看请求 builder、返回类型和输入。 |
-| `02_advanced_engineering` | 注入 Mock、缓存结果，以及用熔断器切换地域。 |
-| `03_agent_recipes` | 把多个 SDK 调用组合成工具循环、RAG 或 AgentStudio 工作流。 |
-| `04_real_world_scenarios` | 客服示例请求真实服务；`scenarios.rag.ProductionRagHarness`、`scenarios.meeting.RealtimeMeetingHarness`、`scenarios.triage.TicketTriageHarness` 默认在本地演示。 |
+| `02_advanced_engineering` | 注入 Mock、缓存结果、用熔断器切换地域，或用 `engineering.batches.AsyncBatchWait` 并发轮询两个任务。 |
+| `03_agent_recipes` | 将调用组合成工具循环、RAG 或 AgentStudio 工作流。`recipes.responses.ResponsesToolLoop` 展示入参验证和轮次上限。 |
+| `04_real_world_scenarios` | RAG、会议和分诊默认在本地演示。`scenarios.triage.BatchTicketTriageHarness` 展示如何续跑批任务并合并部分结果。 |
+
+上述三个批任务和 Responses 示例默认离线运行；准确命令和在线运行参数见上方的仓库目录。
 
 安装同一 checkout 的 SDK 后，可执行 `mvn -f examples/pom.xml clean test` 运行离线干跑。套件用 Mock 端点，不需要云端密钥；依赖麦克风硬件的示例及强制 HTTPS 下载结果的批量转写示例不在干跑内。Maven 首次解析构建依赖仍可能联网。
 
