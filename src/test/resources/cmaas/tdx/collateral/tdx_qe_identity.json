@@ -1,0 +1,25 @@
+{
+    "enclaveIdentity": {
+        "id": "TD_QE",
+        "version": 2,
+        "issueDate": "2025-11-13T15:01:01Z",
+        "nextUpdate": "2025-12-13T15:01:01Z",
+        "tcbEvaluationDataNumber": 18,
+        "miscselect": "00000000",
+        "miscselectMask": "FFFFFFFF",
+        "attributes": "11000000000000000000000000000000",
+        "attributesMask": "FBFFFFFFFFFFFFFF0000000000000000",
+        "mrsigner": "DC9E2A7C6F948F17474E34A7FC43ED030F7C1563F1BABDDF6340C82E0E54A8C5",
+        "isvprodid": 2,
+        "tcbLevels": [
+            {
+                "tcb": {
+                    "isvsvn": 4
+                },
+                "tcbDate": "2024-11-13T00:00:00Z",
+                "tcbStatus": "UpToDate"
+            }
+        ]
+    },
+    "signature": "35c8b16381c6277d27e89692f3b12a6a8d3b7ec9dbb0370d265feb87db8f06e812b14ff36589ccb88a9e760fd871cf38beeca7baf89462f84308e8040007ffda"
+}
