@@ -15,7 +15,7 @@ transport（连接池 + 鉴权/日志拦截器），不做自动重试，错误�
 | `environments()` | 沙箱执行环境 |
 | `agents()` | 智能体定义（系统提示词、模型、工具） |
 | `dynamicWorkflows()` | 已发布的 JavaScript Workflow 定义及固定版本 |
-| `sessions()` | 会话；`sessions().events()` 发送/流式读取事件 |
+| `sessions()` | 会话；`sessions().events()` 发送/流式读取事件，`sessions().inbox()` 引导等待消息 |
 | `deployments()` / `deploymentRuns()` | 定时智能体部署及其运行 |
 | `memoryStores()` | 持久记忆：`memories()`、`memoryVersions()` |
 | `files()` | 会话/智能体文件 |
@@ -83,6 +83,31 @@ try (DashScopeClient client = DashScopeClient.builder()
 - `textStream()` 产出终态全文；`textDeltas()` 只有在打开流时启用了 `event_deltas` 才产出增量
   —— `events().stream(sessionId, Arrays.asList("message"))`（也接受 `"reasoning"`）。
 - 空闲间隔超过流超时抛 `ApiTimeoutException`（与真正的流结束区分）。
+
+## 会话 Inbox（消息引导）
+
+任务运行中提交的消息默认以 `next_turn` 排队。通过
+`sessions().inbox().list(sessionId)` 读取等待项，再用
+`sessions().inbox().steer(sessionId, eventId)` 把等待消息引导进当前运行中的
+任务——引导不会创建新 Turn。`edit(...)` 替换等待消息正文，`cancel(...)` 撤回。
+
+发送时也可直接引导：传
+`com.alibaba.dashscope.applications.agentstudio.model.DeliveryMode` 即可。
+
+```java
+// 排队到下一 Turn（省略 delivery 时的默认行为）
+studio.sessions().events().send(sessionId,
+    Collections.singletonList(ClientEvents.userMessage("你好")),
+    DeliveryMode.NEXT_TURN);
+
+// 注入当前运行中的 Turn
+studio.sessions().events().send(sessionId,
+    Collections.singletonList(ClientEvents.userMessage("停下并回复")),
+    DeliveryMode.STEER);
+```
+
+inbox 列表返回 `items`（排队中、可编辑）与 `steered`（终态投影）；客户端
+不读写任何轮次标识。
 
 ## 记忆库
 
