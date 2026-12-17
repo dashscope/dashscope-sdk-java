@@ -114,6 +114,10 @@ public final class DryRunDispatcher extends Dispatcher {
               + publicKey
               + "\",\"public_key_id\":\"key-dry\"}}");
     }
+    // HappyOyster world-model Open API: numeric envelope, per-mode slug.
+    if (path.startsWith("/api/v2/apps/happyoyster-1.0-")) {
+      return happyOyster(method, path);
+    }
     switch (path) {
       case "/services/aigc/text-generation/generation":
         if (request.getHeader("X-DashScope-EncryptionKey") != null) {
@@ -144,6 +148,27 @@ public final class DryRunDispatcher extends Dispatcher {
       case "/services/aigc/video-generation/video-synthesis":
       case "/services/audio/asr/transcription":
         return jobCreate("dry-task");
+      case "/services/aigc/image2video/video-synthesis":
+        return jobCreate("dry-task");
+      case "/services/aigc/image2image/image-synthesis":
+        if (!isAsync(request)) {
+          return json(
+              200,
+              "{\"output\":{\"image_url\":\"https://img.example/translated.jpg\"},"
+                  + "\"usage\":{\"image_count\":1},\"request_id\":\"r-mt\"}");
+        }
+        return jobCreate("dry-task");
+      case "/services/aigc/image2video/face-detect":
+        return json(
+            200,
+            "{\"output\":{\"check_pass\":true,\"humanoid\":true},"
+                + "\"usage\":{\"image_count\":1},\"request_id\":\"r-fd\"}");
+      case "/chat/completions":
+        return json(200, OPENAI_CHAT_JSON);
+      case "/embeddings":
+        return json(200, OPENAI_EMBEDDINGS_JSON);
+      case "/images/generations":
+        return json(200, OPENAI_IMAGE_JSON);
       case "/services/audio/tts/SpeechSynthesizer":
         return sse(ttsAudioFrames(body));
       case "/services/audio/tts/customization":
@@ -200,6 +225,20 @@ public final class DryRunDispatcher extends Dispatcher {
           "{\"data\":{\"file_id\":\"file-dry\",\"name\":\"dry.jsonl\",\"size\":16,"
               + "\"upload_time\":\"2026-10-01\"},\"request_id\":\"r3\"}");
     }
+    if (path.startsWith("/models/limits")) {
+      return json(
+          200,
+          "{\"output\":{\"quotas\":[{\"model\":\"qwen3.8-max\","
+              + "\"model_limit\":{\"request_limit\":600,\"request_limit_period\":60}}],"
+              + "\"page_no\":1,\"page_size\":20,\"total\":1},\"request_id\":\"r-lim\"}");
+    }
+    if (path.startsWith("/models/permissions")) {
+      return json(
+          200,
+          "{\"output\":{\"permissions\":[{\"model\":\"qwen3.8-max\","
+              + "\"permissions\":{\"inference\":true,\"fine_tune\":false,\"deploy\":false}}],"
+              + "\"page_no\":1,\"page_size\":20,\"total\":1},\"request_id\":\"r-perm\"}");
+    }
     if (path.startsWith("/models")) {
       HttpUrl url = request.getRequestUrl();
       if (url != null && url.queryParameter("model") != null) {
@@ -238,6 +277,115 @@ public final class DryRunDispatcher extends Dispatcher {
           200,
           "{\"output\":{\"deployed_model\":\"dep-dry\",\"status\":\"RUNNING\",\"capacity\":1,"
               + "\"ready_capacity\":1},\"request_id\":\"r-dep2\"}");
+    }
+    // Management plane (RAM AK/SK signed, read-only): modelstudio token pages + tokenplan offsets.
+    if (path.startsWith("/modelstudio/workspaces")) {
+      return json(
+          200,
+          "{\"success\":true,\"code\":\"200\",\"requestId\":\"r-mgmt1\","
+              + "\"workspaces\":[{\"workspaceId\":\"ws-dry\",\"workspaceName\":\"dry-space\"}],"
+              + "\"nextToken\":null,\"totalCount\":1}");
+    }
+    if (path.startsWith("/modelstudio/models")) {
+      return json(
+          200,
+          "{\"success\":true,\"code\":\"200\",\"requestId\":\"r-mgmt2\","
+              + "\"models\":[{\"model\":\"qwen3.8-max\",\"name\":\"Qwen3.8-Max\"}],"
+              + "\"nextToken\":null,\"totalCount\":1}");
+    }
+    if (path.startsWith("/modelstudio/apikeys/")) {
+      return json(
+          200,
+          "{\"success\":true,\"requestId\":\"r-mgmt3\",\"apiKey\":"
+              + "{\"apiKeyId\":5,\"apiKeyValue\":\"sk-dry1234567890\","
+              + "\"workspaceId\":\"ws-dry\"}}");
+    }
+    if (path.startsWith("/modelstudio/apikeys")) {
+      return json(
+          200,
+          "{\"success\":true,\"requestId\":\"r-mgmt4\","
+              + "\"apiKeys\":[{\"apiKeyId\":5,\"apiKeyValue\":\"sk-dry1234567890\","
+              + "\"workspaceId\":\"ws-dry\"}],\"nextToken\":null,\"totalCount\":1}");
+    }
+    if (path.startsWith("/modelstudio/billing/overview")) {
+      return json(
+          200,
+          "{\"success\":true,\"code\":\"200\",\"requestId\":\"r-mgmt5\","
+              + "\"data\":{\"currency\":\"CNY\",\"totalAmount\":\"12.34\"}}");
+    }
+    if (path.startsWith("/tokenplan/account")) {
+      return json(
+          200,
+          "{\"Success\":true,\"Code\":\"200\",\"RequestId\":\"r-mgmt6\","
+              + "\"Data\":{\"AccountId\":\"acc-dry\",\"Name\":\"demo\"}}");
+    }
+    if (path.startsWith("/tokenplan/organization/members")) {
+      return json(
+          200,
+          "{\"Success\":true,\"Code\":\"200\",\"RequestId\":\"r-mgmt7\","
+              + "\"Data\":[{\"AccountId\":\"a1\",\"AccountName\":\"alice\"}],"
+              + "\"PageNo\":1,\"PageSize\":20,\"Total\":1}");
+    }
+    if (path.startsWith("/tokenplan/subscription/seat-detail")) {
+      return json(
+          200,
+          "{\"Success\":true,\"RequestId\":\"r-mgmt8\","
+              + "\"Data\":{\"Items\":[{\"SeatId\":\"seat-dry\"}],"
+              + "\"PageNo\":1,\"PageSize\":20,\"Total\":1}}");
+    }
+    // Milestone C: Responses / Conversations / Anthropic Messages (explicit-base paths).
+    if (path.equals("/responses") && "POST".equals(method)) {
+      if (MAPPER.readTree(body).path("stream").asBoolean(false)) {
+        return sse(RESPONSES_SSE);
+      }
+      return json(200, RESPONSE_JSON);
+    }
+    if (path.startsWith("/responses/")) {
+      if (path.endsWith("/input_items")) {
+        return json(200, RESPONSE_INPUT_ITEMS_JSON);
+      }
+      if ("DELETE".equals(method)) {
+        return json(200, "{\"id\":\"resp-dry\",\"deleted\":true}");
+      }
+      return json(200, RESPONSE_JSON);
+    }
+    if (path.equals("/conversations") && "POST".equals(method)) {
+      return json(200, CONVERSATION_JSON);
+    }
+    if (path.startsWith("/conversations/")) {
+      if (path.endsWith("/items")) {
+        return json(200, CONVERSATION_ITEMS_JSON);
+      }
+      if (path.contains("/items/")) {
+        if ("DELETE".equals(method)) {
+          return json(
+              200,
+              "{\"id\":\"item-dry\",\"object\":\"conversation.item.deleted\",\"deleted\":true}");
+        }
+        return json(200, CONVERSATION_ITEM_JSON);
+      }
+      if ("DELETE".equals(method)) {
+        return json(
+            200, "{\"id\":\"conv-dry\",\"object\":\"conversation.deleted\",\"deleted\":true}");
+      }
+      if ("POST".equals(method)) {
+        // update：回显请求 metadata，dry-run 才能验证全量替换语义。
+        JsonNode req = MAPPER.readTree(body);
+        String metadata = req.has("metadata") ? req.get("metadata").toString() : "{}";
+        return json(
+            200,
+            "{\"id\":\"conv-dry\",\"object\":\"conversation\",\"created_at\":1760000000000,"
+                + "\"metadata\":"
+                + metadata
+                + "}");
+      }
+      return json(200, CONVERSATION_JSON);
+    }
+    if (path.equals("/v1/messages") && "POST".equals(method)) {
+      if (MAPPER.readTree(body).path("stream").asBoolean(false)) {
+        return sse(MESSAGES_SSE);
+      }
+      return json(200, MESSAGE_JSON);
     }
     return json(
         404, "{\"code\":\"NotFound\",\"message\":\"dry-run has no route for " + path + "\"}");
@@ -679,6 +827,111 @@ public final class DryRunDispatcher extends Dispatcher {
     return "enable".equalsIgnoreCase(header == null ? "" : header);
   }
 
+  private MockResponse happyOyster(String method, String path) {
+    int open = path.indexOf("/openapi/v1");
+    String mode = path.substring("/api/v2/apps/happyoyster-1.0-".length(), open);
+    String resource = path.substring(open + "/openapi/v1".length());
+    String route = resource.contains("?") ? resource.substring(0, resource.indexOf('?')) : resource;
+    int modeNum = mode.equals("adventure") ? 1 : mode.equals("directing") ? 2 : 3;
+    String version =
+        mode.equals("adventure") ? "wanderV2" : mode.equals("directing") ? "storyV2" : "actingV2";
+    String data;
+    switch (route) {
+      case "/worlds":
+        if ("GET".equals(method)) {
+          data =
+              "{\"items\":[{\"encryptedWorldId\":\"enc-dry\",\"name\":\"Dry World\","
+                  + "\"status\":\"ready\",\"mode\":"
+                  + modeNum
+                  + ",\"createdAt\":\"2026-12-15T00:00:00Z\"}],"
+                  + "\"pagination\":{\"page\":1,\"pageSize\":20,\"total\":1,\"hasMore\":false}}";
+        } else {
+          data = "{\"encryptedWorldId\":\"enc-dry\",\"status\":\"generating\",\"firstFrame\":null}";
+        }
+        break;
+      case "/worlds/build-status":
+        data =
+            "{\"encryptedWorldId\":\"enc-dry\",\"status\":\"ready\","
+                + "\"firstFrame\":\"https://example.com/f.png\",\"name\":\"Dry World\",\"mode\":"
+                + modeNum
+                + "}";
+        break;
+      case "/worlds/get-travel-credential":
+        data = "{\"ticket\":\"tk-dry\",\"expiresIn\":1800,\"encryptedWorldId\":\"enc-dry\"}";
+        break;
+      case "/worlds/detail":
+        data =
+            "{\"encryptedWorldId\":\"enc-dry\",\"name\":\"Dry World\",\"status\":\"ready\","
+                + "\"mode\":"
+                + modeNum
+                + ",\"creationModel\":\"simple\",\"resolution\":\"480p\"}";
+        break;
+      case "/worlds/delete":
+        data = "{\"encryptedWorldId\":\"enc-dry\",\"deleted\":true}";
+        break;
+      case "/travels/enter-travel":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"encryptedWorldId\":\"enc-dry\",\"mode\":"
+                + modeNum
+                + ",\"creationModel\":\"simple\",\"playUrl\":null,"
+                + "\"firstFrame\":\"https://example.com/f.png\",\"rtcConfig\":null,\"version\":\""
+                + version
+                + "\",\"aspectRatio\":"
+                + (modeNum == 3 ? "\"9:16\"" : "null")
+                + ",\"noStreamAutoEndTimeoutSec\":30,\"maxExperienceTimeSec\":"
+                + (modeNum == 1 ? "60" : "null")
+                + "}";
+        break;
+      case "/travels/status":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"running\","
+                + "\"rtcStatus\":\"connected\",\"updateTime\":\"2026-12-15T00:00:00Z\","
+                + "\"characterActions\":[],\"environmentActions\":[]}";
+        break;
+      case "/travels/end":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"completed\",\"errorCode\":null,"
+                + "\"errorMessage\":null,\"endedAt\":\"2026-12-15T00:01:00Z\",\"durationSec\":60}";
+        break;
+      case "/travels":
+        data =
+            "{\"items\":[{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"completed\",\"mode\":"
+                + modeNum
+                + ",\"encryptedWorldId\":\"enc-dry\",\"durationSec\":60,"
+                + "\"createdAt\":\"2026-12-15T00:00:00Z\",\"endedAt\":\"2026-12-15T00:01:00Z\"}],"
+                + "\"pagination\":{\"page\":1,\"pageSize\":20,\"total\":1,\"hasMore\":false}}";
+        break;
+      case "/travels/artifacts":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"composeStatus\":\"ready\","
+                + "\"video\":{\"original\":{\"url\":\"https://example.com/v.mp4\","
+                + "\"status\":\"ready\",\"resolution\":\"480p\",\"durationSec\":60}}}";
+        break;
+      case "/travels/pause":
+        data = "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"paused\"}";
+        break;
+      case "/travels/resume":
+      case "/travels/rewind":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"status\":\"running\","
+                + "\"resumedAtSec\":84.0,\"actualRewindToSec\":84.0}";
+        break;
+      case "/travels/instruct":
+        data =
+            "{\"encryptedTravelId\":\"trvl-dry\",\"content\":\"dry instruction\","
+                + "\"accepted\":true}";
+        break;
+      case "/travels/update-script":
+        data = "{\"encryptedTravelId\":\"trvl-dry\",\"accepted\":true,\"turnCount\":45}";
+        break;
+      default:
+        return json(
+            404,
+            "{\"code\":404000,\"message\":\"unknown dry-run route " + route + "\",\"data\":null}");
+    }
+    return json(200, "{\"code\":0,\"message\":null,\"data\":" + data + "}");
+  }
+
   private static MockResponse json(int code, String body) {
     return new MockResponse().setResponseCode(code).setHeader("Content-Type", JSON).setBody(body);
   }
@@ -732,6 +985,21 @@ public final class DryRunDispatcher extends Dispatcher {
           + "\"content\":\"你好\"}}]},\"usage\":{\"input_tokens\":10,\"output_tokens\":5,"
           + "\"total_tokens\":15},\"request_id\":\"req-abc\"}";
 
+  private static final String OPENAI_CHAT_JSON =
+      "{\"id\":\"chatcmpl-dry\",\"object\":\"chat.completion\",\"created\":1700000000,"
+          + "\"model\":\"qwen-plus\",\"choices\":[{\"index\":0,"
+          + "\"message\":{\"role\":\"assistant\",\"content\":\"你好\"},\"finish_reason\":\"stop\"}],"
+          + "\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}";
+
+  private static final String OPENAI_EMBEDDINGS_JSON =
+      "{\"data\":[{\"embedding\":[0.1,0.2],\"index\":0,\"object\":\"embedding\"}],"
+          + "\"model\":\"text-embedding-v4\",\"object\":\"list\","
+          + "\"usage\":{\"total_tokens\":8},\"id\":\"emb-dry\"}";
+
+  private static final String OPENAI_IMAGE_JSON =
+      "{\"created\":1700000000,\"data\":[{\"url\":\"https://img.example/openai-dry.png\"}],"
+          + "\"usage\":{\"image_count\":1,\"width\":1024,\"height\":1024}}";
+
   private static final String APP_JSON =
       "{\"output\":{\"text\":\"答案\",\"finish_reason\":\"stop\",\"session_id\":\"sess-1\"},"
           + "\"usage\":{\"input_tokens\":10,\"output_tokens\":5,\"total_tokens\":15},"
@@ -746,4 +1014,54 @@ public final class DryRunDispatcher extends Dispatcher {
           + "\"probabilities\":{\"0\":0.1,\"1\":0.6,\"2\":0.3},"
           + "\"legend\":{\"0\":\"low\",\"1\":\"mid\",\"2\":\"high\"}}},"
           + "\"usage\":{\"input_tokens\":128},\"latency_ms\":35.2,\"request_id\":\"req-dec-1\"}";
+
+  private static final String RESPONSE_JSON =
+      "{\"id\":\"resp-dry\",\"object\":\"response\",\"created_at\":1760000000,"
+          + "\"status\":\"completed\",\"model\":\"qwen-plus\",\"output\":["
+          + "{\"type\":\"function_call\",\"id\":\"fc-dry\",\"call_id\":\"call-dry\","
+          + "\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Hangzhou\\\"}\"},"
+          + "{\"type\":\"message\",\"id\":\"msg-dry\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Sunny,"
+          + " 25C in Hangzhou.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":7}}";
+  private static final String RESPONSES_SSE =
+      "data:"
+          + " {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp-dry\",\"status\":\"in_progress\"}}\n\n"
+          + "data:"
+          + " {\"type\":\"response.output_text.delta\",\"sequence_number\":1,\"delta\":\"你好\"}\n\n"
+          + "data:"
+          + " {\"type\":\"response.output_text.delta\",\"sequence_number\":2,\"delta\":\"世界\"}\n\n"
+          + "data:"
+          + " {\"type\":\"response.completed\",\"sequence_number\":3,\"response\":{\"id\":\"resp-dry\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"你好世界\"}]}]}}\n\n";
+  private static final String RESPONSE_INPUT_ITEMS_JSON =
+      "{\"object\":\"list\",\"id\":\"resp-dry\",\"model\":\"qwen-plus\",\"created_at\":1760000000000,"
+          + "\"data\":[{\"id\":\"msg-dry\",\"type\":\"message\",\"role\":\"user\","
+          + "\"content\":[{\"type\":\"input_text\",\"text\":\"hi\"}]}],"
+          + "\"first_id\":\"msg-dry\",\"last_id\":\"msg-dry\",\"has_more\":false}";
+  private static final String CONVERSATION_JSON =
+      "{\"id\":\"conv-dry\",\"object\":\"conversation\",\"created_at\":1760000000000,"
+          + "\"metadata\":{\"topic\":\"weather\"}}";
+  private static final String CONVERSATION_ITEM_JSON =
+      "{\"id\":\"item-dry\",\"type\":\"message\",\"role\":\"user\",\"status\":\"completed\","
+          + "\"content\":\"Remember: my favorite city is Hangzhou.\"}";
+  private static final String CONVERSATION_ITEMS_JSON =
+      "{\"object\":\"list\",\"data\":[{\"id\":\"item-dry\",\"type\":\"message\",\"role\":\"user\","
+          + "\"status\":\"completed\",\"content\":\"Remember: my favorite city is Hangzhou.\"}],"
+          + "\"first_id\":\"item-dry\",\"last_id\":\"item-dry\",\"has_more\":false}";
+  private static final String MESSAGE_JSON =
+      "{\"id\":\"msg-dry\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"qwen-plus\","
+          + "\"content\":[{\"type\":\"text\",\"text\":\"Hello!\"}],\"stop_reason\":\"end_turn\","
+          + "\"usage\":{\"input_tokens\":10,\"output_tokens\":7}}";
+  private static final String MESSAGES_SSE =
+      "data:"
+          + " {\"type\":\"message_start\",\"message\":{\"id\":\"msg-dry\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"qwen-plus\",\"content\":[],\"usage\":{\"input_tokens\":10}}}\n\n"
+          + "data:"
+          + " {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+          + "data:"
+          + " {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello\"}}\n\n"
+          + "data:"
+          + " {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\""
+          + " world\"}}\n\n"
+          + "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+          + "data:"
+          + " {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":7}}\n\n"
+          + "data: {\"type\":\"message_stop\"}\n\n";
 }

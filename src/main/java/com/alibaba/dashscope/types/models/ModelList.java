@@ -1,40 +1,27 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.types.models;
 
-import com.alibaba.dashscope.types.common.ResponseBase;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Page of models (Python v2 {@code ModelList} parity). With a {@code provider} filter the items are
- * narrowed client-side while {@link #getTotalCount()} stays the server's pre-filter total.
+ * Server-side filtered catalog page; {@link #getTotalCount()} is the filtered total. Traversal
+ * ({@code hasNextPage}/{@code nextPage}/{@code iterPages}) comes from {@link CatalogPage}.
  */
-public final class ModelList extends ResponseBase {
-  private final int pageNo;
-  private final int pageSize;
-  private final int totalCount;
+public final class ModelList extends CatalogPage<Model, ModelList> {
   private final List<Model> models;
 
   public ModelList(int pageNo, int pageSize, int totalCount, List<Model> models) {
-    this.pageNo = pageNo;
-    this.pageSize = pageSize;
-    this.totalCount = totalCount;
+    super(pageNo, pageSize, totalCount);
     this.models = models == null ? Collections.emptyList() : Collections.unmodifiableList(models);
   }
 
-  public int getPageNo() {
-    return pageNo;
-  }
-
-  public int getPageSize() {
-    return pageSize;
-  }
-
-  public int getTotalCount() {
-    return totalCount;
-  }
-
   public List<Model> getModels() {
+    return models;
+  }
+
+  @Override
+  public List<Model> getItems() {
     return models;
   }
 }

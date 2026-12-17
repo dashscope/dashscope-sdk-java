@@ -20,6 +20,7 @@ import java.util.Map;
 import okhttp3.ConnectionPool;
 import okhttp3.Dispatcher;
 import okhttp3.HttpUrl;
+import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.OkHttpClient;
@@ -27,6 +28,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okio.BufferedSink;
 
 /**
  * 3.0 HTTP transport (design §6): one OkHttpClient (pool maxRequests=100 / perHost=20, keepAlive
@@ -124,6 +126,17 @@ public final class HttpTransport implements AutoCloseable {
     return handleResponse(response);
   }
 
+  /**
+   * POST whose success body is not pre-checked for a business error frame (HappyOyster numeric
+   * {code,message,data} envelope: code 0 is success and the resource owns the unwrap).
+   */
+  public ResponseEnvelope executeUnchecked(
+      String path, JsonNode body, String module, RequestOptions options) {
+    Request request = buildRequest(path, body, module, options, false, "POST");
+    Response response = send(request, options, false);
+    return handleResponse(response, false);
+  }
+
   /** POST with extra request headers (e.g. {@code X-DashScope-Async: enable} for job submit). */
   public ResponseEnvelope execute(
       String path,
@@ -150,34 +163,46 @@ public final class HttpTransport implements AutoCloseable {
   /** GET {@code path} with query parameters (jobs fetch/cancel/list). */
   public ResponseEnvelope executeGet(
       String path, Map<String, String> query, String module, RequestOptions options) {
+    return executeGetWithQueryParams(path, QueryParams.of(query), module, options);
+  }
+
+  /**
+   * GET {@code path} with ordered multi-value query parameters (repeated keys keep their order).
+   */
+  public ResponseEnvelope executeGetWithQueryParams(
+      String path, QueryParams query, String module, RequestOptions options) {
+    Request request =
+        bodyless(
+            "GET", resolveUrl(path), query, module, options, "application/json; charset=utf-8");
+    return handleResponse(send(request, options, false));
+  }
+
+  /** GET variant of {@link #executeUnchecked}: no business-error pre-check on the success body. */
+  public ResponseEnvelope executeGetUnchecked(
+      String path, Map<String, String> query, String module, RequestOptions options) {
     Request request =
         bodyless(
             "GET",
-            config.getBaseUrl() + path,
-            query,
+            resolveUrl(path),
+            query == null ? null : QueryParams.of(query),
             module,
             options,
             "application/json; charset=utf-8");
-    return handleResponse(send(request, options, false));
+    return handleResponse(send(request, options, false), false);
   }
 
   /** DELETE an SDK resource. */
   public ResponseEnvelope executeDelete(String path, String module, RequestOptions options) {
     Request request =
         bodyless(
-            "DELETE",
-            config.getBaseUrl() + path,
-            null,
-            module,
-            options,
-            "application/json; charset=utf-8");
+            "DELETE", resolveUrl(path), null, module, options, "application/json; charset=utf-8");
     return handleResponse(send(request, options, false));
   }
 
   Request bodyless(
       String method,
       String url,
-      Map<String, String> query,
+      QueryParams query,
       String module,
       RequestOptions options,
       String accept) {
@@ -189,7 +214,7 @@ public final class HttpTransport implements AutoCloseable {
     String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
     HttpUrl.Builder urlBuilder = HttpUrl.get(url).newBuilder();
     if (query != null) {
-      for (Map.Entry<String, String> e : query.entrySet()) {
+      for (Map.Entry<String, String> e : query.entries()) {
         urlBuilder.addQueryParameter(e.getKey(), e.getValue());
       }
     }
@@ -229,7 +254,7 @@ public final class HttpTransport implements AutoCloseable {
       RequestOptions options) {
     Request request =
         formRequest(
-            config.getBaseUrl() + path,
+            resolveUrl(path),
             fields,
             fileField,
             fileName,
@@ -275,6 +300,68 @@ public final class HttpTransport implements AutoCloseable {
       builder.header(e.getKey(), e.getValue());
     }
     return builder.build();
+  }
+
+  /**
+   * GET returning raw bytes without JSON parsing of success bodies (batch file downloads). Error
+   * responses (status &ge; 400) go through the standard error envelope and raise when configured.
+   */
+  public RawResponse executeGetRaw(String path, String module, RequestOptions options) {
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    String apiKey = opts.getApiKey() != null ? opts.getApiKey() : config.getApiKey();
+    if (apiKey == null || apiKey.isEmpty()) {
+      throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
+    }
+    String workspace = opts.getWorkspace() != null ? opts.getWorkspace() : config.getWorkspace();
+    Request.Builder builder =
+        new Request.Builder()
+            .url(resolveUrl(path))
+            .get()
+            .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
+            .tag(
+                RequestTags.MaxRetries.class,
+                new RequestTags.MaxRetries(
+                    opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries()));
+    if (module != null && !module.isEmpty()) {
+      builder.tag(RequestTags.Module.class, new RequestTags.Module(module));
+    }
+    for (Map.Entry<String, String> e : opts.getHeaders().entrySet()) {
+      builder.header(e.getKey(), e.getValue());
+    }
+    Response response = send(builder.build(), opts, false);
+    Map<String, String> headers = headersOf(response);
+    int status = response.code();
+    byte[] bytes;
+    try {
+      bytes = response.body() == null ? new byte[0] : response.body().bytes();
+    } catch (IOException e) {
+      throw toException(e);
+    } finally {
+      response.close();
+    }
+    String requestId = JsonSupport.requestId(null, headers);
+    if (status >= 400) {
+      JsonNode errorBody =
+          JsonSupport.parseErrorBody(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+      String code = JsonSupport.errorCode(errorBody);
+      if (code == null) {
+        code = "HTTP_" + status;
+      }
+      ApiStatusException error =
+          Errors.fromStatus(
+              status,
+              code,
+              messageOr(errorBody, "HTTP " + status),
+              JsonSupport.requestId(errorBody, headers),
+              JsonSupport.toPlainValue(errorBody),
+              headers);
+      if (config.isRaiseOnError()) {
+        throw error;
+      }
+      return new RawResponse(
+          status, headers, bytes, code, error.getMessage(), error.getRequestId());
+    }
+    return new RawResponse(status, headers, bytes, null, null, requestId);
   }
 
   /**
@@ -370,12 +457,13 @@ public final class HttpTransport implements AutoCloseable {
    */
   public SseStream executeGetStream(
       String path, Map<String, String> query, String module, RequestOptions options) {
-    return openGetStream(config.getBaseUrl() + path, query, module, options);
+    return openGetStream(resolveUrl(path), query, module, options);
   }
 
   SseStream openGetStream(
       String url, Map<String, String> query, String module, RequestOptions options) {
-    Request request = bodyless("GET", url, query, module, options, "text/event-stream");
+    Request request =
+        bodyless("GET", url, QueryParams.of(query), module, options, "text/event-stream");
     Request.Builder builder =
         request.newBuilder().tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE);
     if (request.header("Cache-Control") == null) builder.header("Cache-Control", "no-cache");
@@ -413,7 +501,7 @@ public final class HttpTransport implements AutoCloseable {
    */
   public byte[] executeGetBytes(String path, String module, RequestOptions options) {
     Request request =
-        bodyless("GET", config.getBaseUrl() + path, null, module, options, null)
+        bodyless("GET", resolveUrl(path), null, module, options, null)
             .newBuilder()
             .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
             .build();
@@ -514,6 +602,11 @@ public final class HttpTransport implements AutoCloseable {
     return path.startsWith("http://") || path.startsWith("https://");
   }
 
+  /** Absolute URLs bypass the resolved base URL (compatible-mode roots); relative paths append. */
+  private String resolveUrl(String path) {
+    return isAbsolute(path) ? path : config.getBaseUrl() + path;
+  }
+
   private EncryptionConfig encryptionConfig(JsonNode body, RequestOptions options) {
     if (!Boolean.TRUE.equals(options.getEnableEncryption())
         || body == null
@@ -527,7 +620,10 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   private Response send(Request request, RequestOptions options, boolean stream) {
-    OkHttpClient callClient = clientFor(options == null ? RequestOptions.NONE : options, stream);
+    RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    int maxRetries = opts.getMaxRetries() != null ? opts.getMaxRetries() : config.getMaxRetries();
+    boolean noRetry = maxRetries == 0 || request.tag(RequestTags.NoRetry.class) != null;
+    OkHttpClient callClient = clientFor(opts, stream, noRetry);
     try {
       return callClient.newCall(request).execute();
     } catch (IOException e) {
@@ -535,20 +631,67 @@ public final class HttpTransport implements AutoCloseable {
     }
   }
 
-  /** Per-call timeout override derives a client that shares the pool (OkHttp newBuilder). */
-  private OkHttpClient clientFor(RequestOptions options, boolean stream) {
+  private static Response forbidBodyReplay(Interceptor.Chain chain) throws IOException {
+    Request request = chain.request();
+    RequestBody body = request.body();
+    if (body != null && !body.isOneShot()) {
+      // Connection retry settings alone do not prevent HTTP follow-ups such as 503 with
+      // Retry-After: 0 from re-sending the same body.
+      request = request.newBuilder().method(request.method(), oneShotBody(body)).build();
+    }
+    return chain.proceed(request);
+  }
+
+  private static RequestBody oneShotBody(RequestBody body) {
+    return new RequestBody() {
+      @Override
+      public MediaType contentType() {
+        return body.contentType();
+      }
+
+      @Override
+      public long contentLength() throws IOException {
+        return body.contentLength();
+      }
+
+      @Override
+      public void writeTo(BufferedSink sink) throws IOException {
+        body.writeTo(sink);
+      }
+
+      @Override
+      public boolean isDuplex() {
+        return body.isDuplex();
+      }
+
+      @Override
+      public boolean isOneShot() {
+        return true;
+      }
+    };
+  }
+
+  /** Per-call timeout and retry overrides derive a client that shares the pool. */
+  private OkHttpClient clientFor(RequestOptions options, boolean stream, boolean noRetry) {
     Duration override = options.getTimeout();
+    if (!stream && override == null && !noRetry) {
+      return client;
+    }
+    OkHttpClient.Builder builder = client.newBuilder();
+    if (noRetry) {
+      // Mark it only after the SDK logger has seen the original, loggable request body.
+      builder.retryOnConnectionFailure(false).addInterceptor(HttpTransport::forbidBodyReplay);
+    }
     if (stream) {
       // Streams must not carry a whole-call timeout; readTimeout bounds the gap between frames.
+      builder.callTimeout(Duration.ZERO);
       if (override != null) {
-        return client.newBuilder().callTimeout(Duration.ZERO).readTimeout(override).build();
+        builder.readTimeout(override);
       }
-      return client.newBuilder().callTimeout(Duration.ZERO).build();
+    } else if (override != null) {
+      builder.callTimeout(override).readTimeout(override);
     }
-    if (override != null) {
-      return client.newBuilder().callTimeout(override).readTimeout(override).build();
-    }
-    return client;
+    return builder.build();
   }
 
   private ResponseEnvelope handleResponse(Response response) {
@@ -562,10 +705,16 @@ public final class HttpTransport implements AutoCloseable {
 
     if (!response.isSuccessful()) {
       JsonNode errorBody = decryptBody(JsonSupport.parseErrorBody(text), response, headers);
+      // Code-less gateway bodies (plain text / HTML) still carry the HTTP_<status> convention so
+      // the error family always has a code, matching the raw-exchange paths.
+      String wireCode = JsonSupport.errorCode(errorBody);
+      if (wireCode == null) {
+        wireCode = "HTTP_" + response.code();
+      }
       ApiStatusException error =
           Errors.fromStatus(
               response.code(),
-              JsonSupport.errorCode(errorBody),
+              wireCode,
               messageOr(errorBody, text),
               JsonSupport.requestId(errorBody, headers),
               JsonSupport.toPlainValue(errorBody),

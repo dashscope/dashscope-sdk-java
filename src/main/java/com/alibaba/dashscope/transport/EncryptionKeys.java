@@ -23,7 +23,8 @@ public final class EncryptionKeys {
 
   /** Fetch the latest public key and build a fresh {@link EncryptionConfig}. */
   public EncryptionConfig createConfig(RequestOptions options) {
-    ResponseEnvelope envelope = transport.executeGet(PATH, null, MODULE, options);
+    ResponseEnvelope envelope =
+        transport.executeGet(PATH, (java.util.Map<String, String>) null, MODULE, options);
     JsonNode data = envelope.getBody() == null ? null : envelope.getBody().get("data");
     if (data == null || !data.isObject()) {
       throw Errors.fromCatalogEntry(

@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
 
-/** Wire mapping for the two image protocols (Python v2 images.py parity). */
+/** Wire mapping for the image protocols. */
 final class ImagesSupport {
   private ImagesSupport() {}
 
@@ -22,13 +22,20 @@ final class ImagesSupport {
   /** Multimodal-protocol async-task endpoint. */
   static final String MULTIMODAL_TASK_PATH = "/services/aigc/image-generation/generation";
 
+  /** image2image task endpoint (edit / translate / erase families). */
+  static final String IMAGE2IMAGE_PATH = "/services/aigc/image2image/image-synthesis";
+
   /** Functional-area tag for x-dashscope-sdk-client (matches 2.x "aigc"). */
   static final String MODULE = "aigc";
 
   static String taskPath(String model) {
-    return ImageGenerateParams.usesMultimodalProtocol(model)
-        ? MULTIMODAL_TASK_PATH
-        : SYNTHESIS_PATH;
+    if (ImageGenerateParams.usesMultimodalProtocol(model)) {
+      return MULTIMODAL_TASK_PATH;
+    }
+    if (ImageGenerateParams.usesImage2ImageRoute(model)) {
+      return IMAGE2IMAGE_PATH;
+    }
+    return SYNTHESIS_PATH;
   }
 
   /** Legacy body: prompt input, negative_prompt in input. */
@@ -81,6 +88,69 @@ final class ImagesSupport {
     return root;
   }
 
+  /** image2image body: per-family input fields; named knobs only on their owning family. */
+  static ObjectNode buildImage2ImageBody(
+      ImageGenerateParams params,
+      String imageUrl,
+      String baseImageUrl,
+      String maskImageUrl,
+      String maskUrl,
+      String foregroundUrl,
+      List<String> imageUrls,
+      Map<String, Object> extraInput) {
+    ObjectMapper mapper = JsonSupport.mapper();
+    ObjectNode root = mapper.createObjectNode();
+    root.put("model", params.getModel());
+    ObjectNode input = root.putObject("input");
+    ObjectNode parameters = mapper.createObjectNode();
+    if (params.getParameters() != null) {
+      params.getParameters().forEach((k, v) -> parameters.set(k, mapper.valueToTree(v)));
+    }
+    String model = params.getModel();
+    if (model.startsWith("qwen-mt-image")) {
+      input.put("image_url", imageUrl);
+      input.put("source_lang", params.getSourceLang());
+      input.put("target_lang", params.getTargetLang());
+    } else if (model.startsWith("wan2.5-i2i")) {
+      input.put("prompt", params.getPrompt());
+      ArrayNode images = input.putArray("images");
+      for (String url : imageUrls) {
+        images.add(url);
+      }
+      if (params.getNegativePrompt() != null) {
+        input.put("negative_prompt", params.getNegativePrompt());
+      }
+      if (params.getSize() != null) {
+        parameters.put("size", normalizeSize(params.getSize()));
+      }
+      putIfNotNull(parameters, "n", params.getN());
+      putIfNotNull(parameters, "watermark", params.getWatermark());
+      putIfNotNull(parameters, "prompt_extend", params.getPromptExtend());
+      putIfNotNull(parameters, "seed", params.getSeed());
+    } else if (model.startsWith("wanx2.1-imageedit")) {
+      input.put("prompt", params.getPrompt());
+      input.put("function", params.getFunction());
+      input.put("base_image_url", baseImageUrl);
+      if (maskImageUrl != null) {
+        input.put("mask_image_url", maskImageUrl);
+      }
+      putIfNotNull(parameters, "n", params.getN());
+      putIfNotNull(parameters, "seed", params.getSeed());
+      putIfNotNull(parameters, "watermark", params.getWatermark());
+    } else {
+      input.put("image_url", imageUrl);
+      input.put("mask_url", maskUrl);
+      if (foregroundUrl != null) {
+        input.put("foreground_url", foregroundUrl);
+      }
+    }
+    mergeExtraInput(input, extraInput);
+    if (!parameters.isEmpty()) {
+      root.set("parameters", parameters);
+    }
+    return root;
+  }
+
   private static void mergeExtraInput(ObjectNode input, Map<String, Object> extraInput) {
     if (extraInput != null && !extraInput.isEmpty()) {
       ObjectMapper mapper = JsonSupport.mapper();
@@ -107,6 +177,11 @@ final class ImagesSupport {
     putIfNotNull(merged, "style", params.getStyle());
     putIfNotNull(merged, "prompt_extend", params.getPromptExtend());
     putIfNotNull(merged, "watermark", params.getWatermark());
+    if (negativePromptInParameters) {
+      putIfNotNull(merged, "response_format", params.getResponseFormat());
+      putIfNotNull(merged, "prompt_extend_mode", params.getPromptExtendMode());
+      putIfNotNull(merged, "enable_thinking", params.getEnableThinking());
+    }
     return merged.isEmpty() ? null : merged;
   }
 

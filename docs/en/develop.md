@@ -17,6 +17,15 @@ The full SDK suite includes Qwen tokenizer tests. To run them offline, provision
 
 Install the SDK from the same checkout before testing the separately built examples. See [examples](examples.md) for individual commands and dry-run boundaries.
 
+## Type granularity
+
+File granularity for `types.*` data classes follows these rules (applies to new modules from v3.1 on):
+
+- Subordinate data classes consumed by a single host only (usage details, content parts, error bodies) are nested as `public static` classes of that host, e.g. `ResponseUsage.InputTokensDetails`, `StoredResponse.Error`, `ConversationItem.ContentPart`.
+- Types consumed by multiple services or packages stay in their own top-level files, e.g. `CursorListParams`; parameter classes always carry a nested `Builder`.
+- Parameterless marker tools are grouped in a container class, e.g. `ResponseTools.WebSearchTool`.
+- Released packages are frozen: types shipped in v3.0.0 (e.g. `types.models.Model`, `types.models.ModelList`) keep their top-level form and are not retrofitted with nesting, to avoid breaking existing users' import paths; types first added in v3.1 follow the nesting rules above even inside those packages. The two granularity styles coexisting is an intentional release boundary, not an oversight.
+
 ## Preview the docs
 
 ```bash

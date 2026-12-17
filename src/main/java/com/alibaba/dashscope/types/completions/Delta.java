@@ -4,6 +4,7 @@ package com.alibaba.dashscope.types.completions;
 import com.alibaba.dashscope.types.messages.ToolCall;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
+import java.util.Map;
 
 /** Streaming delta inside a {@link ChatCompletionChunk} choice. */
 public class Delta {
@@ -21,6 +22,9 @@ public class Delta {
 
   @JsonProperty("tool_calls")
   private List<ToolCall> toolCalls;
+
+  @JsonProperty("audio")
+  private Map<String, Object> audio;
 
   public String getRole() {
     return role;
@@ -40,5 +44,10 @@ public class Delta {
 
   public List<ToolCall> getToolCalls() {
     return toolCalls;
+  }
+
+  /** Audio payload supplied by the service, including id, data, transcript, and expiry fields. */
+  public Map<String, Object> getAudio() {
+    return audio;
   }
 }

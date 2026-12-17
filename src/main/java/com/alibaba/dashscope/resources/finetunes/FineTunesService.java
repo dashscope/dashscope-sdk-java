@@ -5,6 +5,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.ApiTimeoutException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.SdkErrorCode;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -37,9 +38,16 @@ public final class FineTunesService {
   private static final long MAX_POLL_MS = 8000;
 
   private final HttpTransport transport;
+  private final CompressService compress;
 
   public FineTunesService(HttpTransport transport) {
     this.transport = transport;
+    this.compress = new CompressService(transport);
+  }
+
+  /** Model compression (quantization) jobs nested under fine-tunes (Milestone D). */
+  public CompressService compress() {
+    return compress;
   }
 
   public FineTune create(FineTuneCreateParams params) {
@@ -56,9 +64,9 @@ public final class FineTunesService {
   }
 
   public FineTune get(String jobId, RequestOptions options) {
-    requireJobId(jobId);
+    String id = ResourceIds.encodePathId(jobId, "job_id");
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH + "/" + jobId, null, MODULE, options);
+        transport.executeGet(BASE_PATH + "/" + id, (Map<String, String>) null, MODULE, options);
     return toFineTune(envelope);
   }
 
@@ -106,9 +114,9 @@ public final class FineTunesService {
   }
 
   public JobStatus cancel(String jobId, RequestOptions options) {
-    requireJobId(jobId);
+    String id = ResourceIds.encodePathId(jobId, "job_id");
     ResponseEnvelope envelope =
-        transport.execute(BASE_PATH + "/" + jobId + "/cancel", null, MODULE, options);
+        transport.execute(BASE_PATH + "/" + id + "/cancel", null, MODULE, options);
     return toJobStatus(envelope);
   }
 
@@ -117,8 +125,8 @@ public final class FineTunesService {
   }
 
   public JobStatus delete(String jobId, RequestOptions options) {
-    requireJobId(jobId);
-    ResponseEnvelope envelope = transport.executeDelete(BASE_PATH + "/" + jobId, MODULE, options);
+    String id = ResourceIds.encodePathId(jobId, "job_id");
+    ResponseEnvelope envelope = transport.executeDelete(BASE_PATH + "/" + id, MODULE, options);
     return toJobStatus(envelope);
   }
 
@@ -127,13 +135,13 @@ public final class FineTunesService {
   }
 
   public JobLogs logs(String jobId, int offset, int lines, RequestOptions options) {
-    requireJobId(jobId);
+    String id = ResourceIds.encodePathId(jobId, "job_id");
     Map<String, String> query = new LinkedHashMap<>();
     query.put("offset", String.valueOf(offset));
     // The wire parameter is singular "line".
     query.put("line", String.valueOf(lines));
     ResponseEnvelope envelope =
-        transport.executeGet(BASE_PATH + "/" + jobId + "/logs", query, MODULE, options);
+        transport.executeGet(BASE_PATH + "/" + id + "/logs", query, MODULE, options);
     ObjectNode flat = JsonSupport.flattenEnvelope(envelope.getBody());
     JobLogs result = new JobLogs(jobId, logsText(flat.get("logs")));
     fillFromFlat(result, flat, envelope);
@@ -146,9 +154,9 @@ public final class FineTunesService {
   }
 
   public FineTuneEventStream streamEvents(String jobId, RequestOptions options) {
-    requireJobId(jobId);
+    String id = ResourceIds.encodePathId(jobId, "job_id");
     return new FineTuneEventStream(
-        transport.executeJobEventStream(BASE_PATH + "/" + jobId + "/stream", MODULE, options),
+        transport.executeJobEventStream(BASE_PATH + "/" + id + "/stream", MODULE, options),
         transport.config().isRaiseOnError());
   }
 
