@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.applications.agentstudio.param.InboxPatchParam;
+import com.alibaba.dashscope.transport.AgentStudioTransport;
 import com.google.gson.JsonObject;
 import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
@@ -36,14 +37,17 @@ class SessionInboxTest {
 
   @Test
   void missingIdsAreRejectedBeforeTransport() {
-    SessionInbox inbox =
-        new SessionInbox((com.alibaba.dashscope.transport.AgentStudioTransport) null);
+    SessionInbox inbox = new SessionInbox((AgentStudioTransport) null);
     assertValidation(inbox.listAsync(null));
     assertValidation(inbox.steerAsync("sess", null));
     assertValidation(
         inbox.editAsync(null, "event-1", Collections.singletonList(textBlock("hi")), 1));
     assertValidation(inbox.cancelAsync("sess", ""));
     assertValidation(inbox.editAsync("sess", "event-1", null, 1));
+    assertValidation(
+        inbox.editAsync("sess", "event-1", Collections.singletonList(textBlock("hi")), null));
+    assertValidation(
+        inbox.editAsync("sess", "event-1", Collections.singletonList(textBlock("hi")), -1));
   }
 
   private static void assertValidation(CompletableFuture<?> future) {

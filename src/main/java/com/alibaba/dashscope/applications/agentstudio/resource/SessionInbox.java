@@ -70,7 +70,9 @@ public final class SessionInbox {
       return AsyncHelper.failedFuture(new IllegalArgumentException("eventId is required!"));
     }
     return AgentStudioHttp.post(
-            transport, String.format("sessions/%s/inbox/events/%s/steer", sessionId, eventId), null)
+            transport,
+            String.format("sessions/%s/inbox/events/%s/steer", sessionId, eventId),
+            InboxPatchParam.builder().build())
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }
 
@@ -84,6 +86,10 @@ public final class SessionInbox {
     }
     if (content == null || content.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("content is required!"));
+    }
+    if (expectedVersion == null || expectedVersion < 0) {
+      return AsyncHelper.failedFuture(
+          new IllegalArgumentException("expectedVersion is required and must be >= 0"));
     }
     InboxPatchParam param =
         InboxPatchParam.builder().content(content).expectedVersion(expectedVersion).build();
