@@ -17,7 +17,7 @@ still sets proxy and connect/write/read timeouts (120s/60s/300s defaults, env-tu
 | `environments()` | Sandboxed execution environments |
 | `agents()` | Agent definitions (system prompt, model, tools) |
 | `dynamicWorkflows()` | Published JavaScript Workflow definitions and fixed versions |
-| `sessions()` | Conversation sessions; `sessions().events()` sends/streams events |
+| `sessions()` | Conversation sessions; `sessions().events()` sends/streams events, `sessions().inbox()` steers waiting messages |
 | `deployments()` / `deploymentRuns()` | Scheduled agent deployments and their runs |
 | `memoryStores()` | Persistent memory: `memories()`, `memoryVersions()` |
 | `files()` | Session/agent files |
@@ -88,6 +88,32 @@ try (DashScopeClient client = DashScopeClient.builder()
   `events().stream(sessionId, Arrays.asList("message"))` (also accepts `"reasoning"`).
 - An idle gap longer than the stream timeout throws `ApiTimeoutException` (distinct from real
   end-of-stream).
+
+## Session inbox (steering)
+
+Messages sent while a turn is running wait as `next_turn` by default. Read the
+queue with `sessions().inbox().list(sessionId)` and steer a waiting message into
+the running turn with `sessions().inbox().steer(sessionId, eventId)` — steering
+never creates a new turn. `edit(...)` replaces a pending message's content and
+`cancel(...)` withdraws it.
+
+You can also steer at send time by passing a
+`com.alibaba.dashscope.applications.agentstudio.model.DeliveryMode`:
+
+```java
+// queue for the next turn (the default when delivery is omitted)
+studio.sessions().events().send(sessionId,
+    Collections.singletonList(ClientEvents.userMessage("hello")),
+    DeliveryMode.NEXT_TURN);
+
+// inject into the currently running turn
+studio.sessions().events().send(sessionId,
+    Collections.singletonList(ClientEvents.userMessage("stop and reply")),
+    DeliveryMode.STEER);
+```
+
+The inbox list carries `items` (pending, editable) plus `steered` (terminal
+projection); no turn identifier is read or written by the client.
 
 ## Memory stores
 
