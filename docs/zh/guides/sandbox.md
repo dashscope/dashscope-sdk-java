@@ -119,6 +119,26 @@ SSE 事件支持游标续传：`client.agents().turn(turnId).subscribe(afterSequ
     --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/SandboxAgentChat.java"
     ```
 
+### 复用已有的 Harness 沙箱
+
+在控制台复制运行中的 DeepSeek Harness 或 OpenClaw 沙箱 ID（`sbx-...`），将其设为环境变量
+`DASHSCOPE_SANDBOX_ID`。指定 `sandboxId` 后，平台根据沙箱模板识别 Harness，SDK 不再发送
+`image(...)` 指定的类型和镜像名。
+
+**释放 Agent 会同时释放原沙箱。** 如需保留实例，请勿调用 `agent.release()` 或
+`client.agents().release(agent.id())`。
+
+```java
+AgentHandle agent = client.agents().launch(
+    LaunchRequest.image(OfficialImage.OPENCLAW)
+        .sandboxId(System.getenv("DASHSCOPE_SANDBOX_ID"))
+        .build(),
+    Duration.ofMinutes(8));
+TurnResult reply = agent.defaultSession()
+    .submit("只计算7乘8并返回结果。").awaitResult(Duration.ofMinutes(3));
+System.out.println(reply.text());
+```
+
 ## 模板文件
 
 `templateFiles().upload(path)` 以 multipart 表单上传；`checking` 是正常的初始状态 ——

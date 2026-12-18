@@ -22,6 +22,16 @@ class LaunchRequestTest {
   }
 
   @Test
+  void sandboxIdOmitsOfficialImageDefaults() {
+    LaunchRequest request =
+        LaunchRequest.image(OfficialImage.OPENCLAW).sandboxId("sbx-123").build();
+
+    assertEquals("sbx-123", request.json().path("sandbox_id").asText());
+    assertFalse(request.json().has("harness_type"));
+    assertFalse(request.json().has("image_name"));
+  }
+
+  @Test
   void sandboxIdRejectsTemplateAndImageSelection() {
     assertThrows(
         IllegalArgumentException.class,
@@ -29,6 +39,12 @@ class LaunchRequestTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> LaunchRequest.deepSeek().sandboxId("sbx-123").imageName("dsh").build());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> LaunchRequest.deepSeek().sandboxId("sbx-123").imageUrl("registry/dsh:v1").build());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> LaunchRequest.openClaw().sandboxId("sbx-123").templateName("demo").build());
     assertThrows(
         IllegalArgumentException.class,
         () -> LaunchRequest.deepSeek().sandboxId("sbx-123").compute(1, 2048).build());
