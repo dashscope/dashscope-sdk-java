@@ -34,7 +34,12 @@ public class DecisionModelParam extends FlattenHalfDuplexParamBase {
 
   /** Available decision models. */
   public static class Models {
-    public static final String DECISION_MODEL_PREVIEW = "decision-model-preview";
+    public static final String DECISION_MODEL = "decision-model";
+
+    /**
+     * @deprecated Use {@link #DECISION_MODEL}. The preview model was retired on December 14, 2026.
+     */
+    @Deprecated public static final String DECISION_MODEL_PREVIEW = DECISION_MODEL;
 
     private Models() {}
   }
@@ -47,7 +52,7 @@ public class DecisionModelParam extends FlattenHalfDuplexParamBase {
 
   public static final int MAX_SCORE_LEVELS = 10;
 
-  /** The model name, currently only {@link Models#DECISION_MODEL_PREVIEW}. */
+  /** The model name, currently only {@link Models#DECISION_MODEL}. */
   @NonNull private String model;
 
   /**

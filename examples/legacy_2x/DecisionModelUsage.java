@@ -31,7 +31,7 @@ public class DecisionModelUsage {
 
     DecisionModelParam param =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state(state)
             .questions(questions)
             .build();
