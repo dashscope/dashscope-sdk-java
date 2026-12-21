@@ -10,6 +10,7 @@ import com.alibaba.dashscope.transport.RequestTags;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -17,14 +18,14 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 import okio.ByteString;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * A shared physical WebSocket multiplexing many tasks by {@code header.task_id} (audio design §7).
@@ -35,21 +36,32 @@ import org.slf4j.LoggerFactory;
  * any number of pure-JSON tasks; two concurrent binary streams on one connection raise {@code
  * sdk.ws.BinaryOwnerConflict}.
  */
+@Slf4j
 public final class WsConnection implements AutoCloseable {
-  private static final Logger log = LoggerFactory.getLogger(WsConnection.class);
-  private static final RawItem POISON = RawItem.poison();
-
   private final WebSocket socket;
+  private final WsCallbacks callbacks;
   private final LinkedBlockingQueue<RawItem> rawQueue;
   private final ConcurrentHashMap<String, TaskHandle> tasks = new ConcurrentHashMap<>();
   private final AtomicReference<String> uplinkOwner = new AtomicReference<>();
   private final AtomicReference<String> downlinkOwner = new AtomicReference<>();
   private final Object sendLock = new Object();
+  private final Object rawQueueLock = new Object();
+  // Exclusive ingress and task-generation transitions share this lock. Count accepted items until
+  // routing completes, including a frame removed by take() but not yet routed.
+  private long pendingRawItems;
+  private TaskHandle exclusiveOwner;
   private final AtomicBoolean closed = new AtomicBoolean(false);
+  private final AtomicBoolean closeRequested = new AtomicBoolean(false);
+  private final AtomicBoolean peerCloseNotified = new AtomicBoolean(false);
+  private final AtomicBoolean reusable = new AtomicBoolean(true);
+  private final AtomicBoolean physicallyTerminated = new AtomicBoolean(false);
+  private final boolean exclusive;
+  private volatile Runnable terminationListener;
   private final int maxQueueCapacity;
   private final Thread reader;
   private final CountDownLatch openLatch = new CountDownLatch(1);
   private volatile RuntimeException openFailure;
+  private volatile RuntimeException terminalFailure;
 
   public WsConnection(HttpTransport transport, String url, String module, RequestOptions options) {
     this(transport, url, module, options, queueCapacity(options), connectTimeout(options));
@@ -74,6 +86,27 @@ public final class WsConnection implements AutoCloseable {
       RequestOptions options,
       int maxQueueCapacity,
       Duration connectTimeout) {
+    this(transport, url, module, options, maxQueueCapacity, connectTimeout, true, false);
+  }
+
+  /** Starts the upgrade without waiting, so a session can publish and close its current lease. */
+  public static WsConnection openAsync(
+      HttpTransport transport, String url, String module, RequestOptions options, int capacity) {
+    return new WsConnection(
+        transport, url, module, options, capacity, connectTimeout(options), false, true);
+  }
+
+  private WsConnection(
+      HttpTransport transport,
+      String url,
+      String module,
+      RequestOptions options,
+      int maxQueueCapacity,
+      Duration connectTimeout,
+      boolean waitForOpen,
+      boolean exclusive) {
+    if (maxQueueCapacity < 0) throw new IllegalArgumentException("capacity must be >= 0");
+    this.exclusive = exclusive;
     this.maxQueueCapacity = maxQueueCapacity;
     int rawCapacity =
         maxQueueCapacity <= 0
@@ -85,6 +118,10 @@ public final class WsConnection implements AutoCloseable {
                     : maxQueueCapacity * 2);
     this.rawQueue = new LinkedBlockingQueue<>(rawCapacity);
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
+    // A pooled socket must not retain historical per-task RequestOptions callbacks.
+    RequestOptions callbackOptions =
+        exclusive ? RequestOptions.builder().onConnected(opts.getOnConnected()).build() : opts;
+    this.callbacks = new WsCallbacks(callbackOptions, transport.config().getOnClose());
     String apiKey = opts.getApiKey() != null ? opts.getApiKey() : transport.config().getApiKey();
     if (apiKey == null || apiKey.isEmpty()) {
       throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
@@ -115,15 +152,14 @@ public final class WsConnection implements AutoCloseable {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .callTimeout(0, TimeUnit.MILLISECONDS);
     Duration pingInterval = transport.config().getWsPingInterval();
-    if (pingInterval != null && !pingInterval.isZero() && !pingInterval.isNegative()) {
-      wsClientBuilder.pingInterval(pingInterval);
-    }
+    wsClientBuilder.pingInterval(pingInterval == null ? Duration.ZERO : pingInterval);
     OkHttpClient wsClient = wsClientBuilder.build();
+    log.debug("Opening pooled WebSocket: url={}, module={}", url, module);
     this.socket = wsClient.newWebSocket(builder.build(), new Listener());
     this.reader = new Thread(this::demuxLoop, "dashscope-ws-reader");
     this.reader.setDaemon(true);
     this.reader.start();
-    awaitOpen(connectTimeout);
+    if (waitForOpen) awaitOpen(connectTimeout);
   }
 
   /**
@@ -131,10 +167,32 @@ public final class WsConnection implements AutoCloseable {
    * side) → {@code sdk.ws.IllegalState}.
    */
   public TaskHandle attach(String taskId) {
-    if (closed.get()) {
+    return attach(taskId, maxQueueCapacity);
+  }
+
+  public TaskHandle attach(String taskId, int queueCapacity) {
+    if (queueCapacity < 0) {
+      throw new IllegalArgumentException("queueCapacity must be >= 0");
+    }
+    if (exclusive) {
+      synchronized (rawQueueLock) {
+        // Recheck at the actual transition: ingress may race the pool's idle health check.
+        if (pendingRawItems != 0 || !tasks.isEmpty()) {
+          throw illegalState("attach on exclusive connection with pending task or inbound frames");
+        }
+        TaskHandle handle = attachTask(taskId, queueCapacity);
+        exclusiveOwner = handle; // Identity, not taskId, distinguishes successive equal-ID leases.
+        return handle;
+      }
+    }
+    return attachTask(taskId, queueCapacity);
+  }
+
+  private TaskHandle attachTask(String taskId, int queueCapacity) {
+    if (closed.get() || closeRequested.get()) {
       throw illegalState("attach on closed connection");
     }
-    TaskHandle handle = new TaskHandle(taskId);
+    TaskHandle handle = new TaskHandle(taskId, queueCapacity);
     if (tasks.putIfAbsent(taskId, handle) != null) {
       throw illegalState("duplicate task_id " + taskId);
     }
@@ -146,7 +204,12 @@ public final class WsConnection implements AutoCloseable {
       handle.detached.set(true);
       throw illegalState("attach on closed connection");
     }
+    log.debug("ws task attached: taskId={}, requestId={}", taskId, requestId());
     return handle;
+  }
+
+  public int getQueueCapacity() {
+    return maxQueueCapacity;
   }
 
   /** Explicitly claim the binary downlink for a task (TTS start does this automatically). */
@@ -173,7 +236,7 @@ public final class WsConnection implements AutoCloseable {
     }
   }
 
-  private void awaitOpen(Duration connectTimeout) {
+  public void awaitOpen(Duration connectTimeout) {
     boolean opened;
     try {
       opened = openLatch.await(connectTimeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -191,60 +254,143 @@ public final class WsConnection implements AutoCloseable {
       abortReader();
       throw openFailure;
     }
+    if (!isHealthy()) throw illegalState("connection terminated during handshake");
+  }
+
+  /** Conservative physical health, independent of terminal delivery/consumption. */
+  public boolean isHealthy() {
+    return reusable.get()
+        && !physicallyTerminated.get()
+        && !closed.get()
+        && !closeRequested.get()
+        && !peerCloseNotified.get()
+        && openFailure == null
+        && terminalFailure == null;
+  }
+
+  public boolean isIdleEligible() {
+    synchronized (rawQueueLock) {
+      return isHealthy()
+          && callbacks.getConnectionInfo() != null
+          && tasks.isEmpty()
+          && uplinkOwner.get() == null
+          && downlinkOwner.get() == null
+          && rawQueue.isEmpty()
+          && pendingRawItems == 0;
+    }
+  }
+
+  void onTermination(Runnable listener) {
+    terminationListener = listener;
+    if (physicallyTerminated.get()) listener.run();
+  }
+
+  private void notifyTermination() {
+    Runnable listener = terminationListener;
+    if (listener != null) listener.run();
   }
 
   /**
    * Constructor failure path: the constructor never returns the instance, so {@link #close()} is
-   * unreachable; cancel the socket AND terminate the reader (poison + interrupt), otherwise it
+   * unreachable; discard pending frames, cancel the socket AND interrupt the reader, otherwise it
    * blocks on {@code rawQueue.take()} forever, leaking the thread and the whole object graph.
    */
   private void abortReader() {
-    socket.cancel();
-    rawQueue.offer(POISON);
-    reader.interrupt();
+    cancel();
+  }
+
+  private boolean closeRawQueue() {
+    synchronized (rawQueueLock) {
+      boolean firstClose = closed.compareAndSet(false, true);
+      // Serialize with enqueueRaw: an already-running callback cannot retain a late frame.
+      rawQueue.clear();
+      pendingRawItems = 0;
+      exclusiveOwner = null;
+      return firstClose;
+    }
   }
 
   private void demuxLoop() {
-    while (true) {
-      RawItem item;
-      try {
-        item = rawQueue.take();
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        return;
-      }
-      if (item == POISON) {
-        return;
-      }
-      // Both terminal exits below leave the connection dead: latch closed so a later attach()
-      // fails fast instead of handing out a handle whose recv can only time out on a socket the
-      // peer already closed.
-      if (item.failure != null) {
-        closed.set(true);
-        broadcast(TaskEvent.failure(item.failure));
-        markAllDetached();
-        tasks.clear();
-        return;
-      }
-      if (item.closeCode != null) {
-        closed.set(true);
-        // Answer the peer's close to complete the RFC 6455 handshake: okhttp never replies on
-        // its own, and close() is a no-op once closed is set, so without this the socket lingers
-        // in CLOSE_WAIT until the server force-closes TCP. okhttp only accepts 1000/3000-4999,
-        // so reply with 1000 instead of echoing the peer's code (e.g. 1001 would throw).
-        if (!socket.close(1000, "bye")) {
-          socket.cancel();
+    try {
+      while (!closed.get()) {
+        RawItem item = rawQueue.take();
+        if (closed.get()) {
+          return;
         }
-        broadcast(TaskEvent.closed(item.closeCode, item.closeReason));
-        markAllDetached();
-        tasks.clear();
-        return;
+        // Both terminal exits leave the connection dead: later attach() must fail fast.
+        if (item.failure != null) {
+          failConnection(item.failure);
+          return;
+        }
+        if (item.closeCode != null) {
+          if (closeRawQueue()) {
+            broadcast(TaskEvent.closed(item.closeCode, item.closeReason));
+            markAllDetached();
+            tasks.clear();
+          }
+          return;
+        }
+        if (exclusive) {
+          routeExclusive(item);
+          continue;
+        }
+        if (item.binary != null) {
+          routeBinary(item.binary.asByteBuffer());
+          continue;
+        }
+        routeText(item.text);
       }
-      if (item.binary != null) {
-        routeBinary(item.binary.asByteBuffer());
-        continue;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      failConnection(
+          Errors.connection(SdkErrorCode.SDK_CONNECTION_INTERRUPTED, "websocket reader", e));
+    } catch (RuntimeException e) {
+      // No routing failure may silently kill the sole reader while leaving attach() usable.
+      failConnection(e);
+    } finally {
+      closeRawQueue();
+    }
+  }
+
+  private void routeExclusive(RawItem item) {
+    TaskEvent event =
+        item.binary != null
+            ? TaskEvent.binary(item.binary.asByteBuffer())
+            : TaskProtocol.parse(item.text);
+    boolean terminal =
+        TaskProtocol.TASK_FINISHED.equals(event.getEvent())
+            || TaskProtocol.TASK_FAILED.equals(event.getEvent());
+    TaskHandle target;
+    synchronized (rawQueueLock) {
+      if (closed.get()) return;
+      target = item.owner;
+      if (target == null
+          || target != exclusiveOwner
+          || tasks.get(target.taskId) != target
+          || (event.getKind() == TaskEvent.Kind.TEXT && !target.taskId.equals(event.getTaskId()))) {
+        throw TaskProtocol.protocolError("unexpected task generation on exclusive socket");
       }
-      routeText(item.text);
+      if (TaskProtocol.TASK_FAILED.equals(event.getEvent())
+          || (event.getErrorCode() != null && !event.getErrorCode().isEmpty())
+          || (event.getErrorMessage() != null && !event.getErrorMessage().isEmpty())) {
+        reusable.set(false);
+      }
+      if (terminal) {
+        target.terminalEvent = event;
+        target.terminalReceived = true;
+        unregisterTerminal(target.taskId);
+        // The destination is now irrevocably the old handle. Complete terminal accounting before
+        // publishing, so a fast consumer can release a healthy socket without a reader-busy race.
+        pendingRawItems--;
+      }
+    }
+    // Never nest rawQueueLock -> inbox: overflow reserves its cause under inbox -> rawQueueLock.
+    // Routing uses the validated handle, not a second lookup of a potentially newer lane owner.
+    target.enqueue(event);
+    if (!terminal) {
+      synchronized (rawQueueLock) {
+        if (!closed.get()) pendingRawItems--;
+      }
     }
   }
 
@@ -256,8 +402,17 @@ public final class WsConnection implements AutoCloseable {
       failConnection(e);
       return;
     }
+    if (TaskProtocol.TASK_FAILED.equals(event.getEvent())
+        || (event.getErrorCode() != null && !event.getErrorCode().isEmpty())
+        || (event.getErrorMessage() != null && !event.getErrorMessage().isEmpty())) {
+      reusable.set(false);
+    }
     TaskHandle handle = tasks.get(event.getTaskId());
     if (handle == null) {
+      if (exclusive) {
+        failConnection(TaskProtocol.protocolError("unexpected task event on exclusive socket"));
+        return;
+      }
       // An event for a task that already terminated (or was never attached here); dropping is
       // safe because its terminal event was already delivered when it unregistered.
       log.warn(
@@ -271,6 +426,8 @@ public final class WsConnection implements AutoCloseable {
       // Release headerless binary ownership before publishing the terminal event. Publishing first
       // lets a fast consumer start the next sequential task while the demux thread still retains
       // the old owner, producing a spurious BinaryOwnerConflict.
+      handle.terminalEvent = event;
+      handle.terminalReceived = true;
       unregisterTerminal(event.getTaskId());
     }
     handle.enqueue(event);
@@ -280,11 +437,12 @@ public final class WsConnection implements AutoCloseable {
     String owner = downlinkOwner.get();
     TaskHandle target = owner != null ? tasks.get(owner) : null;
     if (target == null) {
-      if (tasks.size() == 1) {
-        target = tasks.values().iterator().next();
-      } else {
-        failConnection(
-            binaryConflict("unclaimed binary frame with " + tasks.size() + " active tasks"));
+      Iterator<TaskHandle> active = tasks.values().iterator();
+      if (active.hasNext()) {
+        target = active.next();
+      }
+      if (target == null || active.hasNext()) {
+        failConnection(binaryConflict("unclaimed binary frame without a unique active task"));
         return;
       }
     }
@@ -301,6 +459,7 @@ public final class WsConnection implements AutoCloseable {
     TaskHandle handle = tasks.remove(taskId);
     if (handle != null) {
       handle.detached.set(true);
+      log.debug("ws task detached: taskId={}, requestId={}", taskId, requestId());
     }
     releaseOwner(uplinkOwner, taskId);
     releaseOwner(downlinkOwner, taskId);
@@ -340,15 +499,27 @@ public final class WsConnection implements AutoCloseable {
   }
 
   private void failConnection(RuntimeException failure) {
-    if (!closed.compareAndSet(false, true)) {
-      return;
+    reusable.set(false);
+    if (openLatch.getCount() > 0) {
+      openFailure = failure;
+      openLatch.countDown();
+    }
+    synchronized (rawQueueLock) {
+      if (closed.get()) {
+        return;
+      }
+      if (terminalFailure == null) {
+        terminalFailure = failure;
+      } else {
+        failure = terminalFailure;
+      }
+      closeRawQueue();
     }
     socket.cancel();
-    rawQueue.offer(POISON);
+    reader.interrupt();
     broadcast(TaskEvent.failure(failure));
     markAllDetached();
     tasks.clear();
-    reader.interrupt();
   }
 
   private void markAllDetached() {
@@ -358,7 +529,16 @@ public final class WsConnection implements AutoCloseable {
   }
 
   private void enqueueRaw(RawItem item) {
-    if (!rawQueue.offer(item)) {
+    boolean accepted;
+    synchronized (rawQueueLock) {
+      if (closed.get()) {
+        return;
+      }
+      if (exclusive) item.owner = exclusiveOwner;
+      accepted = rawQueue.offer(item);
+      if (accepted && exclusive) pendingRawItems++;
+    }
+    if (!accepted) {
       failConnection(Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_QUEUE_CAPACITY_EXCEEDED));
     }
   }
@@ -375,8 +555,12 @@ public final class WsConnection implements AutoCloseable {
 
   private void sendText(String json) {
     if (closed.get()) {
+      if (terminalFailure != null) {
+        throw terminalFailure;
+      }
       throw illegalState("send on closed connection");
     }
+    log.debug("ws send text: {}", WsSession.abbreviateFrame(json));
     synchronized (sendLock) {
       if (!socket.send(json)) {
         throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_UPSTREAM_QUEUE_FULL);
@@ -386,12 +570,16 @@ public final class WsConnection implements AutoCloseable {
 
   private void sendBinary(String taskId, ByteBuffer data) {
     if (closed.get()) {
+      if (terminalFailure != null) {
+        throw terminalFailure;
+      }
       throw illegalState("send on closed connection");
     }
     if (!uplinkOwner.compareAndSet(null, taskId) && !taskId.equals(uplinkOwner.get())) {
       throw binaryConflict(
           "uplink already claimed by " + uplinkOwner.get() + ", " + taskId + " cannot send");
     }
+    log.debug("ws send binary: taskId={}, bytes={}", taskId, data.remaining());
     synchronized (sendLock) {
       if (!socket.send(ByteString.of(data))) {
         throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_UPSTREAM_QUEUE_FULL);
@@ -399,31 +587,68 @@ public final class WsConnection implements AutoCloseable {
     }
   }
 
+  private String requestId() {
+    WsConnectionInfo info = callbacks.getConnectionInfo();
+    return info == null || info.getRequestId() == null ? "unknown" : info.getRequestId();
+  }
+
+  private void closeSocket(WebSocket webSocket, int code, String reason) {
+    if (closeRequested.compareAndSet(false, true) && !webSocket.close(code, reason)) {
+      webSocket.cancel();
+    }
+  }
+
+  /** Immediately aborts the physical socket and wakes all open/receive waiters. */
+  public void cancel() {
+    reusable.set(false);
+    closeRequested.set(true);
+    boolean notifyTasks = closeRawQueue();
+    synchronized (sendLock) {
+      if (openLatch.getCount() > 0) {
+        openFailure = illegalState("connection cancelled during handshake");
+        openLatch.countDown();
+      }
+      socket.cancel();
+    }
+    reader.interrupt();
+    if (notifyTasks) {
+      broadcast(TaskEvent.failure(illegalState("connection cancelled")));
+      markAllDetached();
+      tasks.clear();
+    }
+  }
+
   /** Broadcasts a connection-closed failure to all unfinished tasks and joins the reader (2s). */
   @Override
   public void close() {
-    if (!closed.compareAndSet(false, true)) {
-      return;
+    reusable.set(false);
+    boolean notifyTasks = closeRawQueue();
+    synchronized (sendLock) {
+      if (openLatch.getCount() > 0) {
+        openFailure = illegalState("connection closed during handshake");
+        openLatch.countDown();
+        closeRequested.set(true);
+        socket.cancel();
+      } else {
+        closeSocket(socket, 1000, "bye");
+      }
     }
-    if (!socket.close(1000, "bye")) {
-      socket.cancel();
+    reader.interrupt();
+    // Never wait under rawQueueLock or join this reader from itself.
+    if (Thread.currentThread() != reader) {
+      try {
+        reader.join(2000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
     }
-    if (!rawQueue.offer(POISON)) {
-      // Queue full (bursty downlink): the poison cannot be queued, so terminate the reader the
-      // same way failConnection does — otherwise it blocks on rawQueue.take() forever, leaking
-      // the thread and the whole object graph.
-      reader.interrupt();
+    if (notifyTasks) {
+      broadcast(
+          TaskEvent.failure(
+              Errors.connection(SdkErrorCode.SDK_CONNECTION_ERROR, "websocket closed", null)));
+      markAllDetached();
+      tasks.clear();
     }
-    try {
-      reader.join(2000);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
-    broadcast(
-        TaskEvent.failure(
-            Errors.connection(SdkErrorCode.SDK_CONNECTION_ERROR, "websocket closed", null)));
-    markAllDetached();
-    tasks.clear();
   }
 
   /**
@@ -432,12 +657,46 @@ public final class WsConnection implements AutoCloseable {
    */
   public final class TaskHandle implements TaskChannel {
     private final String taskId;
-    private final LinkedBlockingQueue<TaskEvent> inbox = new LinkedBlockingQueue<>();
+    private final LinkedBlockingQueue<TaskEvent> inbox;
     private final AtomicBoolean detached = new AtomicBoolean(false);
     private final AtomicBoolean overflowed = new AtomicBoolean(false);
+    private volatile boolean terminalReceived;
+    private volatile TaskEvent terminalEvent;
+    private boolean locallyClosed;
 
-    private TaskHandle(String taskId) {
+    private TaskHandle(String taskId, int queueCapacity) {
       this.taskId = taskId;
+      this.inbox =
+          queueCapacity > 0
+              ? new LinkedBlockingQueue<>(queueCapacity)
+              : new LinkedBlockingQueue<>();
+    }
+
+    @Override
+    public void awaitOpen(Duration timeout) {
+      WsConnection.this.awaitOpen(timeout);
+    }
+
+    @Override
+    public void release() {
+      close();
+    }
+
+    @Override
+    public void cancel() {
+      deactivate();
+      WsConnection.this.cancel();
+    }
+
+    /** Pool-only retirement, including after terminal unregister, to wake a concurrent receiver. */
+    void deactivate() {
+      detached.set(true);
+      signalLocalClose();
+    }
+
+    @Override
+    public WsConnectionInfo connectionInfo() {
+      return callbacks.getConnectionInfo();
     }
 
     @Override
@@ -445,9 +704,26 @@ public final class WsConnection implements AutoCloseable {
       return taskId;
     }
 
+    /**
+     * True only after the transport observes task-finished or task-failed, before detaching. The
+     * pending event still needs receiving; this does not permit sends on a detached task.
+     */
+    @Override
+    public boolean isTerminalReceived() {
+      return terminalReceived;
+    }
+
+    @Override
+    public TaskEvent terminalEvent() {
+      return terminalEvent;
+    }
+
     @Override
     public void sendText(String json) {
       if (detached.get()) {
+        if (terminalFailure != null) {
+          throw terminalFailure;
+        }
         throw illegalState("send on detached task " + taskId);
       }
       WsConnection.this.sendText(json);
@@ -456,9 +732,22 @@ public final class WsConnection implements AutoCloseable {
     @Override
     public void sendBinary(ByteBuffer data) {
       if (detached.get()) {
+        if (terminalFailure != null) {
+          throw terminalFailure;
+        }
         throw illegalState("sendBinary on detached task " + taskId);
       }
       WsConnection.this.sendBinary(taskId, data);
+    }
+
+    @Override
+    public void notifyTaskStarted(TaskEvent event, Consumer<WsTaskInfo> callback) {
+      callbacks.taskStarted(event, callback);
+    }
+
+    @Override
+    public <T> void notifyLifecycle(T info, Consumer<T> callback) {
+      callbacks.notifyLifecycle(info, callback);
     }
 
     @Override
@@ -485,32 +774,40 @@ public final class WsConnection implements AutoCloseable {
     }
 
     private void enqueue(TaskEvent event) {
-      if (maxQueueCapacity > 0 && inbox.size() >= maxQueueCapacity) {
-        // Never drop frames silently (audio design §4): surface overflow, then the task is
-        // torn down because protocol sync is lost.
-        if (overflowed.compareAndSet(false, true)) {
-          RuntimeException failure =
-              Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_QUEUE_CAPACITY_EXCEEDED);
-          inbox.clear();
-          inbox.offer(TaskEvent.failure(failure));
-          detached.set(true);
-          // Once a bounded task queue overflows, frame ordering for that task is irrecoverable.
-          // Tear down the physical connection so the server cannot keep flooding late frames for
-          // an unregistered task and so every co-tenant observes the same explicit failure.
-          failConnection(failure);
+      RuntimeException failure;
+      synchronized (inbox) {
+        if (locallyClosed || overflowed.get() || inbox.offer(event)) {
+          return;
         }
-        return;
+        overflowed.set(true);
+        failure = Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_QUEUE_CAPACITY_EXCEEDED);
+        synchronized (rawQueueLock) {
+          // Reserve the cause before a fast receiver can close its binary-owning handle.
+          if (terminalFailure == null && !closed.get()) {
+            terminalFailure = failure;
+          } else if (terminalFailure != null) {
+            failure = terminalFailure;
+          }
+        }
+        inbox.clear();
+        inbox.offer(TaskEvent.failure(failure));
       }
-      inbox.offer(event);
+      // Broadcast outside the task lock to avoid nested locks across co-tenants.
+      failConnection(failure);
     }
 
     private void signalLocalClose() {
-      inbox.clear();
-      inbox.offer(TaskEvent.localClosed());
+      synchronized (inbox) {
+        locallyClosed = true;
+        inbox.clear();
+        inbox.offer(TaskEvent.localClosed());
+      }
     }
   }
 
   private static final class RawItem {
+    // Written before queue publication under rawQueueLock; only used for exclusive sockets.
+    TaskHandle owner;
     final String text;
     final ByteString binary;
     final Integer closeCode;
@@ -528,10 +825,6 @@ public final class WsConnection implements AutoCloseable {
       this.closeCode = closeCode;
       this.closeReason = closeReason;
       this.failure = failure;
-    }
-
-    static RawItem poison() {
-      return new RawItem(null, null, null, null, null);
     }
 
     static RawItem text(String text) {
@@ -554,11 +847,26 @@ public final class WsConnection implements AutoCloseable {
   private final class Listener extends WebSocketListener {
     @Override
     public void onOpen(WebSocket webSocket, Response response) {
-      openLatch.countDown();
+      synchronized (sendLock) {
+        if (closed.get() || closeRequested.get()) {
+          webSocket.cancel();
+          return;
+        }
+        callbacks.connected(response);
+        WsConnectionInfo info = callbacks.getConnectionInfo();
+        log.info(
+            "WebSocket connected: url={}, status={}, requestId={}, handshakeMs={}",
+            info.getUrl(),
+            info.getStatusCode(),
+            info.getRequestId(),
+            info.getHandshakeDuration().toMillis());
+        openLatch.countDown();
+      }
     }
 
     @Override
     public void onMessage(WebSocket webSocket, String text) {
+      log.debug("ws recv text: {}", WsSession.abbreviateFrame(text));
       if (!closed.get()) {
         enqueueRaw(RawItem.text(text));
       }
@@ -566,6 +874,7 @@ public final class WsConnection implements AutoCloseable {
 
     @Override
     public void onMessage(WebSocket webSocket, ByteString bytes) {
+      log.debug("ws recv binary: {} bytes", bytes.size());
       if (!closed.get()) {
         enqueueRaw(RawItem.binary(bytes));
       }
@@ -573,27 +882,50 @@ public final class WsConnection implements AutoCloseable {
 
     @Override
     public void onClosing(WebSocket webSocket, int code, String reason) {
-      if (!closed.get()) {
-        enqueueRaw(RawItem.closed(code, reason));
-      }
+      log.debug("ws closing: code={}, reason={}, requestId={}", code, reason, requestId());
+      reusable.set(false);
+      callbacks.closing(code, reason);
+      // 1005 denotes an empty peer Close frame and cannot be sent on the wire.
+      closeSocket(webSocket, code == 1005 ? 1000 : code, reason);
+      notifyPeerClose(code, reason);
     }
 
     @Override
     public void onClosed(WebSocket webSocket, int code, String reason) {
-      if (!closed.get()) {
+      log.debug("ws closed: code={}, reason={}, requestId={}", code, reason, requestId());
+      physicallyTerminated.set(true);
+      reusable.set(false);
+      callbacks.closed(code, reason);
+      notifyPeerClose(code, reason);
+      notifyTermination();
+    }
+
+    private void notifyPeerClose(int code, String reason) {
+      // Both callbacks can precede the demux reader: reserve only one raw queue slot.
+      if (!closed.get() && peerCloseNotified.compareAndSet(false, true)) {
         enqueueRaw(RawItem.closed(code, reason));
       }
     }
 
     @Override
     public void onFailure(WebSocket webSocket, Throwable t, Response response) {
+      physicallyTerminated.set(true);
       RuntimeException mapped = WsSession.mapFailure(t, response);
-      if (openLatch.getCount() > 0) {
-        openFailure = mapped;
-        openLatch.countDown();
-      } else if (!closed.get()) {
-        enqueueRaw(RawItem.failure(mapped));
+      log.warn(
+          "ws failure: {}, httpStatus={}, requestId={}",
+          mapped.getMessage(),
+          response == null ? "none" : response.code(),
+          requestId());
+      reusable.set(false);
+      callbacks.failed(mapped);
+      synchronized (sendLock) {
+        if (openLatch.getCount() > 0) {
+          openFailure = mapped;
+          openLatch.countDown();
+        }
       }
+      if (!closed.get()) enqueueRaw(RawItem.failure(mapped));
+      notifyTermination();
     }
   }
 }

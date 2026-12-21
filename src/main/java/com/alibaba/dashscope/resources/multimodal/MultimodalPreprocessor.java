@@ -24,11 +24,41 @@ import java.util.Map;
  * user} messages only; embeddings preprocess all contents. The policy certificate is fetched lazily
  * once per call and reused across uploads.
  */
-final class MultimodalPreprocessor {
-  static final String OSS_RESOLVE_HEADER = "X-DashScope-OssResourceResolve";
+public final class MultimodalPreprocessor {
+  public static final String OSS_RESOLVE_HEADER = "X-DashScope-OssResourceResolve";
   private static final String FILE_SCHEMA = "file://";
 
   private MultimodalPreprocessor() {}
+
+  /** One resolved non-text resource: the wire value plus whether {@code ossResolve} is required. */
+  public static final class ResolvedAudio {
+    private final String value;
+    private final boolean ossResolve;
+
+    ResolvedAudio(String value, boolean ossResolve) {
+      this.value = value;
+      this.ossResolve = ossResolve;
+    }
+
+    public String getValue() {
+      return value;
+    }
+
+    public boolean isOssResolve() {
+      return ossResolve;
+    }
+  }
+
+  /**
+   * Resolves one audio value with the same rules as chat preprocessing: {@code oss://} passes
+   * through, {@code file://} and existing local paths are uploaded. Shared with {@code audio.asr}.
+   */
+  public static ResolvedAudio resolveAudio(
+      String model, String audio, OssUploader uploader, RequestOptions options) {
+    Ctx ctx = new Ctx(model, uploader, options);
+    String resolved = processString(ctx, "audio", audio);
+    return new ResolvedAudio(resolved, ctx.ossResolve);
+  }
 
   static final class ChatResult {
     final List<MultimodalMessage> messages;

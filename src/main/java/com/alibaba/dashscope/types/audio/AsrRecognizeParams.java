@@ -4,30 +4,31 @@ package com.alibaba.dashscope.types.audio;
 import java.util.Map;
 
 /**
- * Parameters for {@code audio.asr().recognize} (ws duplex, task protocol). Known fields land in
- * {@code payload.parameters}; {@code pre_task_id} additionally pins the header task_id (2.x
- * parity); {@code phraseId} maps to top-level {@code resources}, never into parameters. Unknown
- * knobs pass through via {@link Builder#parameters(Map)}.
+ * Complete-audio recognition over HTTP SSE for Qwen-Audio-ASR. {@code audio} accepts an HTTPS URL
+ * or a local path uploaded by the SDK; {@code oss://} references are only valid when returned by an
+ * SDK upload (reuse across requests). {@link Builder#parameters(Map)} and {@link
+ * Builder#asrOptions(Map)} pass values through unchanged; supported options depend on the selected
+ * model's protocol, not on the SDK exposing a passthrough field.
  */
 public final class AsrRecognizeParams {
+  public static final String DEFAULT_MODEL = "qwen-audio-3.1-asr-flash";
+
   private final String model;
+  private final String audio;
   private final String format;
   private final Integer sampleRate;
-  private final String vocabularyId;
-  private final Boolean disfluencyRemovalEnabled;
-  private final String phraseId;
-  private final String preTaskId;
+  private final Map<String, Object> asrOptions;
   private final Map<String, Object> parameters;
+  private final Map<String, Object> extraInput;
 
   private AsrRecognizeParams(Builder b) {
     this.model = b.model;
+    this.audio = b.audio;
     this.format = b.format;
     this.sampleRate = b.sampleRate;
-    this.vocabularyId = b.vocabularyId;
-    this.disfluencyRemovalEnabled = b.disfluencyRemovalEnabled;
-    this.phraseId = b.phraseId;
-    this.preTaskId = b.preTaskId;
+    this.asrOptions = b.asrOptions;
     this.parameters = b.parameters;
+    this.extraInput = b.extraInput;
   }
 
   public static Builder builder() {
@@ -38,6 +39,10 @@ public final class AsrRecognizeParams {
     return model;
   }
 
+  public String getAudio() {
+    return audio;
+  }
+
   public String getFormat() {
     return format;
   }
@@ -46,41 +51,40 @@ public final class AsrRecognizeParams {
     return sampleRate;
   }
 
-  public String getVocabularyId() {
-    return vocabularyId;
+  /** Written as {@code parameters.asr_options}. */
+  public Map<String, Object> getAsrOptions() {
+    return asrOptions;
   }
 
-  public Boolean getDisfluencyRemovalEnabled() {
-    return disfluencyRemovalEnabled;
-  }
-
-  public String getPhraseId() {
-    return phraseId;
-  }
-
-  public String getPreTaskId() {
-    return preTaskId;
-  }
-
-  /** Passthrough into {@code payload.parameters}. */
+  /** Passthrough into the wire {@code parameters} object, merged last. */
   public Map<String, Object> getParameters() {
     return parameters;
   }
 
+  /** Passthrough into the wire {@code input} object. */
+  public Map<String, Object> getExtraInput() {
+    return extraInput;
+  }
+
   public static final class Builder {
-    private String model;
+    private String model = DEFAULT_MODEL;
+    private String audio;
     private String format;
     private Integer sampleRate;
-    private String vocabularyId;
-    private Boolean disfluencyRemovalEnabled;
-    private String phraseId;
-    private String preTaskId;
+    private Map<String, Object> asrOptions;
     private Map<String, Object> parameters;
+    private Map<String, Object> extraInput;
 
     private Builder() {}
 
     public Builder model(String model) {
-      this.model = model;
+      this.model = model == null || model.isEmpty() ? DEFAULT_MODEL : model;
+      return this;
+    }
+
+    /** HTTPS URL or local file path; {@code oss://} only for references from an SDK upload. */
+    public Builder audio(String audio) {
+      this.audio = audio;
       return this;
     }
 
@@ -94,23 +98,8 @@ public final class AsrRecognizeParams {
       return this;
     }
 
-    public Builder vocabularyId(String vocabularyId) {
-      this.vocabularyId = vocabularyId;
-      return this;
-    }
-
-    public Builder disfluencyRemovalEnabled(Boolean disfluencyRemovalEnabled) {
-      this.disfluencyRemovalEnabled = disfluencyRemovalEnabled;
-      return this;
-    }
-
-    public Builder phraseId(String phraseId) {
-      this.phraseId = phraseId;
-      return this;
-    }
-
-    public Builder preTaskId(String preTaskId) {
-      this.preTaskId = preTaskId;
+    public Builder asrOptions(Map<String, Object> asrOptions) {
+      this.asrOptions = asrOptions;
       return this;
     }
 
@@ -119,9 +108,14 @@ public final class AsrRecognizeParams {
       return this;
     }
 
+    public Builder extraInput(Map<String, Object> extraInput) {
+      this.extraInput = extraInput;
+      return this;
+    }
+
     public AsrRecognizeParams build() {
-      if (model == null || model.isEmpty()) {
-        throw new IllegalArgumentException("model is required");
+      if (audio == null || audio.trim().isEmpty()) {
+        throw new IllegalArgumentException("audio is required");
       }
       return new AsrRecognizeParams(this);
     }

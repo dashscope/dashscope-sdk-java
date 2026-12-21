@@ -1,24 +1,32 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.config.ConfigResolver;
+import com.alibaba.dashscope.errors.ApiStatusException;
 import com.alibaba.dashscope.resources.audio.AudioService;
 import com.alibaba.dashscope.resources.audio.RecognitionSession;
 import com.alibaba.dashscope.resources.audio.SynthesisSession;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.ws.WsConnection;
-import com.alibaba.dashscope.types.audio.AsrRecognizeParams;
 import com.alibaba.dashscope.types.audio.AsrResult;
-import com.alibaba.dashscope.types.audio.TtsConnectParams;
+import com.alibaba.dashscope.types.audio.AsrSessionParams;
+import com.alibaba.dashscope.types.audio.TtsSessionParams;
 import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
 import com.alibaba.dashscope.types.messages.Message;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,6 +34,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import okhttp3.ConnectionPool;
@@ -194,20 +206,17 @@ class PerfBenchmarkTest {
     return listener;
   }
 
-  private static AsrRecognizeParams asrParams() {
-    return AsrRecognizeParams.builder()
+  private static AsrSessionParams asrParams() {
+    return AsrSessionParams.builder()
         .model("paraformer-realtime-v2")
         .format("pcm")
         .sampleRate(16000)
         .build();
   }
 
-  private long oneRecognizeCycle(WsConnection shared) throws IOException {
+  private long oneRecognizeCycle(AudioService service) throws IOException {
     long start = System.nanoTime();
-    RecognitionSession asr =
-        shared != null
-            ? audio.asr().recognize(asrParams(), shared)
-            : audio.asr().recognize(asrParams());
+    RecognitionSession asr = service.asr().createSession(asrParams());
     try {
       asr.start();
       asr.sendAudioFrame(new byte[] {1, 2, 3, 4});
@@ -226,29 +235,32 @@ class PerfBenchmarkTest {
   }
 
   @Test
-  void asrRecognizeSharedVsDedicatedConnection() throws Exception {
-    BenchSocket sharedSocket = enqueueUpgrade();
-    WsConnection shared =
-        new WsConnection(transport, transport.config().getWsBaseUrl(), "audio", null);
-    sharedSocket.awaitOpen();
-    for (int i = 0; i < 5; i++) {
-      oneRecognizeCycle(shared); // warmup
-    }
-    List<Long> sharedNanos = new ArrayList<>();
-    for (int i = 0; i < ASR_CYCLES; i++) {
-      sharedNanos.add(oneRecognizeCycle(shared));
-    }
-    shared.close();
+  void asrRecognizeDefaultReuseVsFreshClientPerCycle() throws Exception {
+    enqueueUpgrade();
+    for (int i = 0; i < 5; i++) oneRecognizeCycle(audio); // warmup
+    List<Long> reusedNanos = new ArrayList<>();
+    for (int i = 0; i < ASR_CYCLES; i++) reusedNanos.add(oneRecognizeCycle(audio));
+    assertEquals(1, server.getRequestCount(), "default task exhaustion did not reuse socket");
 
-    List<Long> dedicatedNanos = new ArrayList<>();
+    List<Long> freshNanos = new ArrayList<>();
     for (int i = 0; i < ASR_CYCLES; i++) {
       BenchSocket socket = enqueueUpgrade();
-      dedicatedNanos.add(oneRecognizeCycle(null));
-      socket.awaitOpen();
+      // Keep construction outside the timed cycle: measure the per-task handshake cost as before.
+      try (DashScopeClient fresh =
+          DashScopeClient.builder()
+              .apiKey("bench-key")
+              .baseUrl(server.url("/").toString())
+              .wsBaseUrl(server.url("/api-ws/v1/inference").toString())
+              .timeout(Duration.ofSeconds(30))
+              .maxRetries(0)
+              .build()) {
+        freshNanos.add(oneRecognizeCycle(fresh.audio()));
+        socket.awaitOpen();
+      }
     }
-
-    report("asr recognize, shared connection", sharedNanos);
-    report("asr recognize, dedicated connection per task", dedicatedNanos);
+    assertEquals(ASR_CYCLES + 1, server.getRequestCount());
+    report("asr createSession, default client-level reuse", reusedNanos);
+    report("asr createSession, fresh client/socket per task", freshNanos);
   }
 
   @Test
@@ -303,6 +315,276 @@ class PerfBenchmarkTest {
     }
   }
 
+  @Test
+  void concurrentAudioTasksReuseConnectionsAndReleaseResources() throws Exception {
+    int connectionCount = 8;
+    int rounds = 5;
+    CyclicBarrier activeTasks = new CyclicBarrier(connectionCount);
+    int expectedPhysicalConnections = connectionCount * 2; // task-failed sockets are never reused
+    CountDownLatch closed = new CountDownLatch(expectedPhysicalConnections);
+    AtomicReference<Throwable> serverFailure = new AtomicReference<>();
+    List<ConcurrentAudioSocket> sockets = new ArrayList<>();
+    List<WsConnection> connections = new java.util.concurrent.CopyOnWriteArrayList<>();
+    List<WebSocket> clientSockets = new java.util.concurrent.CopyOnWriteArrayList<>();
+    List<Thread> readers = new java.util.concurrent.CopyOnWriteArrayList<>();
+    List<Future<?>> futures = new ArrayList<>();
+    // Observe only these connections, not similarly named threads from other tests.
+    Field readerField = WsConnection.class.getDeclaredField("reader");
+    readerField.setAccessible(true);
+    Field socketField = WsConnection.class.getDeclaredField("socket");
+    socketField.setAccessible(true);
+    ChannelObserver observer =
+        session -> {
+          WsConnection connection = AudioTestChannels.physical(session);
+          synchronized (connections) {
+            if (!connections.contains(connection)) {
+              connections.add(connection);
+              clientSockets.add((WebSocket) socketField.get(connection));
+              Thread reader = (Thread) readerField.get(connection);
+              readers.add(reader);
+              assertTrue(reader.isAlive(), "reader did not start");
+            }
+          }
+        };
+    ExecutorService workers = Executors.newFixedThreadPool(connectionCount);
+    boolean workersStopped;
+    boolean socketsClosed;
+    boolean readersStopped = true;
+    try {
+      for (int i = 0; i < expectedPhysicalConnections; i++) {
+        ConcurrentAudioSocket socket = new ConcurrentAudioSocket(closed, serverFailure);
+        sockets.add(socket);
+        server.enqueue(new MockResponse().withWebSocketUpgrade(socket));
+      }
+      for (int i = 0; i < connectionCount; i++) {
+        final int index = i;
+        futures.add(
+            workers.submit(
+                () -> {
+                  for (int round = 0; round < rounds; round++) {
+                    String payload = "connection-" + index + "-round-" + round;
+                    try (RecognitionSession asr = audio.asr().createSession(asrParams())) {
+                      asr.start();
+                      observer.capture(asr);
+                      activeTasks.await(10, TimeUnit.SECONDS);
+                      asr.sendAudioFrame((payload + "-asr").getBytes(StandardCharsets.UTF_8));
+                      asr.stop();
+                      List<String> results = new ArrayList<>();
+                      for (AsrResult result : asr.results()) {
+                        results.add(result.getSentence().getText());
+                      }
+                      assertEquals(Collections.singletonList(payload + "-asr"), results);
+                    }
+                    concurrentTtsCycle(activeTasks, payload + "-tts", false, observer);
+                    if (round == 2) {
+                      concurrentTtsCycle(activeTasks, "fail-" + payload, true, observer);
+                    }
+                  }
+                  return null;
+                }));
+      }
+      for (Future<?> future : futures) {
+        future.get(30, TimeUnit.SECONDS);
+      }
+    } catch (Exception e) {
+      if (serverFailure.get() != null) {
+        e.addSuppressed(serverFailure.get());
+      }
+      throw e;
+    } finally {
+      for (Future<?> future : futures) {
+        future.cancel(true);
+      }
+      workers.shutdownNow();
+      transport.close();
+      try {
+        workersStopped = workers.awaitTermination(10, TimeUnit.SECONDS);
+        socketsClosed = closed.await(10, TimeUnit.SECONDS);
+      } finally {
+        for (int i = 0; i < clientSockets.size(); i++) {
+          if (closed.getCount() != 0) {
+            clientSockets.get(i).cancel();
+          }
+        }
+        for (Thread reader : readers) {
+          reader.join(2000);
+          if (reader.isAlive()) {
+            readersStopped = false;
+            reader.interrupt();
+            reader.join(2000);
+          }
+        }
+      }
+    }
+    assertTrue(workersStopped, "audio workers did not exit");
+    assertTrue(socketsClosed, "server did not receive every onClosed callback");
+    assertTrue(readersStopped, "WsConnection reader required forced interruption");
+    if (serverFailure.get() != null) {
+      throw new AssertionError("mock websocket failed", serverFailure.get());
+    }
+    assertEquals(
+        expectedPhysicalConnections,
+        server.getRequestCount(),
+        "successful tasks reuse; failed tasks require replacement sockets");
+    int completedTasks = 0;
+    for (ConcurrentAudioSocket socket : sockets) {
+      assertEquals(1000, socket.closeCode);
+      completedTasks += socket.completedTasks;
+      assertNull(socket.taskId, "task still active at close");
+    }
+    assertEquals(connectionCount * (rounds * 2 + 1), completedTasks);
+    for (Thread reader : readers) {
+      assertFalse(reader.isAlive(), "WsConnection reader leaked");
+    }
+  }
+
+  private interface ChannelObserver {
+    void capture(Object session) throws Exception;
+  }
+
+  private void concurrentTtsCycle(
+      CyclicBarrier activeTasks, String payload, boolean fail, ChannelObserver observer)
+      throws Exception {
+    try (SynthesisSession tts =
+        audio
+            .tts()
+            .createSession(
+                TtsSessionParams.builder()
+                    .model("cosyvoice-v2")
+                    .voice("longxiaochun")
+                    .format("pcm")
+                    .build())) {
+      tts.start();
+      observer.capture(tts);
+      activeTasks.await(10, TimeUnit.SECONDS);
+      tts.sendText(payload);
+      if (fail) {
+        ApiStatusException error = assertThrows(ApiStatusException.class, tts::stop);
+        assertEquals("BenchFailure", error.getCode());
+        assertEquals(payload, error.getMessage());
+        assertEquals(tts.getTaskId(), error.getRequestId());
+      } else {
+        tts.stop();
+        List<byte[]> chunks = new ArrayList<>();
+        for (byte[] chunk : tts.audioChunks()) {
+          chunks.add(chunk);
+        }
+        assertEquals(1, chunks.size());
+        assertArrayEquals(payload.getBytes(StandardCharsets.UTF_8), chunks.get(0));
+      }
+    }
+  }
+
+  private static final class ConcurrentAudioSocket extends WebSocketListener {
+    private final CountDownLatch closed;
+    private final AtomicReference<Throwable> failure;
+    private volatile int closeCode = -1;
+    private String taskId;
+    private String function;
+    private String payload;
+    private int completedTasks;
+
+    ConcurrentAudioSocket(CountDownLatch closed, AtomicReference<Throwable> failure) {
+      this.closed = closed;
+      this.failure = failure;
+    }
+
+    @Override
+    public void onMessage(WebSocket webSocket, String text) {
+      try {
+        JsonNode frame = MAPPER.readTree(text);
+        String action = frame.path("header").path("action").asText();
+        String id = frame.path("header").path("task_id").asText();
+        if ("run-task".equals(action)) {
+          assertNull(taskId, "overlapping tasks on one connection");
+          taskId = id;
+          function = frame.path("payload").path("function").asText();
+          assertTrue("recognition".equals(function) || "SpeechSynthesizer".equals(function));
+          send(webSocket, event("task-started"));
+          return;
+        }
+        assertEquals(taskId, id);
+        if ("continue-task".equals(action)) {
+          assertEquals("SpeechSynthesizer", function);
+          assertNull(payload, "duplicate text payload");
+          payload = frame.path("payload").path("input").path("text").asText();
+          assertFalse(payload.isEmpty());
+          return;
+        }
+        assertEquals("finish-task", action);
+        assertNotNull(payload, "task finished without payload");
+        if (payload.startsWith("fail-")) {
+          ObjectNode failed = event("task-failed");
+          ((ObjectNode) failed.get("header"))
+              .put("error_code", "BenchFailure")
+              .put("error_message", payload);
+          send(webSocket, failed);
+        } else {
+          if ("recognition".equals(function)) {
+            ObjectNode result = event("result-generated");
+            ((ObjectNode) result.get("payload"))
+                .putObject("output")
+                .putObject("sentence")
+                .put("text", payload)
+                .put("begin_time", 0)
+                .put("end_time", 100)
+                .put("sentence_end", true);
+            send(webSocket, result);
+          } else {
+            assertTrue(webSocket.send(ByteString.encodeUtf8(payload)), "binary send rejected");
+          }
+          send(webSocket, event("task-finished"));
+        }
+        completedTasks++;
+        taskId = null;
+        payload = null;
+      } catch (IOException | RuntimeException | AssertionError e) {
+        failure.compareAndSet(null, e);
+        webSocket.close(1011, "mock failure");
+      }
+    }
+
+    @Override
+    public void onMessage(WebSocket webSocket, ByteString bytes) {
+      try {
+        assertNotNull(taskId);
+        assertEquals("recognition", function);
+        assertNull(payload, "duplicate audio payload");
+        payload = bytes.utf8();
+      } catch (RuntimeException | AssertionError e) {
+        failure.compareAndSet(null, e);
+        webSocket.close(1011, "mock failure");
+      }
+    }
+
+    private ObjectNode event(String event) {
+      ObjectNode frame = MAPPER.createObjectNode();
+      frame.putObject("header").put("task_id", taskId).put("event", event);
+      frame.putObject("payload");
+      return frame;
+    }
+
+    private void send(WebSocket webSocket, ObjectNode frame) {
+      assertTrue(webSocket.send(frame.toString()), "event send rejected");
+    }
+
+    @Override
+    public void onClosing(WebSocket webSocket, int code, String reason) {
+      webSocket.close(code, reason);
+    }
+
+    @Override
+    public void onClosed(WebSocket webSocket, int code, String reason) {
+      closeCode = code;
+      closed.countDown();
+    }
+
+    @Override
+    public void onFailure(WebSocket webSocket, Throwable t, okhttp3.Response response) {
+      failure.compareAndSet(null, t);
+    }
+  }
+
   private static long chatOnce(
       com.alibaba.dashscope.DashScopeClient client, ChatCompletionCreateParams params) {
     long start = System.nanoTime();
@@ -318,38 +600,35 @@ class PerfBenchmarkTest {
   }
 
   @Test
-  void ttsDownlinkThroughputOverSharedConnection() throws Exception {
+  void ttsDownlinkThroughputOverDefaultReusedConnection() throws Exception {
     BenchSocket socket = enqueueUpgrade();
-    try (WsConnection shared =
-        new WsConnection(transport, transport.config().getWsBaseUrl(), "audio", null)) {
-      socket.awaitOpen();
-      // warmup
-      runTtsAndDrain(shared);
-      long start = System.nanoTime();
-      long bytes = runTtsAndDrain(shared);
-      double seconds = (System.nanoTime() - start) / 1e9;
-      double mb = bytes / 1024.0 / 1024.0;
-      System.out.println(
-          String.format(
-              Locale.ROOT,
-              "[PERF] tts downlink over shared connection: %.1f MB in %.3f s = %.1f MB/s",
-              mb,
-              seconds,
-              mb / seconds));
-    }
+    // Warmup includes the first lazy acquisition.
+    runTtsAndDrain();
+    socket.awaitOpen();
+    long start = System.nanoTime();
+    long bytes = runTtsAndDrain();
+    double seconds = (System.nanoTime() - start) / 1e9;
+    double mb = bytes / 1024.0 / 1024.0;
+    assertEquals(1, server.getRequestCount(), "downlink tasks must reuse the warmed socket");
+    System.out.println(
+        String.format(
+            Locale.ROOT,
+            "[PERF] tts downlink over default reused connection: %.1f MB in %.3f s = %.1f MB/s",
+            mb,
+            seconds,
+            mb / seconds));
   }
 
-  private long runTtsAndDrain(WsConnection shared) throws IOException {
+  private long runTtsAndDrain() throws IOException {
     try (SynthesisSession tts =
         audio
             .tts()
-            .connect(
-                TtsConnectParams.builder()
+            .createSession(
+                TtsSessionParams.builder()
                     .model("cosyvoice-v2")
                     .voice("longxiaochun")
                     .format("mp3")
-                    .build(),
-                shared)) {
+                    .build())) {
       tts.start();
       tts.sendText("吞吐基准");
       tts.flush();

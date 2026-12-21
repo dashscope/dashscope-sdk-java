@@ -2,93 +2,82 @@
 package com.alibaba.dashscope.examples.atomic.audio;
 
 import com.alibaba.dashscope.DashScopeClient;
-import com.alibaba.dashscope.examples.ExampleSupport;
 import com.alibaba.dashscope.resources.audio.AudioPacer;
 import com.alibaba.dashscope.resources.audio.RecognitionSession;
-import com.alibaba.dashscope.types.audio.AsrRecognizeParams;
 import com.alibaba.dashscope.types.audio.AsrResult;
+import com.alibaba.dashscope.types.audio.AsrSessionParams;
+import com.alibaba.dashscope.types.audio.LastResponse;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.Duration;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-/**
- * WebSocket duplex ASR (translation of the Python blueprint's {@code asr_websocket.py}): send PCM
- * from a local WAV while receiving sentences. Default model {@code
- * qwen-audio-3.1-asr-flash-streaming}; input must be mono 16-bit 16 kHz PCM WAV (no resampling).
- * Usage:
- *
- * <pre>
- * mvn -q -f examples/pom.xml exec:java -Dexec.mainClass=com.alibaba.dashscope.examples.atomic.audio.AsrWebsocketRecognize -Dexec.args="speech.wav"
- * </pre>
- */
+/** Qwen Audio 3.1 ASR over WebSocket. CLI: {@code <input.wav> [output.txt]}. */
 public final class AsrWebsocketRecognize {
+  private static final String MODEL = "qwen-audio-3.1-asr-flash-streaming";
 
-  public static void main(String[] args) throws Exception {
-    if (args.length < 1) {
-      System.err.println("usage: AsrWebsocketRecognize <speech.wav> [model]");
-      System.exit(2);
-    }
-    Path wav = Paths.get(args[0]);
-    String model = args.length > 1 ? args[1] : "qwen-audio-3.1-asr-flash-streaming";
-
-    AudioCommon.PcmAudio audio = AudioCommon.readWav(wav, 16000);
-    int chunkBytes = AudioPacer.bytesPer100ms(audio.sampleRate);
-
-    try (DashScopeClient client = ExampleSupport.client()) {
-      RecognitionSession session =
-          client
-              .audio()
-              .asr()
-              .recognize(
-                  AsrRecognizeParams.builder()
-                      .model(model)
-                      .format("pcm")
-                      .sampleRate(audio.sampleRate)
-                      .build());
-      ExecutorService receiverPool = Executors.newSingleThreadExecutor();
-      try {
-        session.start();
-        // Receive on a worker thread while the caller thread paces uplink frames.
-        Future<?> receiver =
-            receiverPool.submit(
-                () -> {
-                  for (AsrResult result : session.results()) {
-                    AsrResult.Sentence sentence = result.getSentence();
-                    if (sentence == null || sentence.getText() == null) {
-                      continue;
-                    }
-                    if (Boolean.TRUE.equals(sentence.getSentenceEnd())) {
-                      System.out.println(sentence.getText());
-                    } else {
-                      System.err.println("[partial] " + sentence.getText());
-                    }
-                  }
-                });
+  public static void main(String[] args) {
+    String requestId = null;
+    String taskId = null;
+    try {
+      String key = System.getenv("DASHSCOPE_API_KEY");
+      if (key == null || key.trim().isEmpty()) {
+        throw new IllegalArgumentException("DASHSCOPE_API_KEY is required");
+      }
+      if (args.length < 1 || args.length > 2) {
+        throw new IllegalArgumentException("usage: AsrWebsocketRecognize <input.wav> [output.txt]");
+      }
+      Path output = Paths.get(args.length == 2 ? args[1] : "asr-websocket.txt");
+      AudioCommon.requireNewOutput(output);
+      AudioCommon.PcmAudio audio = AudioCommon.readWav(Paths.get(args[0]), 16000);
+      if (audio.pcm.length == 0) throw new IllegalArgumentException("empty input");
+      try (DashScopeClient client = DashScopeClient.builder().apiKey(key).build();
+          RecognitionSession session =
+              client
+                  .audio()
+                  .asr()
+                  .createSession(
+                      AsrSessionParams.builder()
+                          .model(MODEL)
+                          .format("pcm")
+                          .sampleRate(audio.sampleRate)
+                          .build())) {
+        try {
+          session.start();
+        } finally {
+          requestId = session.getRequestId();
+          taskId = session.getTaskId();
+        }
         long start = System.nanoTime();
         int index = 0;
-        for (byte[] frame : AudioPacer.pcmChunks(audio.pcm, chunkBytes)) {
+        for (byte[] frame :
+            AudioPacer.pcmChunks(audio.pcm, AudioPacer.bytesPer100ms(audio.sampleRate))) {
           AudioPacer.pace(start, index++);
           session.sendAudioFrame(frame);
         }
         session.stop();
-        receiver.get();
-      } finally {
-        session.close();
-        receiverPool.shutdown();
+        StringBuilder text = new StringBuilder();
+        for (AsrResult result : session.results()) {
+          AsrResult.Sentence sentence = result.getSentence();
+          if (sentence != null
+              && Boolean.TRUE.equals(sentence.getSentenceEnd())
+              && sentence.getText() != null
+              && !sentence.getText().trim().isEmpty()) {
+            if (text.length() > 0) text.append('\n');
+            text.append(sentence.getText());
+          }
+        }
+        LastResponse terminal = session.getLastResponse();
+        requestId = session.getRequestId();
+        if (terminal == null
+            || !"task-finished".equals(terminal.getEvent())
+            || text.length() == 0) {
+          throw new IllegalStateException("recognition did not complete with final text");
+        }
+        AudioCommon.writeText(output, text.toString());
+        AudioCommon.writeStats(output, MODEL, requestId, taskId, session.getUsage());
       }
-      // getFirstPackageDelay() stays null when no sentence was ever recognized (silence or
-      // speech-free audio), so it must not be dereferenced unconditionally.
-      Duration firstDelay = session.getFirstPackageDelay();
-      System.err.println(
-          "request_id="
-              + session.getRequestId()
-              + " first_package_delay_ms="
-              + (firstDelay == null ? "null" : firstDelay.toMillis())
-              + " usage="
-              + session.getUsage());
+    } catch (Exception error) {
+      AudioCommon.logError(error, "ExampleFailed", null, requestId, taskId);
+      System.exit(1);
     }
   }
 }

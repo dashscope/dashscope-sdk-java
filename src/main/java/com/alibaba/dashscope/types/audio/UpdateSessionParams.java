@@ -2,6 +2,7 @@
 package com.alibaba.dashscope.types.audio;
 
 import com.alibaba.dashscope.transport.JsonSupport;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -65,8 +66,16 @@ public final class UpdateSessionParams {
     return new Builder();
   }
 
-  /** Serializes the {@code session} object of a {@code session.update} frame. */
-  public ObjectNode toSessionJson() {
+  /**
+   * Serializes the {@code session} object of a {@code session.update} frame as plain Java values.
+   * {@code RealtimeSession} sends it; callers can use it to inspect the exact wire shape.
+   */
+  public Map<String, Object> toSessionMap() {
+    return JsonSupport.mapper()
+        .convertValue(toSessionJson(), new TypeReference<Map<String, Object>>() {});
+  }
+
+  private ObjectNode toSessionJson() {
     ObjectMapper mapper = JsonSupport.mapper();
     ObjectNode session = mapper.createObjectNode();
     if (modalities != null) {
@@ -79,22 +88,17 @@ public final class UpdateSessionParams {
       session.put("voice", voice);
     }
     if (inputAudio != null || outputAudio != null) {
-      // New-style nested audio format; an unspecified side falls back to the legacy flat field,
-      // then to the server-side default (Python parity).
+      // New-style nested audio format (Python parity): only the explicitly-set sides are sent.
+      // The legacy flat fields are NOT folded into this node — folding rewrote e.g. a flat
+      // output_audio_format=wav into audio.output.format and the setting was lost server-side;
+      // to keep a legacy flat field on the wire, leave both nested sides unset and use
+      // inputAudioFormat/outputAudioFormat instead.
       ObjectNode audio = session.putObject("audio");
-      AudioFormat effectiveInput =
-          inputAudio != null
-              ? inputAudio
-              : (inputAudioFormat != null ? AudioFormat.legacy(inputAudioFormat) : null);
-      AudioFormat effectiveOutput =
-          outputAudio != null
-              ? outputAudio
-              : (outputAudioFormat != null ? AudioFormat.legacy(outputAudioFormat) : null);
-      if (effectiveInput != null) {
-        audio.set("input", effectiveInput.toDirectionJson());
+      if (inputAudio != null) {
+        audio.set("input", inputAudio.toDirectionJson());
       }
-      if (effectiveOutput != null) {
-        audio.set("output", effectiveOutput.toDirectionJson());
+      if (outputAudio != null) {
+        audio.set("output", outputAudio.toDirectionJson());
       }
     } else {
       if (inputAudioFormat != null) {
@@ -153,16 +157,18 @@ public final class UpdateSessionParams {
       // qwen_audio dialect (2.x qwen-asr parity): language/corpus merge into
       // input_audio_transcription; format/sample_rate ride top-level — skipped when the nested
       // audio node is present to avoid conflicting formats (Python parity).
-      com.fasterxml.jackson.databind.JsonNode existing = session.get("input_audio_transcription");
-      ObjectNode node =
-          existing instanceof ObjectNode
-              ? (ObjectNode) existing
-              : session.putObject("input_audio_transcription");
-      if (transcription.getLanguage() != null) {
-        node.put("language", transcription.getLanguage());
-      }
-      if (transcription.getCorpus() != null) {
-        node.set("corpus", mapper.valueToTree(transcription.getCorpus()));
+      if (!Boolean.FALSE.equals(enableInputAudioTranscription)) {
+        com.fasterxml.jackson.databind.JsonNode existing = session.get("input_audio_transcription");
+        ObjectNode node =
+            existing instanceof ObjectNode
+                ? (ObjectNode) existing
+                : session.putObject("input_audio_transcription");
+        if (transcription.getLanguage() != null) {
+          node.put("language", transcription.getLanguage());
+        }
+        if (transcription.getCorpus() != null) {
+          node.set("corpus", mapper.valueToTree(transcription.getCorpus()));
+        }
       }
       if (!session.has("audio")) {
         if (transcription.getInputAudioFormat() != null) {
@@ -210,17 +216,6 @@ public final class UpdateSessionParams {
 
     public static AudioFormat of(String type, Integer sampleRate, Map<String, Object> parameters) {
       return new AudioFormat(type, sampleRate, parameters);
-    }
-
-    /** Maps a legacy flat format like {@code pcm16} onto the nested shape (pcm + sample rate). */
-    static AudioFormat legacy(String flat) {
-      if ("pcm16".equals(flat)) {
-        return new AudioFormat("pcm", 16000, null);
-      }
-      if ("pcm24".equals(flat)) {
-        return new AudioFormat("pcm", 24000, null);
-      }
-      return new AudioFormat(flat, null, null);
     }
 
     ObjectNode toDirectionJson() {
@@ -370,15 +365,20 @@ public final class UpdateSessionParams {
     }
 
     /**
-     * Legacy flat format (e.g. {@code pcm16}/{@code pcm24}); ignored when {@link #inputAudio} is
-     * set.
+     * Legacy flat format (e.g. {@code pcm16}/{@code pcm24}/{@code wav}), serialized verbatim as
+     * {@code input_audio_format}. Ignored when either {@link #inputAudio} or {@link #outputAudio}
+     * is set (Python parity: the nested {@code audio} node replaces the flat fields entirely).
      */
     public Builder inputAudioFormat(String inputAudioFormat) {
       this.inputAudioFormat = inputAudioFormat;
       return this;
     }
 
-    /** Legacy flat format; ignored when {@link #outputAudio} is set. */
+    /**
+     * Legacy flat format, serialized verbatim as {@code output_audio_format}. Ignored when either
+     * {@link #inputAudio} or {@link #outputAudio} is set (Python parity: the nested {@code audio}
+     * node replaces the flat fields entirely).
+     */
     public Builder outputAudioFormat(String outputAudioFormat) {
       this.outputAudioFormat = outputAudioFormat;
       return this;
