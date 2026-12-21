@@ -24,7 +24,7 @@ Find short calls in [capability recipes](guides/recipes.md), and source code and
 ## Sync and async { #sync-async }
 
 - Use `DashScopeClient` for sync calls. `DashScopeAsyncClient` returns `CompletableFuture<T>` for unary operations and RxJava `Flowable<T>` for streaming. Manage client lifetime with try-with-resources.
-- The async `audio()` accessor supports batch ASR only; duplex WebSocket sessions use the sync client. The audio module is still under development, so check for interface changes when upgrading.
+- The async `audio()` accessor supports batch ASR only; duplex WebSocket sessions use the sync client.
 
 See [async client](guides/async.md).
 

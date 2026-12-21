@@ -24,7 +24,7 @@ DashScope Java SDK 是阿里云百炼的类型化、资源式客户端。主要 
 ## 同步与异步 { #sync-async }
 
 - `DashScopeClient` 用于同步调用；`DashScopeAsyncClient` 的一元接口返回 `CompletableFuture<T>`，流式接口返回 RxJava `Flowable<T>`。用 `try-with-resources` 管理生命周期。
-- 异步 `audio()` 仅支持批量 ASR，双工 WebSocket 会话使用同步客户端。语音模块仍在开发，升级时请留意接口变化。
+- 异步 `audio()` 仅支持批量 ASR，双工 WebSocket 会话使用同步客户端。
 
 见[异步客户端](guides/async.md)。
 

@@ -5,11 +5,6 @@
 `client.tingwu()`。以下代码均改编自可运行的
 [audio 示例](https://github.com/dashscope/dashscope-sdk-java/tree/main/examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio)。
 
-!!! warning "开发中"
-    `client.audio()` 语音模块仍在开发中，接口可能在后续版本中发生变化（与
-    `com.alibaba.dashscope.audio` 包的 Javadoc 说明一致；`client.tingwu()` 不在此列）。
-    升级 SDK 时请留意本页涉及的 API 变更。
-
 !!! note "Qwen Live 是独立接口"
     下文 3.x `realtime()` 示例使用 Omni 或 Qwen-Audio，不是 Qwen Live 协议。
     3.x 制品的专用 `QwenLiveConversation` 仍在 `legacy_2x.audio.live`。
