@@ -12,6 +12,8 @@ public final class PromptCacheOptions {
   private String mode;
   private String ttl;
 
+  private PromptCacheOptions() {} // Jackson instantiator for gateway echoes on StoredResponse
+
   private PromptCacheOptions(Builder b) {
     this.mode = b.mode;
     this.ttl = b.ttl;

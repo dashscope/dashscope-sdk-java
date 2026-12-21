@@ -59,16 +59,32 @@ public final class BatchesAsyncService {
     return files;
   }
 
+  public CompletableFuture<Batch> create(BatchCreateParams params) {
+    return create(params, RequestOptions.NONE);
+  }
+
   public CompletableFuture<Batch> create(BatchCreateParams params, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.create(params, options), executor);
+  }
+
+  public CompletableFuture<Batch> get(String batchId) {
+    return get(batchId, RequestOptions.NONE);
   }
 
   public CompletableFuture<Batch> get(String batchId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.get(batchId, options), executor);
   }
 
+  public CompletableFuture<Batch> cancel(String batchId) {
+    return cancel(batchId, RequestOptions.NONE);
+  }
+
   public CompletableFuture<Batch> cancel(String batchId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.cancel(batchId, options), executor);
+  }
+
+  public CompletableFuture<AsyncCursorPage<Batch>> list(BatchListParams params) {
+    return list(params, RequestOptions.NONE);
   }
 
   public CompletableFuture<AsyncCursorPage<Batch>> list(
@@ -128,20 +144,44 @@ public final class BatchesAsyncService {
     return sync.validateInput(filePath, endpoint);
   }
 
+  public CompletableFuture<FileContent> downloadOutput(String batchId) {
+    return downloadOutput(batchId, RequestOptions.NONE);
+  }
+
   public CompletableFuture<FileContent> downloadOutput(String batchId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.downloadOutput(batchId, options), executor);
+  }
+
+  public CompletableFuture<FileContent> downloadOutput(Batch batch) {
+    return downloadOutput(batch, RequestOptions.NONE);
   }
 
   public CompletableFuture<FileContent> downloadOutput(Batch batch, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.downloadOutput(batch, options), executor);
   }
 
+  public CompletableFuture<FileContent> downloadError(String batchId) {
+    return downloadError(batchId, RequestOptions.NONE);
+  }
+
   public CompletableFuture<FileContent> downloadError(String batchId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.downloadError(batchId, options), executor);
   }
 
+  public CompletableFuture<FileContent> downloadError(Batch batch) {
+    return downloadError(batch, RequestOptions.NONE);
+  }
+
   public CompletableFuture<FileContent> downloadError(Batch batch, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.downloadError(batch, options), executor);
+  }
+
+  public CompletableFuture<Batch> wait(String batchId) {
+    return wait(batchId, BatchesService.DEFAULT_WAIT_TIMEOUT, RequestOptions.NONE);
+  }
+
+  public CompletableFuture<Batch> wait(String batchId, Duration waitTimeout) {
+    return wait(batchId, waitTimeout, RequestOptions.NONE);
   }
 
   public CompletableFuture<Batch> wait(String batchId, RequestOptions options) {
@@ -165,6 +205,18 @@ public final class BatchesAsyncService {
         (waitTimeout == null ? BatchesService.DEFAULT_WAIT_TIMEOUT : waitTimeout).toNanos();
     schedulePoll(id, options, result, System.nanoTime(), budgetNanos, initialPollMs);
     return result;
+  }
+
+  public CompletableFuture<Batch> wait(Batch batch) {
+    return wait(batch, BatchesService.DEFAULT_WAIT_TIMEOUT, RequestOptions.NONE);
+  }
+
+  public CompletableFuture<Batch> wait(Batch batch, Duration waitTimeout) {
+    return wait(batch, waitTimeout, RequestOptions.NONE);
+  }
+
+  public CompletableFuture<Batch> wait(Batch batch, RequestOptions options) {
+    return wait(batch, BatchesService.DEFAULT_WAIT_TIMEOUT, options);
   }
 
   public CompletableFuture<Batch> wait(Batch batch, Duration waitTimeout, RequestOptions options) {

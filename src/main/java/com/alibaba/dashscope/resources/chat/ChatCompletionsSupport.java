@@ -117,6 +117,16 @@ final class ChatCompletionsSupport {
           }
           normalized.add(normalizeChoice((ObjectNode) choice, streaming));
         }
+      } else if (output.get("message") != null && output.get("message").isObject()) {
+        // qwen-deep-research shape: choices/text are null and the answer lives in output.message.
+        // Synthesize a single canonical choice so no content is silently dropped.
+        ObjectNode choice = mapper.createObjectNode();
+        choice.put("index", 0);
+        if (output.hasNonNull("finish_reason")) {
+          choice.set("finish_reason", output.get("finish_reason"));
+        }
+        choice.set("message", output.get("message"));
+        flat.putArray("choices").add(normalizeChoice(choice, streaming));
       } else if (output.hasNonNull("text")) {
         // Legacy result_format=text shape: synthesize a single canonical choice.
         ArrayNode normalized = flat.putArray("choices");

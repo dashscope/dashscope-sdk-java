@@ -23,20 +23,40 @@ public final class BatchFilesAsyncService {
     this.executor = executor;
   }
 
+  public CompletableFuture<BatchFile> upload(BatchFileUploadParams params) {
+    return upload(params, RequestOptions.NONE);
+  }
+
   public CompletableFuture<BatchFile> upload(BatchFileUploadParams params, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.upload(params, options), executor);
+  }
+
+  public CompletableFuture<FileContent> content(String fileId) {
+    return content(fileId, RequestOptions.NONE);
   }
 
   public CompletableFuture<FileContent> content(String fileId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.content(fileId, options), executor);
   }
 
+  public CompletableFuture<BatchFile> get(String fileId) {
+    return get(fileId, RequestOptions.NONE);
+  }
+
   public CompletableFuture<BatchFile> get(String fileId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.get(fileId, options), executor);
   }
 
+  public CompletableFuture<FileDeletion> delete(String fileId) {
+    return delete(fileId, RequestOptions.NONE);
+  }
+
   public CompletableFuture<FileDeletion> delete(String fileId, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.delete(fileId, options), executor);
+  }
+
+  public CompletableFuture<AsyncCursorPage<BatchFile>> list(BatchFileListParams params) {
+    return list(params, RequestOptions.NONE);
   }
 
   public CompletableFuture<AsyncCursorPage<BatchFile>> list(

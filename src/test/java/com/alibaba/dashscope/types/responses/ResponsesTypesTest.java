@@ -4,6 +4,7 @@ package com.alibaba.dashscope.types.responses;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -104,6 +105,20 @@ class ResponsesTypesTest {
     assertEquals("Hello world", r.outputText());
     assertEquals(Long.valueOf(1760000000L), r.getCreatedAt());
     assertEquals("completed", r.getStatus());
+  }
+
+  @Test
+  void reasoningAndPromptCacheOptionsEchoDeserialize() throws Exception {
+    // 网关在 200 响应里回显请求侧配置对象（含 summary:null 与未知字段）
+    String wire =
+        "{\"id\":\"resp_1\",\"status\":\"completed\","
+            + "\"reasoning\":{\"effort\":\"none\",\"summary\":null,\"future_field\":1},"
+            + "\"prompt_cache_options\":{\"mode\":\"explicit\",\"ttl\":\"1h\"}}";
+    StoredResponse r = JsonSupport.mapper().readValue(wire, StoredResponse.class);
+    assertEquals("none", r.getReasoning().getEffort());
+    assertNull(r.getReasoning().getSummary());
+    assertEquals("explicit", r.getPromptCacheOptions().getMode());
+    assertEquals("1h", r.getPromptCacheOptions().getTtl());
   }
 
   @Test

@@ -14,6 +14,8 @@ public final class Reasoning {
   private String effort;
   private String summary;
 
+  private Reasoning() {} // Jackson instantiator for gateway echoes on StoredResponse
+
   private Reasoning(Builder b) {
     this.effort = b.effort;
     this.summary = b.summary;

@@ -70,7 +70,15 @@ public final class HttpTransport implements AutoCloseable {
               .retryOnConnectionFailure(true);
       this.ownsClient = true;
     }
-    builder.readTimeout(config.getTimeout()).callTimeout(config.getTimeout());
+    // Never auto-follow redirects (owned or injected client): a cross-origin 302 from a custom
+    // baseUrl/gateway would forward X-DashScope-WorkSpace and caller custom headers to the
+    // Location target (OkHttp only strips Authorization). 3xx surfaces as an error instead,
+    // matching the management plane.
+    builder
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .readTimeout(config.getTimeout())
+        .callTimeout(config.getTimeout());
     this.client = SdkInterceptors.install(builder, config.getNetworkLoggingLevel()).build();
   }
 
@@ -80,6 +88,8 @@ public final class HttpTransport implements AutoCloseable {
     this.client =
         shared
             .newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .readTimeout(config.getTimeout())
             .callTimeout(config.getTimeout())
             .build();
