@@ -24,7 +24,7 @@ RxJava `Flowable`. **Java 8+** is required at runtime.
 <dependency>
     <groupId>com.alibaba</groupId>
     <artifactId>dashscope-sdk-java</artifactId>
-    <version>3.0.1</version>
+    <version>3.0.2</version>
 </dependency>
 ```
 
@@ -272,7 +272,7 @@ advanced engineering (retry/circuit breaking, caching, local mock debugging), ag
 (tool calling, RAG, AgentStudio), and real-world scenario harnesses.
 
 ```bash
-# Install the SDK from this checkout first (examples resolve version 3.0.1)
+# Install the SDK from this checkout first (examples resolve version 3.0.2)
 mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
@@ -525,7 +525,7 @@ public class Main {
     questions.put("severity", DecisionQuestion.score("这个问题有多严重？", levels));
 
     DecisionModelParam param = DecisionModelParam.builder()
-        .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+        .model(DecisionModelParam.Models.DECISION_MODEL)
         .state(state)
         .questions(questions)
         .build();

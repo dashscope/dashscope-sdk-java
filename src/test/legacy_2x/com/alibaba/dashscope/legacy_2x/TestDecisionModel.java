@@ -40,7 +40,7 @@ public class TestDecisionModel {
   /** The success response from the decision model api document. */
   private static final String DOC_RESPONSE_BODY =
       "{\n"
-          + "  \"model\": \"decision-model-preview\",\n"
+          + "  \"model\": \"decision-model\",\n"
           + "  \"request_id\": \"7b986c65-b223-9341-b5f0-b988e27ecaac\",\n"
           + "  \"answers\": {\n"
           + "    \"department\": {\n"
@@ -81,7 +81,7 @@ public class TestDecisionModel {
     questions.put("severity", DecisionQuestion.score("这个问题有多严重？", levels));
 
     return DecisionModelParam.builder()
-        .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+        .model(DecisionModelParam.Models.DECISION_MODEL)
         .state(state)
         .questions(questions)
         .build();
@@ -90,7 +90,7 @@ public class TestDecisionModel {
   @Test
   public void testHttpBody() {
     JsonObject body = buildDocParam().getHttpBody();
-    assertEquals("decision-model-preview", body.get("model").getAsString());
+    assertEquals("decision-model", body.get("model").getAsString());
     assertEquals("T-1001", body.getAsJsonObject("state").get("ticket_id").getAsString());
 
     JsonObject questions = body.getAsJsonObject("questions");
@@ -111,6 +111,18 @@ public class TestDecisionModel {
     assertEquals("轻微问题，不影响功能", severity.getAsJsonArray("criteria").get(0).getAsString());
   }
 
+  @Test
+  public void testDeprecatedPreviewModelAlias() {
+    DecisionModelParam param =
+        DecisionModelParam.builder()
+            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .state("state")
+            .questions(Collections.singletonMap("q", DecisionQuestion.noul("ok?")))
+            .build();
+
+    assertEquals("decision-model", param.getHttpBody().get("model").getAsString());
+  }
+
   /** Doc example B: state is a bare String, not an object. */
   @Test
   public void testHttpBodyWithStringState() {
@@ -118,7 +130,7 @@ public class TestDecisionModel {
     questions.put("refund", DecisionQuestion.noul("是否在索要退款？"));
     DecisionModelParam param =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state("这段评论是否在索要退款？")
             .questions(questions)
             .build();
@@ -134,7 +146,7 @@ public class TestDecisionModel {
     questions.put("q", DecisionQuestion.noul("ok?"));
     DecisionModelParam param =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state(Arrays.asList("turn-1", "turn-2"))
             .questions(questions)
             .build();
@@ -151,7 +163,7 @@ public class TestDecisionModel {
     questions.put("refund", q);
     DecisionModelParam param =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state("...")
             .questions(questions)
             .build();
@@ -175,21 +187,21 @@ public class TestDecisionModel {
         NullPointerException.class,
         () ->
             DecisionModelParam.builder()
-                .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+                .model(DecisionModelParam.Models.DECISION_MODEL)
                 .questions(oneQuestion)
                 .build());
     assertThrows(
         NullPointerException.class,
         () ->
             DecisionModelParam.builder()
-                .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+                .model(DecisionModelParam.Models.DECISION_MODEL)
                 .state(new HashMap<>())
                 .build());
 
     // empty questions passes the builder but fails validate().
     DecisionModelParam noQuestions =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state(new HashMap<>())
             .questions(new HashMap<>())
             .build();
@@ -199,7 +211,7 @@ public class TestDecisionModel {
     badType.put("q1", DecisionQuestion.builder().type("bad").instructions("test").build());
     DecisionModelParam badTypeParam =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state(new HashMap<>())
             .questions(badType)
             .build();
@@ -209,7 +221,7 @@ public class TestDecisionModel {
     noCriteria.put("q1", DecisionQuestion.builder().type("choice").instructions("test").build());
     DecisionModelParam noCriteriaParam =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state(new HashMap<>())
             .questions(noCriteria)
             .build();
@@ -228,7 +240,7 @@ public class TestDecisionModel {
     questions.put("q", DecisionQuestion.choice("pick", tooMany));
     DecisionModelParam param =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state("x")
             .questions(questions)
             .build();
@@ -241,7 +253,7 @@ public class TestDecisionModel {
     tooFew.put("q", DecisionQuestion.score("rate", Collections.singletonList("only-one")));
     DecisionModelParam tooFewParam =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state("x")
             .questions(tooFew)
             .build();
@@ -255,7 +267,7 @@ public class TestDecisionModel {
     manyQs.put("q", DecisionQuestion.score("rate", tooMany));
     DecisionModelParam tooManyParam =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state("x")
             .questions(manyQs)
             .build();
@@ -274,7 +286,7 @@ public class TestDecisionModel {
         DecisionQuestion.builder().type("score").instructions("rate").criteria(wrongShape).build());
     DecisionModelParam param =
         DecisionModelParam.builder()
-            .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+            .model(DecisionModelParam.Models.DECISION_MODEL)
             .state("x")
             .questions(qs)
             .build();
@@ -287,7 +299,7 @@ public class TestDecisionModel {
     Map<String, DecisionQuestion> qs = new HashMap<>();
     qs.put("q", DecisionQuestion.noul(null));
     DecisionModelParam.builder()
-        .model(DecisionModelParam.Models.DECISION_MODEL_PREVIEW)
+        .model(DecisionModelParam.Models.DECISION_MODEL)
         .state("x")
         .questions(qs)
         .build()
@@ -306,7 +318,7 @@ public class TestDecisionModel {
         new DashScopeResult().fromResponse(Protocol.HTTP, response, true);
 
     DecisionModelResult result = DecisionModelResult.fromDashScopeResult(dashScopeResult);
-    assertEquals("decision-model-preview", result.getModel());
+    assertEquals("decision-model", result.getModel());
     assertEquals("7b986c65-b223-9341-b5f0-b988e27ecaac", result.getRequestId());
     assertEquals(125, result.getUsage().getInputTokens());
     assertEquals(52.9, result.getLatencyMs(), 1e-6);
@@ -395,7 +407,7 @@ public class TestDecisionModel {
       DecisionModelResult result = decisionModel.call(param);
 
       // response parsing
-      assertEquals("decision-model-preview", result.getModel());
+      assertEquals("decision-model", result.getModel());
       assertEquals("7b986c65-b223-9341-b5f0-b988e27ecaac", result.getRequestId());
       assertEquals(125, result.getUsage().getInputTokens());
       assertEquals(52.9, result.getLatencyMs(), 1e-6);
@@ -412,7 +424,7 @@ public class TestDecisionModel {
       assertEquals(
           "java-sdk/" + Version.version + "/decision", request.getHeader("x-dashscope-sdk-client"));
       JsonObject body = JsonUtils.parse(request.getBody().readUtf8());
-      assertEquals("decision-model-preview", body.get("model").getAsString());
+      assertEquals("decision-model", body.get("model").getAsString());
       assertEquals("T-1001", body.getAsJsonObject("state").get("ticket_id").getAsString());
       assertEquals(3, body.getAsJsonObject("questions").size());
       assertEquals(

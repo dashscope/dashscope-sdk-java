@@ -125,6 +125,27 @@ and exposes `lastSequence()` and `completion()`. `listInstances` / `listSessions
     --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/SandboxAgentChat.java"
     ```
 
+### Attach to an existing Harness sandbox
+
+Copy the ID (`sbx-...`) of a running DeepSeek Harness or OpenClaw sandbox from the console
+and set `DASHSCOPE_SANDBOX_ID` to that value. When you specify `sandboxId`, the platform
+infers the Harness from the sandbox template. The SDK omits the type and image name
+selected by `image(...)`.
+
+**Releasing the Agent also releases the original sandbox.** To keep the sandbox running,
+avoid calling `agent.release()` or `client.agents().release(agent.id())`.
+
+```java
+AgentHandle agent = client.agents().launch(
+    LaunchRequest.image(OfficialImage.OPENCLAW)
+        .sandboxId(System.getenv("DASHSCOPE_SANDBOX_ID"))
+        .build(),
+    Duration.ofMinutes(8));
+TurnResult reply = agent.defaultSession()
+    .submit("Calculate 7 times 8 and return only the result.").awaitResult(Duration.ofMinutes(3));
+System.out.println(reply.text());
+```
+
 ## Template files
 
 `templateFiles().upload(path)` posts multipart form data; `checking` is a normal initial

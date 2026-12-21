@@ -4,6 +4,7 @@ package com.alibaba.dashscope.applications.agentstudio.resource;
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioConstants;
 import com.alibaba.dashscope.applications.agentstudio.message.Message;
+import com.alibaba.dashscope.applications.agentstudio.model.DeliveryMode;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.SessionEventSendParam;
@@ -39,7 +40,11 @@ public final class SessionEvents implements Closeable {
   }
 
   public JsonObject send(String sessionId, List<JsonObject> events) {
-    return AsyncHelper.joinAndUnwrap(sendAsync(sessionId, events));
+    return send(sessionId, events, null);
+  }
+
+  public JsonObject send(String sessionId, List<JsonObject> events, DeliveryMode delivery) {
+    return AsyncHelper.joinAndUnwrap(sendAsync(sessionId, events, delivery));
   }
 
   public CursorPage<Message> list(String sessionId, SessionEventListParam param) {
@@ -47,6 +52,11 @@ public final class SessionEvents implements Closeable {
   }
 
   public CompletableFuture<JsonObject> sendAsync(String sessionId, List<JsonObject> events) {
+    return sendAsync(sessionId, events, null);
+  }
+
+  public CompletableFuture<JsonObject> sendAsync(
+      String sessionId, List<JsonObject> events, DeliveryMode delivery) {
     if (sessionId == null || sessionId.isEmpty()) {
       return AsyncHelper.failedFuture(new IllegalArgumentException("sessionId is required!"));
     }
@@ -54,7 +64,8 @@ public final class SessionEvents implements Closeable {
       return AsyncHelper.failedFuture(
           new IllegalArgumentException("events must contain at least 1 entry"));
     }
-    SessionEventSendParam param = SessionEventSendParam.builder().input(events).build();
+    SessionEventSendParam param =
+        SessionEventSendParam.builder().input(events).delivery(delivery).build();
     return AgentStudioHttp.post(transport, String.format("sessions/%s/events", sessionId), param)
         .thenApply(env -> AgentStudioJson.fromEnvelope(env, JsonObject.class));
   }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.errors.BadRequestException;
+import com.alibaba.dashscope.legacy_2x.decision.DecisionModelParam;
 import com.alibaba.dashscope.types.decision.DecisionAnswer;
 import com.alibaba.dashscope.types.decision.DecisionCreateParams;
 import com.alibaba.dashscope.types.decision.DecisionQuestion;
@@ -86,7 +87,7 @@ class DecisionMockTest {
     questions.put(
         "severity", DecisionQuestion.score("How severe?", Arrays.asList("low", "mid", "high")));
     return DecisionCreateParams.builder()
-        .model("decision-model-preview")
+        .model(DecisionModelParam.Models.DECISION_MODEL)
         .state(Collections.singletonMap("ticket_id", "T-1001"))
         .questions(questions)
         .build();
@@ -96,7 +97,7 @@ class DecisionMockTest {
   void createHappyPathMixedQuestions() throws Exception {
     server.enqueue(
         okJson(
-            "{\"model\":\"decision-model-preview\",\"answers\":{"
+            "{\"model\":\"decision-model\",\"answers\":{"
                 + "\"department\":{\"type\":\"choice\",\"choice\":\"technical\","
                 + "\"confidence\":0.87,\"probabilities\":{\"billing\":0.13,\"technical\":0.87}},"
                 + "\"escalate\":{\"type\":\"noul\",\"noul\":0.05},"
@@ -109,7 +110,7 @@ class DecisionMockTest {
     DecisionResult result = client.decision().create(sampleParams());
 
     assertFalse(result.isError());
-    assertEquals("decision-model-preview", result.getModel());
+    assertEquals("decision-model", result.getModel());
     assertEquals(3, result.getAnswers().size());
     DecisionAnswer department = result.getAnswers().get("department");
     assertEquals("choice", department.getType());
@@ -130,7 +131,7 @@ class DecisionMockTest {
     assertEquals("POST", request.getMethod());
     assertEquals("Bearer test-key", request.getHeader("Authorization"));
     JsonNode body = bodyOf(request);
-    assertEquals("decision-model-preview", body.get("model").asText());
+    assertEquals("decision-model", body.get("model").asText());
     assertEquals("T-1001", body.get("state").get("ticket_id").asText());
     JsonNode questions = body.get("questions");
     assertEquals("choice", questions.get("department").get("type").asText());
@@ -165,7 +166,7 @@ class DecisionMockTest {
         .decision()
         .create(
             DecisionCreateParams.builder()
-                .model("decision-model-preview")
+                .model(DecisionModelParam.Models.DECISION_MODEL)
                 .state("这是一段自由文本")
                 .questions(
                     Collections.singletonMap("ok", DecisionQuestion.noul("Is this acceptable?")))
@@ -185,7 +186,7 @@ class DecisionMockTest {
         .decision()
         .create(
             DecisionCreateParams.builder()
-                .model("decision-model-preview")
+                .model(DecisionModelParam.Models.DECISION_MODEL)
                 .state("s")
                 .questions(Collections.singletonMap("q", DecisionQuestion.raw(wire)))
                 .build());
@@ -293,7 +294,7 @@ class DecisionMockTest {
   void asyncCreateCompletes() throws Exception {
     server.enqueue(
         okJson(
-            "{\"model\":\"decision-model-preview\",\"answers\":{\"ok\":{\"type\":\"noul\","
+            "{\"model\":\"decision-model\",\"answers\":{\"ok\":{\"type\":\"noul\","
                 + "\"noul\":0.9}},\"request_id\":\"req-async\"}"));
     try (DashScopeAsyncClient async =
         DashScopeAsyncClient.builder()
@@ -306,7 +307,7 @@ class DecisionMockTest {
               .decision()
               .create(
                   DecisionCreateParams.builder()
-                      .model("decision-model-preview")
+                      .model(DecisionModelParam.Models.DECISION_MODEL)
                       .state("s")
                       .questions(questionsOk())
                       .build())

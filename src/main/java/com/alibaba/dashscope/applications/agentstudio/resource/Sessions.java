@@ -19,6 +19,7 @@ public final class Sessions {
   private final SessionEvents events;
   private final SessionResources resources;
   private final SessionThreads threads;
+  private final SessionInbox inbox;
 
   public Sessions(String baseUrl, ConnectionOptions connectionOptions, String apiKey) {
     this(
@@ -36,6 +37,7 @@ public final class Sessions {
     this.events = new SessionEvents(transport, defaultStreamRoot);
     this.resources = new SessionResources(transport);
     this.threads = new SessionThreads(transport);
+    this.inbox = new SessionInbox(transport);
   }
 
   public SessionEvents events() {
@@ -48,6 +50,10 @@ public final class Sessions {
 
   public SessionThreads threads() {
     return threads;
+  }
+
+  public SessionInbox inbox() {
+    return inbox;
   }
 
   public Session create(SessionCreateParam param) {

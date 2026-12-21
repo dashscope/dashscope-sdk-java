@@ -6,6 +6,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.ApiConnectionException;
 import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.examples.ExampleSupport;
+import com.alibaba.dashscope.legacy_2x.decision.DecisionModelParam;
 import com.alibaba.dashscope.types.common.Usage;
 import com.alibaba.dashscope.types.decision.DecisionAnswer;
 import com.alibaba.dashscope.types.decision.DecisionCreateParams;
@@ -30,7 +31,7 @@ import java.util.Set;
  * ticket system needs <i>around</i> that call:
  *
  * <ol>
- *   <li><b>One decision round per ticket</b> — the decision model ({@code decision-model-preview})
+ *   <li><b>One decision round per ticket</b> — the decision model ({@code decision-model})
  *       answers a batch of typed questions about the ticket in a single forward pass: which team
  *       owns it ({@code choice}), whether to page the on-call engineer ({@code noul}) and how
  *       severe it is ({@code score}). No text is generated, so latency and cost stay flat per
@@ -59,7 +60,8 @@ import java.util.Set;
 public final class TicketTriageHarness {
 
   // ---- configuration (override via env) ----
-  private static final String DECISION_MODEL = envOr("DASHSCOPE_MODEL", "decision-model-preview");
+  private static final String DECISION_MODEL =
+      envOr("DASHSCOPE_MODEL", DecisionModelParam.Models.DECISION_MODEL);
   private static final boolean LIVE = "1".equals(System.getenv("TRIAGE_HARNESS_LIVE"));
 
   // Policy thresholds: business decisions owned by the harness, not by the model. Tune them from

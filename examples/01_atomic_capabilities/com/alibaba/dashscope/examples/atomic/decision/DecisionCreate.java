@@ -3,6 +3,7 @@ package com.alibaba.dashscope.examples.atomic.decision;
 
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.examples.ExampleSupport;
+import com.alibaba.dashscope.legacy_2x.decision.DecisionModelParam;
 import com.alibaba.dashscope.types.decision.DecisionAnswer;
 import com.alibaba.dashscope.types.decision.DecisionCreateParams;
 import com.alibaba.dashscope.types.decision.DecisionQuestion;
@@ -22,7 +23,8 @@ import java.util.Map;
 public final class DecisionCreate {
 
   public static void main(String[] args) throws Exception {
-    String model = System.getenv().getOrDefault("DASHSCOPE_MODEL", "decision-model-preview");
+    String model =
+        System.getenv().getOrDefault("DASHSCOPE_MODEL", DecisionModelParam.Models.DECISION_MODEL);
 
     // The business state under decision: free text, a dialogue, or a structured object like
     // this support ticket.

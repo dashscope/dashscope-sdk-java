@@ -14,7 +14,10 @@ public final class LaunchRequest {
 
   private LaunchRequest(Builder builder) {
     fields = builder.fields.deepCopy();
-    if (builder.catalogImageName != null
+    if (fields.has("sandbox_id")) {
+      // The platform derives the Harness type from the sandbox's template.
+      fields.remove("harness_type");
+    } else if (builder.catalogImageName != null
         && !fields.has("template_id")
         && !fields.has("image_name")) {
       fields.put("image_name", builder.catalogImageName);
@@ -68,6 +71,16 @@ public final class LaunchRequest {
     /** Optional exact catalog image reference, including its version tag or digest. */
     public Builder imageUrl(String value) {
       fields.put("image_url", PlatformHttp.required(value, "imageUrl"));
+      return this;
+    }
+
+    /**
+     * Attaches the Agent to an existing Harness sandbox instead of creating a new one. The
+     * sandbox's template decides the Harness type, and the runtime budget then governs its
+     * lifetime; the Harness and image chosen by the factory are not sent.
+     */
+    public Builder sandboxId(String value) {
+      fields.put("sandbox_id", PlatformHttp.required(value, "sandboxId"));
       return this;
     }
 
@@ -136,6 +149,16 @@ public final class LaunchRequest {
     }
 
     public LaunchRequest build() {
+      if (fields.has("sandbox_id")
+          && (fields.has("template_id")
+              || fields.has("image_name")
+              || fields.has("image_url")
+              || fields.has("template_name")
+              || fields.has("compute"))) {
+        throw new IllegalArgumentException(
+            "sandboxId cannot be combined with templateId, imageName, imageUrl, templateName or"
+                + " compute");
+      }
       if (fields.has("template_id")
           && (fields.has("image_name")
               || fields.has("image_url")
