@@ -57,14 +57,15 @@ mvn -f examples/pom.xml clean test
 >
 > 格式门禁独立保留：`lint.sh` 与 `linter.yml` 的过滤器 `./*/src/.*java` 会命中
 > `examples/src/test/java/` 下的 3 个文件（`ExamplesDryRunTest`、`DryRunDispatcher`、`MockWs`），
-> 它们必须符合 google-java-format（100 列上限）；其余 121 个文件（四层活动示例 55 个文件，含
-> 53 个可运行示例与 2 个公共支撑类 `ExampleSupport`/`AudioCommon`，另加 66 个封存的
+> 它们必须符合 google-java-format（100 列上限）；其余 125 个文件（四层活动示例 59 个文件，含
+> 57 个可运行示例与 2 个公共支撑类 `ExampleSupport`/`AudioCommon`，另加 66 个封存的
 > `legacy_2x/`，后者不参与编译）不在该门禁范围内。
 
 `ExamplesDryRunTest` 用 MockWebServer 扮演全部 HTTP/SSE/WebSocket 端点，把每个示例的
 `main` 在子 JVM 里真实跑通（apiKey/baseUrl/wsBaseUrl 经 `-D` 指向 mock），断言退出码为 0。
-三个例外需要真实环境，不在干跑内：`AsrMicrophoneRecognize`（麦克风硬件）、
-`AsrJobsTranscribe`（强制 https:// 结果下载地址）、`SandboxWebUiOpen`（Node和原生Sandbox UI，等待/清理分支单独测试）。`TokenizationLocalCount` 离线运行，干跑用
+Job 与语音流程使用本地 fixture（含 HTTPS 转写下载与测试专用 Java Sound 提供器），
+`AsrJobsTranscribe` 与 `AsrMicrophoneRecognize` 无需真实网络或硬件。`SandboxWebUiOpen`
+需要 Node 和真实 Sandbox，等待/清理行为单独测试。`TokenizationLocalCount` 离线运行，干跑用
 合成词表经 `DASHSCOPE_QWEN_VOCAB` 注入，不触发 ModelScope 下载。
 五个 CMaaS 示例不使用此干跑后端：该后端不实现密钥协商。根工程的 `CmaasExamplesTest`
 验证强类型调用、ProtocolProxy、Interceptor 和本地网关（含 SSE）；`CmaasEngineTest`
@@ -95,19 +96,23 @@ mvn -f examples/pom.xml clean test
 
 | 能力 | 类 | API 路径 | 运行参数 |
 |---|---|---|---|
-| WebSocket 双工识别 | `AsrWebsocketRecognize` | `client.audio().asr().recognize` | `<speech.wav> [model]`（16 kHz 单声道 16-bit） |
-| HTTP 录音文件识别（Job） | `AsrJobsTranscribe` | `jobs().create("/services/audio/asr/transcription") + jobs().wait` | `--url <https> …` 或 `--task-id <id>` |
-| REST 流式识别（SSE） | `AsrHttpStreamRecognize` | `client.multimodal().chat().createStreaming` | `--file <wav>` 或 `--url <https>` |
-| 麦克风实时识别 | `AsrMicrophoneRecognize` | `client.audio().asr().recognize` | `[--seconds 5] [--recording x.wav]` |
-| HTTP 一次性合成 | `TtsHttpSynthesize` | `client.audio().tts().http().synthesize` | `<text> <out.wav> [--no-play]` |
-| HTTP 流式合成 | `TtsHttpStreamSynthesize` | `client.audio().tts().http().stream` | `<text> <out.wav> [--no-play]` |
-| WebSocket 流式合成 | `TtsWebsocketConnect` | `client.audio().tts().connect`（`--prompt` 时叠加 `chat().completions().createStreaming`） | `--text t…` / `--text-file f` / `--prompt p` + `--output o.wav` |
-| 声音复刻管理 | `VoiceCloneManage` | `client.audio().voices().create/get/list/delete` | `create --url <https>` / `get` / `list` / `delete --yes` |
-| 听悟离线任务 | `TingWuJobsCreate` | `client.tingwu().jobs().create/wait` | `--url <file url>` |
-| 单连接五任务复用 | `AudioConnectionReuse` | `client.wsConnection()` + `recognize`/`tts().connect(connection=)` | `asr <wav> --output-dir <新目录>` 或 `tts --output-dir <新目录>` |
-| Omni 单轮语音对话 | `RealtimeOmniDialog` | `client.audio().realtime().connect`（commit + createResponse） | `--wav in.wav --output o.wav [--no-play]` |
+| WebSocket 双工识别 | `AsrWebsocketRecognize` | `client.audio().asr().createSession` | `<input.wav> [output.txt]`（16 kHz 单声道 16-bit） |
+| HTTP 短音频识别 | `AsrHttpRecognize` | `client.audio().asr().recognize` | `<input.wav> [output.txt]` |
+| HTTP 流式识别（SSE） | `AsrHttpStreamRecognize` | `client.audio().asr().recognizeStream` | `<input.wav> [output.txt]` |
+| HTTP 录音文件识别（Job） | `AsrJobsTranscribe` | `client.audio().asr().transcribe`（jobs create + wait） | `<https-audio-url> [output.txt]` |
+| 麦克风实时识别 | `AsrMicrophoneRecognize` | `client.audio().asr().createSession` | `[--seconds 5] [--output mic.txt] [--recording take.wav]` |
+| HTTP 一次性合成 | `TtsHttpSynthesize` | `client.audio().tts().synthesize` | `<text> <out.wav> [--no-play]` |
+| HTTP 流式合成 | `TtsHttpStreamSynthesize` | `client.audio().tts().stream` | `<text> <out.wav> [--no-play]` |
+| WebSocket 流式合成 | `TtsWebsocketConnect` | `client.audio().tts().createSession` | `<text> <output.wav> [--no-play]` |
+| 声音复刻管理 | `VoiceCloneManage` | `client.audio().voices().create/get` | `<https-reference-audio-url> [voice.json]` |
+| 听悟离线任务 | `TingWuJobsCreate` | `client.tingwu().jobs().create/wait` | `<https-url> <app-id> [result.json]` |
+| 顺序 TTS 会话池化复用 | `AudioConnectionReuse` | `client.audio().tts().createSession`（5 个顺序会话） | `<text> <新目录>` |
+| 顺序 ASR 会话池化复用 | `AsrConnectionReuse` | `client.audio().asr().createSession`（3 个顺序会话） | `<input.wav> <新目录>` |
+| 顺序 TTS 会话池化复用 | `TtsConnectionReuse` | `client.audio().tts().createSession`（3 个顺序会话） | `<text> <新目录>` |
+| Qwen Live 委托对话 | `QwenLiveDialog` | `client.audio().live().connect`（双工 VAD + Responses 委托） | `input.wav output.wav [--no-play]` |
+| Omni 单轮语音对话 | `RealtimeOmniDialog` | `client.audio().realtime().connect`（commit + createResponse） | `input.wav output.wav [--no-play]` |
 | Qwen-Audio 语音对话 | `RealtimeQwenAudioDialog` | 同上（flat 音频格式参数） | 同上 |
-| 实时语音翻译 | `RealtimeTranslation` | 同上（server VAD + endSession） | `--wav in.wav --language en --output o.wav` |
+| 实时语音翻译 | `RealtimeTranslation` | 同上（server VAD + endSession） | `input.wav output.wav [--no-play]` |
 
 ## 02 工程化（`engineering.` 前缀从略）
 
