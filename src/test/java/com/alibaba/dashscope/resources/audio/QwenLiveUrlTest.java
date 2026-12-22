@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.alibaba.dashscope.DashScopeClient;
+import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.types.audio.QwenLiveParams;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,12 @@ import org.junitpioneer.jupiter.SetEnvironmentVariable;
 @SetEnvironmentVariable(key = "DASHSCOPE_CONFIG", value = "/nonexistent/dashscope-config.toml")
 class QwenLiveUrlTest {
   private static String sessionUrl(DashScopeClient client, QwenLiveParams params) throws Exception {
-    try (QwenLiveSession session = client.audio().live().createSession(params)) {
+    return sessionUrl(client, params, RequestOptions.NONE);
+  }
+
+  private static String sessionUrl(
+      DashScopeClient client, QwenLiveParams params, RequestOptions options) throws Exception {
+    try (QwenLiveSession session = client.audio().live().createSession(params, options)) {
       Field field = QwenLiveSession.class.getDeclaredField("url");
       field.setAccessible(true);
       return (String) field.get(session);
@@ -115,6 +121,65 @@ class QwenLiveUrlTest {
           "wss://ws-p.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-live",
           sessionUrl(
               client, QwenLiveParams.builder().model("qwen-live").workspaceId("ws-p").build()));
+    }
+  }
+
+  @Test
+  void paramsWorkspaceOverridesClientWorkspace() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder().apiKey("sk-test").workspace("client-ws").build()) {
+      assertEquals(
+          "wss://params-ws.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-live",
+          sessionUrl(
+              client,
+              QwenLiveParams.builder().model("qwen-live").workspaceId("params-ws").build()));
+    }
+  }
+
+  @Test
+  void requestWorkspaceOverridesClientWorkspace() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder().apiKey("sk-test").workspace("client-ws").build()) {
+      assertEquals(
+          "wss://request-ws.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-live",
+          sessionUrl(
+              client,
+              QwenLiveParams.builder().model("qwen-live").build(),
+              RequestOptions.builder().workspace("request-ws").build()));
+    }
+  }
+
+  @Test
+  void paramsWorkspaceOverridesRequestWorkspaceAndKeepsRegion() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder()
+            .apiKey("sk-test")
+            .workspace("client-ws")
+            .region("ap-southeast-1")
+            .build()) {
+      assertEquals(
+          "wss://params-ws.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-live",
+          sessionUrl(
+              client,
+              QwenLiveParams.builder().model("qwen-live").workspaceId("params-ws").build(),
+              RequestOptions.builder().workspace("request-ws").build()));
+    }
+  }
+
+  @Test
+  void workspaceOverridesDoNotRewriteExplicitWsBaseUrl() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder()
+            .apiKey("sk-test")
+            .workspace("client-ws")
+            .wsBaseUrl("wss://proxy.example.com/custom-live")
+            .build()) {
+      assertEquals(
+          "wss://proxy.example.com/custom-live?model=qwen-live",
+          sessionUrl(
+              client,
+              QwenLiveParams.builder().model("qwen-live").workspaceId("params-ws").build(),
+              RequestOptions.builder().workspace("request-ws").build()));
     }
   }
 

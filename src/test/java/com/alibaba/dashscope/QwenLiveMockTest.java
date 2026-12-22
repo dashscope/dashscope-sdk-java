@@ -50,6 +50,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -1379,6 +1380,109 @@ class QwenLiveMockTest {
                                 .build())
                         .build())
                 .build());
+  }
+
+  @Test
+  void sessionClosedEndsPullStreamDespiteShortReceiveTimeout() throws Exception {
+    LiveServerSocket socket = enqueueUpgrade();
+    try (DashScopeClient shortTimeoutClient =
+            DashScopeClient.builder().apiKey("test-key").timeout(Duration.ofMillis(100)).build();
+        QwenLiveSession session =
+            shortTimeoutClient
+                .audio()
+                .live()
+                .connect(QwenLiveParams.builder().url(server.url("/live").toString()).build())) {
+      socket.awaitOpen();
+      socket.send("{\"type\":\"session.closed\",\"reason\":\"idle\"}");
+      Iterator<JsonNode> events = session.events().iterator();
+      assertEquals("session.closed", events.next().path("type").asText());
+      assertTrue(session.isClosed());
+      assertTrue(session.awaitClosed(Duration.ZERO));
+      assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(events.hasNext()));
+    }
+  }
+
+  @Test
+  void sessionClosedCompletesListenerDespiteShortReceiveTimeout() throws Exception {
+    LiveServerSocket socket = enqueueUpgrade();
+    try (DashScopeClient shortTimeoutClient =
+            DashScopeClient.builder().apiKey("test-key").timeout(Duration.ofMillis(100)).build();
+        QwenLiveSession session =
+            shortTimeoutClient
+                .audio()
+                .live()
+                .createSession(
+                    QwenLiveParams.builder().url(server.url("/live").toString()).build())) {
+      List<String> types = Collections.synchronizedList(new ArrayList<>());
+      AtomicReference<Throwable> failure = new AtomicReference<>();
+      AtomicInteger completions = new AtomicInteger();
+      CountDownLatch finished = new CountDownLatch(1);
+      session.setListener(
+          new QwenLiveListener() {
+            @Override
+            public void onEvent(QwenLiveEvent event) {
+              types.add(event.getWireType());
+            }
+
+            @Override
+            public void onComplete() {
+              completions.incrementAndGet();
+              finished.countDown();
+            }
+
+            @Override
+            public void onError(Throwable error) {
+              failure.set(error);
+              finished.countDown();
+            }
+          });
+      session.connect();
+      socket.awaitOpen();
+      socket.send("{\"type\":\"session.closed\",\"reason\":\"idle\"}");
+      assertTrue(finished.await(2, TimeUnit.SECONDS), "listener did not finish");
+      assertTrue(session.awaitCompletion(Duration.ofSeconds(2)));
+      assertNull(failure.get());
+      assertEquals(1, completions.get());
+      assertEquals(Collections.singletonList("session.closed"), types);
+    }
+  }
+
+  @Test
+  void duplicateSessionClosedDoesNotExtendDrainGrace() throws Exception {
+    LiveServerSocket socket = enqueueUpgrade();
+    ScheduledExecutorService duplicates = Executors.newSingleThreadScheduledExecutor();
+    try (QwenLiveSession session = connect(socket)) {
+      WebSocketListener inbound = listener(session);
+      WebSocket ws = clientSocket(session);
+      inbound.onMessage(ws, "{\"type\":\"session.closed\",\"reason\":\"idle\"}");
+      Iterator<JsonNode> events = session.events().iterator();
+      assertEquals("session.closed", events.next().path("type").asText());
+      duplicates.scheduleAtFixedRate(
+          () -> inbound.onMessage(ws, "{\"type\":\"session.closed\",\"reason\":\"duplicate\"}"),
+          0,
+          25,
+          TimeUnit.MILLISECONDS);
+      assertTimeoutPreemptively(Duration.ofSeconds(1), () -> assertFalse(events.hasNext()));
+    } finally {
+      duplicates.shutdownNow();
+    }
+  }
+
+  @Test
+  void receiveStillTimesOutBeforeSessionClosed() throws Exception {
+    LiveServerSocket socket = enqueueUpgrade();
+    try (DashScopeClient shortTimeoutClient =
+            DashScopeClient.builder().apiKey("test-key").timeout(Duration.ofMillis(100)).build();
+        QwenLiveSession session =
+            shortTimeoutClient
+                .audio()
+                .live()
+                .connect(QwenLiveParams.builder().url(server.url("/live").toString()).build())) {
+      socket.awaitOpen();
+      Iterator<JsonNode> events = session.events().iterator();
+      assertThrows(ApiTimeoutException.class, events::hasNext);
+      assertFalse(session.isClosed());
+    }
   }
 
   @Test

@@ -69,9 +69,7 @@ public final class QwenLiveService {
       return resolveUrl(transport.config().getWsBaseUrl(), null, workspaceId, params.getModel());
     }
     String wsBase;
-    if (!isBlank(transport.config().getWorkspace())) {
-      wsBase = transport.config().getWsBaseUrl();
-    } else if (!isBlank(workspaceId)) {
+    if (!isBlank(workspaceId)) {
       wsBase =
           String.format(
               "wss://%s.%s.maas.aliyuncs.com/api-ws/v1/inference",

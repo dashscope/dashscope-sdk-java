@@ -551,9 +551,9 @@ public final class QwenLiveSession implements AutoCloseable {
             terminal = true;
             return null;
           }
-          awaitInbound(Math.min(deadline, completionDrainDeadlineNanos));
+          awaitInbound(completionDrainDeadlineNanos, false);
         } else {
-          awaitInbound(deadline);
+          awaitInbound(deadline, true);
         }
       }
     }
@@ -841,15 +841,20 @@ public final class QwenLiveSession implements AutoCloseable {
       sessionId = event.path("session").path("id").asText(null);
     } else if (EVENT_SESSION_CLOSED.equals(type)) {
       closeReason = event.path("reason").asText(null);
+      if (!sessionClosed) {
+        completionDrainDeadlineNanos = System.nanoTime() + COMPLETION_DRAIN_GRACE_NANOS;
+      }
       sessionClosed = true;
-      completionDrainDeadlineNanos = System.nanoTime() + COMPLETION_DRAIN_GRACE_NANOS;
     }
   }
 
-  private void awaitInbound(long deadline) {
+  private void awaitInbound(long deadline, boolean failOnTimeout) {
     long remaining = deadline - System.nanoTime();
     if (remaining <= 0) {
-      throw Errors.timeout(SdkErrorCode.SDK_TIMEOUT, "waiting for Qwen Live event", null);
+      if (failOnTimeout) {
+        throw Errors.timeout(SdkErrorCode.SDK_TIMEOUT, "waiting for Qwen Live event", null);
+      }
+      return;
     }
     try {
       TimeUnit.NANOSECONDS.timedWait(pumpLock, remaining);
