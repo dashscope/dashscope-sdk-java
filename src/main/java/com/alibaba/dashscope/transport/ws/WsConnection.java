@@ -257,6 +257,10 @@ public final class WsConnection implements AutoCloseable {
     if (!isHealthy()) throw illegalState("connection terminated during handshake");
   }
 
+  RuntimeException getOpenFailure() {
+    return openFailure;
+  }
+
   /** Conservative physical health, independent of terminal delivery/consumption. */
   public boolean isHealthy() {
     return reusable.get()
@@ -909,14 +913,13 @@ public final class WsConnection implements AutoCloseable {
 
     @Override
     public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-      physicallyTerminated.set(true);
+      reusable.set(false);
       RuntimeException mapped = WsSession.mapFailure(t, response);
       log.warn(
           "ws failure: {}, httpStatus={}, requestId={}",
           mapped.getMessage(),
           response == null ? "none" : response.code(),
           requestId());
-      reusable.set(false);
       callbacks.failed(mapped);
       synchronized (sendLock) {
         if (openLatch.getCount() > 0) {
@@ -924,6 +927,8 @@ public final class WsConnection implements AutoCloseable {
           openLatch.countDown();
         }
       }
+      // The pool may observe termination while still registering a new lease.
+      physicallyTerminated.set(true);
       if (!closed.get()) enqueueRaw(RawItem.failure(mapped));
       notifyTermination();
     }

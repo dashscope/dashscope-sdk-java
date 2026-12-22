@@ -108,10 +108,7 @@ public final class WsConnectionPool implements AutoCloseable {
           rejected = closed || !entries.contains(selected);
           if (!rejected) ownedSockets.add(connection);
         }
-        if (rejected) {
-          connection.cancel();
-          throw inactive();
-        }
+        if (rejected) throw inactive();
         connection.onTermination(() -> terminated(selected));
       }
       WsConnection.TaskHandle handle = connection.attach(taskId, capacity);
@@ -128,7 +125,13 @@ public final class WsConnectionPool implements AutoCloseable {
         idle.remove(selected);
         selected.owner = null;
       }
-      if (connection != null) connection.cancel();
+      if (connection != null) {
+        RuntimeException handshakeFailure = connection.getOpenFailure();
+        connection.cancel();
+        if (failure instanceof RuntimeException && handshakeFailure != null) {
+          throw handshakeFailure;
+        }
+      }
       throw failure;
     }
   }

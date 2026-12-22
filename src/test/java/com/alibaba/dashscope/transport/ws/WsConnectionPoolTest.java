@@ -7,6 +7,7 @@ import com.alibaba.dashscope.ClientOptions;
 import com.alibaba.dashscope.DashScopeClient;
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.config.ConfigResolver;
+import com.alibaba.dashscope.errors.PermissionDeniedException;
 import com.alibaba.dashscope.transport.HttpTransport;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
@@ -14,9 +15,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import okhttp3.Dispatcher;
 import okhttp3.OkHttpClient;
 import okhttp3.Response;
 import okhttp3.WebSocket;
@@ -678,12 +682,43 @@ class WsConnectionPoolTest {
 
   @Test
   void failedHandshakeHasNoPhysicalCloseCallback() throws Exception {
+    assertRejectedHandshakeDoesNotNotifyClose(null);
+  }
+
+  @Test
+  void handshakeFailureBeforeLeasePublicationPreservesHttpError() throws Exception {
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(0, 1, 1, TimeUnit.SECONDS, new SynchronousQueue<>()) {
+          @Override
+          public void execute(Runnable command) {
+            // Deliver the 403 before acquire can register the lease.
+            command.run();
+          }
+        };
+    OkHttpClient injected = new OkHttpClient.Builder().dispatcher(new Dispatcher(executor)).build();
+    try {
+      assertRejectedHandshakeDoesNotNotifyClose(injected);
+    } finally {
+      executor.shutdown();
+      injected.connectionPool().evictAll();
+    }
+  }
+
+  private void assertRejectedHandshakeDoesNotNotifyClose(OkHttpClient injected)
+      throws InterruptedException {
     LinkedBlockingQueue<Object> notices = new LinkedBlockingQueue<>();
-    HttpTransport owner = transport(withClose(notices::offer, null));
-    server.enqueue(new MockResponse().setResponseCode(403));
-    TaskChannel a = acquire(owner, "one", RequestOptions.NONE, 0);
-    assertThrows(RuntimeException.class, () -> open(a));
-    a.close();
+    HttpTransport owner = transport(withClose(notices::offer, injected));
+    server.enqueue(new MockResponse().setResponseCode(403).setHeader("X-Request-Id", "ws-denied"));
+    PermissionDeniedException failure =
+        assertThrows(
+            PermissionDeniedException.class,
+            () -> {
+              try (TaskChannel channel = acquire(owner, "one", RequestOptions.NONE, 0)) {
+                open(channel);
+              }
+            });
+    assertEquals(403, failure.getStatusCode());
+    assertEquals("ws-denied", failure.getRequestId());
     assertNull(notices.poll(200, TimeUnit.MILLISECONDS));
   }
 
