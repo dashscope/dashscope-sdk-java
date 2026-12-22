@@ -13,7 +13,6 @@ import com.alibaba.dashscope.transport.ws.WsCallbacks;
 import com.alibaba.dashscope.transport.ws.WsConnectionInfo;
 import com.alibaba.dashscope.transport.ws.WsSession;
 import com.alibaba.dashscope.types.audio.QwenLiveEvent;
-import com.alibaba.dashscope.types.audio.QwenLiveParams;
 import com.alibaba.dashscope.types.audio.QwenLiveSessionConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -65,6 +64,7 @@ public final class QwenLiveSession implements AutoCloseable {
 
   private final HttpTransport transport;
   private final String url;
+  private final String workspace;
   private final RequestOptions options;
   private final Duration receiveTimeout;
 
@@ -92,10 +92,10 @@ public final class QwenLiveSession implements AutoCloseable {
   private volatile String sessionId;
   private volatile String closeReason;
 
-  QwenLiveSession(
-      HttpTransport transport, String url, QwenLiveParams params, RequestOptions options) {
+  QwenLiveSession(HttpTransport transport, String url, String workspace, RequestOptions options) {
     this.transport = transport;
     this.url = url;
+    this.workspace = workspace;
     this.options = options == null ? RequestOptions.NONE : options;
     this.receiveTimeout =
         this.options.getTimeout() != null
@@ -124,10 +124,6 @@ public final class QwenLiveSession implements AutoCloseable {
           if (apiKey == null || apiKey.isEmpty()) {
             throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
           }
-          String workspace =
-              options.getWorkspace() != null
-                  ? options.getWorkspace()
-                  : transport.config().getWorkspace();
           Request.Builder builder =
               new Request.Builder()
                   .url(url)

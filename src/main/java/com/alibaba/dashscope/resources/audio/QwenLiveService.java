@@ -49,17 +49,17 @@ public final class QwenLiveService {
       throw new IllegalArgumentException("params must not be null");
     }
     RequestOptions effective = options == null ? RequestOptions.NONE : options;
-    return new QwenLiveSession(transport, resolveUrl(params, effective), params, effective);
-  }
-
-  private String resolveUrl(QwenLiveParams params, RequestOptions options) {
     String workspaceId = params.getWorkspaceId();
     if (isBlank(workspaceId)) {
-      workspaceId = options.getWorkspace();
+      workspaceId = effective.getWorkspace();
     }
     if (isBlank(workspaceId)) {
       workspaceId = transport.config().getWorkspace();
     }
+    return new QwenLiveSession(transport, resolveUrl(params, workspaceId), workspaceId, effective);
+  }
+
+  private String resolveUrl(QwenLiveParams params, String workspaceId) {
     String explicit = params.getUrl();
     if (!isBlank(explicit)) {
       return resolveUrl(explicit, null, workspaceId, params.getModel());

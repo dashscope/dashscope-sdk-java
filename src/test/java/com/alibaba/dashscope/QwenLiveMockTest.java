@@ -55,6 +55,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import okhttp3.Dispatcher;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -67,6 +68,9 @@ import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
@@ -210,6 +214,57 @@ class QwenLiveMockTest {
       JsonNode created = session.events().iterator().next();
       assertEquals("session.created", created.path("type").asText());
       assertEquals("live-1", session.getSessionId());
+    }
+  }
+
+  private static Stream<Arguments> workspaceHeaders() {
+    return Stream.of(
+        Arguments.of("client-ws", null, "params-ws", null, "params-ws"),
+        Arguments.of("client-ws", "request-ws", "params-ws", null, "params-ws"),
+        Arguments.of("client-ws", "request-ws", null, null, "request-ws"),
+        Arguments.of("client-ws", null, null, null, "client-ws"),
+        Arguments.of("client-ws", "request-ws", "", null, "request-ws"),
+        Arguments.of("client-ws", "request-ws", " \t", null, "request-ws"),
+        Arguments.of("client-ws", "", null, null, "client-ws"),
+        Arguments.of("client-ws", " \t", null, null, "client-ws"),
+        Arguments.of(null, null, "params-ws", null, "params-ws"),
+        Arguments.of(null, "request-ws", null, null, "request-ws"),
+        Arguments.of(null, null, null, null, null),
+        Arguments.of("client-ws", "request-ws", "params-ws", "header-ws", "header-ws"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("workspaceHeaders")
+  void workspaceHeaderFollowsParamsRequestAndClientPriority(
+      String clientWorkspace,
+      String requestWorkspace,
+      String paramsWorkspace,
+      String headerWorkspace,
+      String expectedWorkspace)
+      throws Exception {
+    LiveServerSocket peer = enqueueUpgrade();
+    RequestOptions.Builder options = RequestOptions.builder().workspace(requestWorkspace);
+    if (headerWorkspace != null) {
+      options.header("X-DashScope-WorkSpace", headerWorkspace);
+    }
+    try (DashScopeClient sdk =
+            DashScopeClient.builder()
+                .apiKey("test-key")
+                .workspace(clientWorkspace)
+                .wsBaseUrl(server.url("/api-ws/v1/realtime").toString())
+                .maxRetries(0)
+                .build();
+        QwenLiveSession session =
+            sdk.audio()
+                .live()
+                .connect(
+                    QwenLiveParams.builder().workspaceId(paramsWorkspace).build(),
+                    options.build())) {
+      peer.awaitOpen();
+      RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+      assertNotNull(request);
+      assertEquals(expectedWorkspace, request.getHeader("X-DashScope-WorkSpace"));
+      assertEquals("/api-ws/v1/realtime?model=qwen-audio-3.1-live", request.getPath());
     }
   }
 
