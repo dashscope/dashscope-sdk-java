@@ -81,6 +81,10 @@ final class ChatCompletionsSupport {
     if (params.getParameters() != null) {
       params.getParameters().forEach((k, v) -> parameters.set(k, mapper.valueToTree(v)));
     }
+    // Pass-through entries may reintroduce the other token limit; keep the invariant.
+    if (parameters.has("max_completion_tokens")) {
+      parameters.remove("max_tokens");
+    }
     return root;
   }
 

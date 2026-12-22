@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -196,6 +197,49 @@ class ChatCompletionsMockTest {
     JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
     assertEquals(128, parameters.get("max_tokens").asInt());
     assertFalse(parameters.has("max_completion_tokens"));
+  }
+
+  @Test
+  void passthroughMaxTokensDoesNotDuplicateTypedMaxCompletionTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]},"
+                + "\"request_id\":\"mt-3\"}"));
+    ChatCompletionCreateParams tokenParams =
+        ChatCompletionCreateParams.builder()
+            .model("qwen-plus")
+            .messages(Arrays.asList(Message.user("你好")))
+            .maxCompletionTokens(256)
+            .parameters(Collections.singletonMap("max_tokens", 128))
+            .build();
+
+    client.chat().completions().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void passthroughMaxCompletionTokensSupersedesTypedMaxTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]},"
+                + "\"request_id\":\"mt-4\"}"));
+    ChatCompletionCreateParams tokenParams =
+        ChatCompletionCreateParams.builder()
+            .model("qwen-plus")
+            .messages(Arrays.asList(Message.user("你好")))
+            .maxTokens(128)
+            .parameters(Collections.singletonMap("max_completion_tokens", 256))
+            .build();
+
+    client.chat().completions().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
   }
 
   @Test
