@@ -114,6 +114,8 @@ class ExamplesDryRunTest {
         tests,
         "ChatCompletionsCreateEncrypted",
         PKG + "atomic.chat.ChatCompletionsCreateEncrypted");
+    add(tests, "ChatCompletionsResponseFormat", PKG + "atomic.chat.ChatCompletionsResponseFormat");
+    add(tests, "ChatCompletionsSearchOptions", PKG + "atomic.chat.ChatCompletionsSearchOptions");
     add(tests, "TokenizationCount", PKG + "atomic.chat.TokenizationCount");
     add(tests, "TokenizationLocalCount", PKG + "atomic.chat.TokenizationLocalCount");
     add(tests, "MultimodalChatCreate", PKG + "atomic.multimodal.MultimodalChatCreate");

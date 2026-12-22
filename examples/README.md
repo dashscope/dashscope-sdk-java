@@ -88,6 +88,8 @@ resending against a local gateway with real key negotiation.
 | Chat completions (sync + SSE) | `chat.ChatCompletionsCreate` | `client.chat().completions().create / createStreaming` | None |
 | Chat completions (async Future/Flowable) | `chat.ChatCompletionsCreateAsync` | `asyncClient.chat().completions().create / createStreaming` | None |
 | Chat completions (J7 encrypted channel) | `chat.ChatCompletionsCreateEncrypted` | `create(params, RequestOptions.enableEncryption(true))` | None |
+| Structured output (`json_object` / `json_schema`) | `chat.ChatCompletionsResponseFormat` | `create(params)` with `responseFormat` | None |
+| Web search (`prepend_search_result` sources-first streaming) | `chat.ChatCompletionsSearchOptions` | `createStreaming(params)` with `enableSearch` + `searchOptions` | None |
 | Token counting | `chat.TokenizationCount` | `client.tokenization().count` | None |
 | Local tokenization (offline BPE) | `chat.TokenizationLocalCount` | `TokenizerFactory.qwen()` (no apiKey required) | None |
 | Multimodal chat (image + text) | `multimodal.MultimodalChatCreate` | `client.multimodal().chat().create / createStreaming` | None |

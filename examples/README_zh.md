@@ -78,6 +78,8 @@ Job 与语音流程使用本地 fixture（含 HTTPS 转写下载与测试专用 
 | 对话补全（同步+SSE） | `chat.ChatCompletionsCreate` | `client.chat().completions().create / createStreaming` | 无参数 |
 | 对话补全（异步 Future/Flowable） | `chat.ChatCompletionsCreateAsync` | `asyncClient.chat().completions().create / createStreaming` | 无参数 |
 | 对话补全（加密通道 J7） | `chat.ChatCompletionsCreateEncrypted` | `create(params, RequestOptions.enableEncryption(true))` | 无参数 |
+| 结构化输出（`json_object` / `json_schema`） | `chat.ChatCompletionsResponseFormat` | `create(params)` 携带 `responseFormat` | 无参数 |
+| 联网搜索（`prepend_search_result` 首包返回搜索来源） | `chat.ChatCompletionsSearchOptions` | `createStreaming(params)` 携带 `enableSearch` + `searchOptions` | 无参数 |
 | 分词计数 | `chat.TokenizationCount` | `client.tokenization().count` | 无参数 |
 | 本地分词（离线 BPE） | `chat.TokenizationLocalCount` | `TokenizerFactory.qwen()`（无需 apiKey） | 无参数 |
 | 多模态对话（图文） | `multimodal.MultimodalChatCreate` | `client.multimodal().chat().create / createStreaming` | 无参数 |
