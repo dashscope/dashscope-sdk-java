@@ -156,6 +156,49 @@ class ChatCompletionsMockTest {
   }
 
   @Test
+  @SuppressWarnings("deprecation")
+  void maxCompletionTokensSupersedesDeprecatedMaxTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]},"
+                + "\"request_id\":\"mt-1\"}"));
+    ChatCompletionCreateParams tokenParams =
+        ChatCompletionCreateParams.builder()
+            .model("qwen-plus")
+            .messages(Arrays.asList(Message.user("你好")))
+            .maxTokens(128)
+            .maxCompletionTokens(256)
+            .build();
+
+    client.chat().completions().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void deprecatedMaxTokensStillSerializes() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]},"
+                + "\"request_id\":\"mt-2\"}"));
+    ChatCompletionCreateParams tokenParams =
+        ChatCompletionCreateParams.builder()
+            .model("qwen-plus")
+            .messages(Arrays.asList(Message.user("你好")))
+            .maxTokens(128)
+            .build();
+
+    client.chat().completions().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(128, parameters.get("max_tokens").asInt());
+    assertFalse(parameters.has("max_completion_tokens"));
+  }
+
+  @Test
   void asyncClientUsesInjectedExecutor() throws Exception {
     server.enqueue(
         okJson(

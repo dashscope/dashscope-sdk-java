@@ -119,6 +119,30 @@ class MultimodalMockTest {
     assertFalse(body.get("parameters").has("incremental_output"));
   }
 
+  @Test
+  @SuppressWarnings("deprecation")
+  void maxCompletionTokensSupersedesDeprecatedMaxTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\","
+                + "\"content\":[{\"text\":\"ok\"}]}}]},\"usage\":{\"input_tokens\":1,\"output_tokens\":1,"
+                + "\"total_tokens\":2},\"request_id\":\"mm-mt\"}"));
+    MultimodalChatCreateParams tokenParams =
+        MultimodalChatCreateParams.builder()
+            .model("qwen-vl-plus")
+            .messages(
+                Arrays.asList(MultimodalMessage.user(Arrays.asList(ContentPart.text("描述这张图")))))
+            .maxTokens(128)
+            .maxCompletionTokens(256)
+            .build();
+
+    client.multimodal().chat().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
+  }
+
   /**
    * M2 acceptance: incremental merge semantics match 2.x. incremental_output=false on a
    * merge-capable model flips the wire value to true, tags the UA suffix, and each emitted chunk

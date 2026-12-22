@@ -17,6 +17,7 @@ public final class MultimodalChatCreateParams {
   private final Double topP;
   private final Integer topK;
   private final Integer maxTokens;
+  private final Integer maxCompletionTokens;
   private final Integer seed;
   private final List<String> stop;
   private final Double repetitionPenalty;
@@ -40,6 +41,7 @@ public final class MultimodalChatCreateParams {
     this.topP = b.topP;
     this.topK = b.topK;
     this.maxTokens = b.maxTokens;
+    this.maxCompletionTokens = b.maxCompletionTokens;
     this.seed = b.seed;
     this.stop = b.stop;
     this.repetitionPenalty = b.repetitionPenalty;
@@ -81,8 +83,19 @@ public final class MultimodalChatCreateParams {
     return topK;
   }
 
+  /**
+   * Maximum tokens to generate.
+   *
+   * @deprecated slated for removal; use {@link #getMaxCompletionTokens()} instead.
+   */
+  @Deprecated
   public Integer getMaxTokens() {
     return maxTokens;
+  }
+
+  /** Maximum completion tokens to generate; replaces the deprecated {@code max_tokens}. */
+  public Integer getMaxCompletionTokens() {
+    return maxCompletionTokens;
   }
 
   public Integer getSeed() {
@@ -159,6 +172,7 @@ public final class MultimodalChatCreateParams {
     private Double topP;
     private Integer topK;
     private Integer maxTokens;
+    private Integer maxCompletionTokens;
     private Integer seed;
     private List<String> stop;
     private Double repetitionPenalty;
@@ -202,8 +216,23 @@ public final class MultimodalChatCreateParams {
       return this;
     }
 
+    /**
+     * Maximum tokens to generate.
+     *
+     * @deprecated slated for removal; use {@link #maxCompletionTokens(Integer)} instead.
+     */
+    @Deprecated
     public Builder maxTokens(Integer maxTokens) {
       this.maxTokens = maxTokens;
+      return this;
+    }
+
+    /**
+     * Maximum completion tokens to generate (wire {@code max_completion_tokens}). When both are
+     * set, this value wins and the deprecated {@code max_tokens} is not sent.
+     */
+    public Builder maxCompletionTokens(Integer maxCompletionTokens) {
+      this.maxCompletionTokens = maxCompletionTokens;
       return this;
     }
 

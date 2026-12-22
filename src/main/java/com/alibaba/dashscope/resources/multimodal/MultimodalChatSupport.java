@@ -45,6 +45,7 @@ final class MultimodalChatSupport {
         || lower.contains("qwen-deep-research"));
   }
 
+  @SuppressWarnings("deprecation") // backward-compatible max_tokens passthrough
   static ObjectNode buildBody(
       MultimodalChatCreateParams params, boolean stream, boolean mergeIncremental) {
     ObjectMapper mapper = JsonSupport.mapper();
@@ -67,7 +68,12 @@ final class MultimodalChatSupport {
     putIfNotNull(parameters, "temperature", params.getTemperature());
     putIfNotNull(parameters, "top_p", params.getTopP());
     putIfNotNull(parameters, "top_k", params.getTopK());
-    putIfNotNull(parameters, "max_tokens", params.getMaxTokens());
+    // max_completion_tokens supersedes the deprecated max_tokens; never send both.
+    if (params.getMaxCompletionTokens() != null) {
+      parameters.put("max_completion_tokens", params.getMaxCompletionTokens());
+    } else {
+      putIfNotNull(parameters, "max_tokens", params.getMaxTokens());
+    }
     putIfNotNull(parameters, "seed", params.getSeed());
     putIfNotNull(parameters, "repetition_penalty", params.getRepetitionPenalty());
     putIfNotNull(parameters, "enable_thinking", params.getEnableThinking());
