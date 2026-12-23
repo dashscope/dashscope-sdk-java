@@ -4,30 +4,28 @@ package com.alibaba.dashscope.types.audio;
 import java.util.Map;
 
 /**
- * Parameters for {@code audio.tts().connect} (ws duplex, task protocol). Known fields land in
- * {@code payload.parameters} of the run-task frame.
+ * Parameters for {@code audio.asr().createSession} (ws duplex, task protocol). Known fields land in
+ * {@code payload.parameters}; {@code pre_task_id} additionally pins the header task_id (2.x
+ * parity); {@code phraseId} maps to top-level {@code resources}, never into parameters. Unknown
+ * knobs pass through via {@link Builder#parameters(Map)}.
  */
-public final class TtsConnectParams {
+public final class AsrSessionParams {
   private final String model;
-  private final String voice;
   private final String format;
   private final Integer sampleRate;
-  private final Integer volume;
-  private final Float speechRate;
-  private final Float pitchRate;
-  private final Boolean enableSsml;
+  private final String vocabularyId;
+  private final Boolean disfluencyRemovalEnabled;
+  private final String phraseId;
   private final String preTaskId;
   private final Map<String, Object> parameters;
 
-  private TtsConnectParams(Builder b) {
+  private AsrSessionParams(Builder b) {
     this.model = b.model;
-    this.voice = b.voice;
     this.format = b.format;
     this.sampleRate = b.sampleRate;
-    this.volume = b.volume;
-    this.speechRate = b.speechRate;
-    this.pitchRate = b.pitchRate;
-    this.enableSsml = b.enableSsml;
+    this.vocabularyId = b.vocabularyId;
+    this.disfluencyRemovalEnabled = b.disfluencyRemovalEnabled;
+    this.phraseId = b.phraseId;
     this.preTaskId = b.preTaskId;
     this.parameters = b.parameters;
   }
@@ -40,10 +38,6 @@ public final class TtsConnectParams {
     return model;
   }
 
-  public String getVoice() {
-    return voice;
-  }
-
   public String getFormat() {
     return format;
   }
@@ -52,39 +46,34 @@ public final class TtsConnectParams {
     return sampleRate;
   }
 
-  public Integer getVolume() {
-    return volume;
+  public String getVocabularyId() {
+    return vocabularyId;
   }
 
-  public Float getSpeechRate() {
-    return speechRate;
+  public Boolean getDisfluencyRemovalEnabled() {
+    return disfluencyRemovalEnabled;
   }
 
-  public Float getPitchRate() {
-    return pitchRate;
-  }
-
-  public Boolean getEnableSsml() {
-    return enableSsml;
+  public String getPhraseId() {
+    return phraseId;
   }
 
   public String getPreTaskId() {
     return preTaskId;
   }
 
+  /** Passthrough into {@code payload.parameters}. */
   public Map<String, Object> getParameters() {
     return parameters;
   }
 
   public static final class Builder {
     private String model;
-    private String voice;
     private String format;
     private Integer sampleRate;
-    private Integer volume;
-    private Float speechRate;
-    private Float pitchRate;
-    private Boolean enableSsml;
+    private String vocabularyId;
+    private Boolean disfluencyRemovalEnabled;
+    private String phraseId;
     private String preTaskId;
     private Map<String, Object> parameters;
 
@@ -92,11 +81,6 @@ public final class TtsConnectParams {
 
     public Builder model(String model) {
       this.model = model;
-      return this;
-    }
-
-    public Builder voice(String voice) {
-      this.voice = voice;
       return this;
     }
 
@@ -110,23 +94,18 @@ public final class TtsConnectParams {
       return this;
     }
 
-    public Builder volume(Integer volume) {
-      this.volume = volume;
+    public Builder vocabularyId(String vocabularyId) {
+      this.vocabularyId = vocabularyId;
       return this;
     }
 
-    public Builder speechRate(Float speechRate) {
-      this.speechRate = speechRate;
+    public Builder disfluencyRemovalEnabled(Boolean disfluencyRemovalEnabled) {
+      this.disfluencyRemovalEnabled = disfluencyRemovalEnabled;
       return this;
     }
 
-    public Builder pitchRate(Float pitchRate) {
-      this.pitchRate = pitchRate;
-      return this;
-    }
-
-    public Builder enableSsml(Boolean enableSsml) {
-      this.enableSsml = enableSsml;
+    public Builder phraseId(String phraseId) {
+      this.phraseId = phraseId;
       return this;
     }
 
@@ -140,11 +119,11 @@ public final class TtsConnectParams {
       return this;
     }
 
-    public TtsConnectParams build() {
+    public AsrSessionParams build() {
       if (model == null || model.isEmpty()) {
         throw new IllegalArgumentException("model is required");
       }
-      return new TtsConnectParams(this);
+      return new AsrSessionParams(this);
     }
   }
 }

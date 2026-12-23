@@ -18,7 +18,7 @@ import java.util.Map;
  * compile job in disguise. {@code create}/{@code update} POST {@code /fine-tunes} with {@code
  * training_type=compile_asr_phrase} and an empty file set; {@code get}/{@code list}/{@code delete}
  * hit {@code /fine-tunes/outputs}. The result's {@code phraseId} (wire aliases {@code
- * phrase_id}/{@code finetuned_output}/{@code job_id}) is what {@code asr.recognize} consumes.
+ * phrase_id}/{@code finetuned_output}/{@code job_id}) is what {@code asr.createSession} consumes.
  */
 public final class PhrasesService {
   static final String CREATE_PATH = "/fine-tunes";

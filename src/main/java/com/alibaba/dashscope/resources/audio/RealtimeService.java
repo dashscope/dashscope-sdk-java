@@ -31,6 +31,17 @@ public final class RealtimeService {
   }
 
   public RealtimeSession connect(RealtimeParams params, RequestOptions options) {
+    RealtimeSession session = createSession(params, options);
+    session.connect();
+    return session;
+  }
+
+  /** Creates a session without opening a socket; register a listener before connecting. */
+  public RealtimeSession createSession(RealtimeParams params) {
+    return createSession(params, RequestOptions.NONE);
+  }
+
+  public RealtimeSession createSession(RealtimeParams params, RequestOptions options) {
     if (params == null) {
       throw new IllegalArgumentException("params must not be null");
     }

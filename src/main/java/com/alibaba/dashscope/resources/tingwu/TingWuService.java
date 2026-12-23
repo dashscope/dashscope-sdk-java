@@ -3,7 +3,6 @@ package com.alibaba.dashscope.resources.tingwu;
 
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.transport.HttpTransport;
-import com.alibaba.dashscope.transport.ws.WsConnection;
 import com.alibaba.dashscope.types.tingwu.TingWuRealtimeParams;
 
 /**
@@ -27,30 +26,12 @@ public final class TingWuService {
     return jobs;
   }
 
-  /**
-   * Realtime understanding on a dedicated socket; lazy — nothing connects until {@code start()}.
-   */
+  /** Realtime understanding; the SDK acquires an exclusive connection lease at {@code start()}. */
   public TingWuRealtimeSession realtime(TingWuRealtimeParams params) {
     return realtime(params, RequestOptions.NONE);
   }
 
   public TingWuRealtimeSession realtime(TingWuRealtimeParams params, RequestOptions options) {
-    return new TingWuRealtimeSession(
-        transport, transport.config().getWsBaseUrl(), params, null, options);
-  }
-
-  /**
-   * Realtime understanding multiplexed on a shared connection. {@code close()} on the returned
-   * session detaches the task only; if the task was closed before its terminal event while owning
-   * the binary uplink, the whole shared connection is torn down.
-   */
-  public TingWuRealtimeSession realtime(TingWuRealtimeParams params, WsConnection connection) {
-    return realtime(params, connection, RequestOptions.NONE);
-  }
-
-  public TingWuRealtimeSession realtime(
-      TingWuRealtimeParams params, WsConnection connection, RequestOptions options) {
-    return new TingWuRealtimeSession(
-        transport, transport.config().getWsBaseUrl(), params, connection, options);
+    return new TingWuRealtimeSession(transport, transport.config().getWsBaseUrl(), params, options);
   }
 }

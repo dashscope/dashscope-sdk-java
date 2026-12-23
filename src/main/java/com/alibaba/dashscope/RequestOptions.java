@@ -1,14 +1,19 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope;
 
+import com.alibaba.dashscope.transport.ws.WsConnectionInfo;
+import com.alibaba.dashscope.transport.ws.WsSessionInfo;
+import com.alibaba.dashscope.transport.ws.WsTaskInfo;
+import com.alibaba.dashscope.types.audio.LastResponse;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Per-call overrides (design §2): every resource method has a {@code (params, RequestOptions)}
- * overload. Null fields inherit the client-level resolved config.
+ * overload. Null overrides inherit client config; null lifecycle callbacks disable notification.
  */
 public final class RequestOptions {
   public static final RequestOptions NONE = builder().build();
@@ -20,6 +25,10 @@ public final class RequestOptions {
   private final Map<String, String> headers;
   private final Boolean enableEncryption;
   private final Integer wsQueueCapacity;
+  private final Consumer<WsConnectionInfo> onConnected;
+  private final Consumer<WsTaskInfo> onTaskStarted;
+  private final Consumer<WsSessionInfo> onSessionCreated;
+  private final Consumer<LastResponse> onTaskFinished;
 
   private RequestOptions(Builder b) {
     this.timeout = b.timeout;
@@ -32,6 +41,10 @@ public final class RequestOptions {
             : Collections.unmodifiableMap(new LinkedHashMap<>(b.headers));
     this.enableEncryption = b.enableEncryption;
     this.wsQueueCapacity = b.wsQueueCapacity;
+    this.onConnected = b.onConnected;
+    this.onTaskStarted = b.onTaskStarted;
+    this.onSessionCreated = b.onSessionCreated;
+    this.onTaskFinished = b.onTaskFinished;
   }
 
   public static Builder builder() {
@@ -46,7 +59,11 @@ public final class RequestOptions {
         .workspace(workspace)
         .headers(headers)
         .enableEncryption(enableEncryption)
-        .wsQueueCapacity(wsQueueCapacity);
+        .wsQueueCapacity(wsQueueCapacity)
+        .onConnected(onConnected)
+        .onTaskStarted(onTaskStarted)
+        .onSessionCreated(onSessionCreated)
+        .onTaskFinished(onTaskFinished);
   }
 
   /** Single-request timeout; overrides the client default for this call only. */
@@ -76,9 +93,27 @@ public final class RequestOptions {
     return enableEncryption;
   }
 
-  /** Maximum buffered WebSocket events per task; null/0 keeps the default unbounded behavior. */
+  /** Per-task buffer limit; null inherits the shared connection limit, and 0 is unbounded. */
   public Integer getWsQueueCapacity() {
     return wsQueueCapacity;
+  }
+
+  /** Callbacks run serially per connection on the common pool and may arrive after close(). */
+  public Consumer<WsConnectionInfo> getOnConnected() {
+    return onConnected;
+  }
+
+  public Consumer<WsTaskInfo> getOnTaskStarted() {
+    return onTaskStarted;
+  }
+
+  public Consumer<WsSessionInfo> getOnSessionCreated() {
+    return onSessionCreated;
+  }
+
+  /** ASR/TTS only: fired once on task-finished with the latest non-empty usage, not a sum. */
+  public Consumer<LastResponse> getOnTaskFinished() {
+    return onTaskFinished;
   }
 
   public static final class Builder {
@@ -89,6 +124,10 @@ public final class RequestOptions {
     private Map<String, String> headers;
     private Boolean enableEncryption;
     private Integer wsQueueCapacity;
+    private Consumer<WsConnectionInfo> onConnected;
+    private Consumer<WsTaskInfo> onTaskStarted;
+    private Consumer<WsSessionInfo> onSessionCreated;
+    private Consumer<LastResponse> onTaskFinished;
 
     private Builder() {}
 
@@ -137,6 +176,33 @@ public final class RequestOptions {
         throw new IllegalArgumentException("wsQueueCapacity must be >= 0");
       }
       this.wsQueueCapacity = wsQueueCapacity;
+      return this;
+    }
+
+    /** Optional async notification after a new physical WebSocket handshake. */
+    public Builder onConnected(Consumer<WsConnectionInfo> callback) {
+      this.onConnected = callback;
+      return this;
+    }
+
+    /** Optional notification per ASR/TTS task, after task-started makes the session ready. */
+    public Builder onTaskStarted(Consumer<WsTaskInfo> callback) {
+      this.onTaskStarted = callback;
+      return this;
+    }
+
+    /** Optional Realtime session.created notification; the event remains in events(). */
+    public Builder onSessionCreated(Consumer<WsSessionInfo> callback) {
+      this.onSessionCreated = callback;
+      return this;
+    }
+
+    /**
+     * Optional async task-finished snapshot; missing/empty usage retains the latest non-empty
+     * value.
+     */
+    public Builder onTaskFinished(Consumer<LastResponse> callback) {
+      this.onTaskFinished = callback;
       return this;
     }
 

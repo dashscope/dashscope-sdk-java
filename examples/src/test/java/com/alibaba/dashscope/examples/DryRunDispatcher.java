@@ -42,9 +42,17 @@ public final class DryRunDispatcher extends Dispatcher {
 
   private final MockWebServer server;
   private final KeyPair encryptionKeyPair;
+  private final String basicScenario;
+  private int basicPolls;
+  private int voiceQueries;
 
   public DryRunDispatcher(MockWebServer server) {
+    this(server, null);
+  }
+
+  DryRunDispatcher(MockWebServer server, String basicScenario) {
     this.server = server;
+    this.basicScenario = basicScenario;
     try {
       KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);
@@ -58,7 +66,7 @@ public final class DryRunDispatcher extends Dispatcher {
   public @NotNull MockResponse dispatch(@NotNull RecordedRequest request) {
     String path = request.getPath() == null ? "/" : request.getPath();
     String method = request.getMethod();
-    String body = request.getBody().readUtf8();
+    String body = request.getBody().clone().readUtf8();
     try {
       return route(method, path, request, body);
     } catch (Exception e) {
@@ -68,9 +76,15 @@ public final class DryRunDispatcher extends Dispatcher {
 
   private MockResponse route(String method, String path, RecordedRequest request, String body)
       throws Exception {
+    if (basicScenario != null) {
+      return basicAudio(method, path, body);
+    }
     // WebSocket endpoints.
     if (path.startsWith("/api-ws/v1/inference")) {
       return MockWs.upgrade(new MockWs.TaskSocket());
+    }
+    if (path.startsWith("/api-ws/v1/live")) {
+      return MockWs.upgrade(new MockWs.LiveSocket());
     }
     if (path.startsWith("/api-ws/v1/realtime")) {
       HttpUrl url = request.getRequestUrl();
@@ -270,6 +284,89 @@ public final class DryRunDispatcher extends Dispatcher {
     String encryptedOutput = EncryptionUtils.aesEncrypt(output, aesKey, iv);
     return json(200, "{\"request_id\":\"enc-1\",\"output\":\"" + encryptedOutput + "\"}")
         .setHeader("X-DashScope-OutputEncrypted", "true");
+  }
+
+  private synchronized MockResponse basicAudio(String method, String path, String body)
+      throws Exception {
+    String secret = "private transcript fixture-signature dry-run";
+    if (path.startsWith("/transcript")) {
+      if (basicScenario.equals("download-error")) {
+        return json(403, "{\"message\":\"" + secret + "\"}");
+      }
+      if (basicScenario.equals("empty-transcript")) {
+        return json(200, "{\"transcripts\":[]}");
+      }
+      return json(
+          200,
+          basicScenario.equals("sentences")
+              ? "{\"transcripts\":[{\"sentences\":[{\"text\":\"private"
+                  + " \"},{\"text\":\"transcript\"}]}]}"
+              : "{\"transcripts\":[{\"text\":\"private"
+                  + " transcript\",\"sentences\":[{\"text\":\"ignored\"}]}]}");
+    }
+    if (path.equals("/services/audio/tts/customization")) {
+      String action = MAPPER.readTree(body).path("input").path("action").asText();
+      if (action.equals("create_voice")) {
+        return json(
+            200, "{\"output\":{\"voice_id\":\"voice-dry\"},\"request_id\":\"voice-create\"}");
+      }
+      if (action.equals("query_voice")) {
+        if (basicScenario.equals("query-error")) {
+          return json(
+              200,
+              "{\"code\":\"InvalidParameter\",\"message\":\""
+                  + secret
+                  + "\",\"request_id\":\"voice-error\"}");
+        }
+        String status =
+            basicScenario.equals("unavailable")
+                ? "UNDEPLOYED"
+                : ++voiceQueries == 1 ? "DEPLOYING" : "OK";
+        return json(
+            200,
+            "{\"output\":{\"voice_id\":\"voice-dry\",\"status\":\""
+                + status
+                + "\",\"preview_audio\":{\"url\":\"https://example.com/?fixture-signature\"}},"
+                + "\"request_id\":\"voice-query\"}");
+      }
+      return json(400, "{\"code\":\"UnexpectedAction\"}");
+    }
+    if ("POST".equals(method)) {
+      if (basicScenario.equals("create-error")) {
+        return json(
+            400,
+            "{\"code\":\"InvalidParameter\",\"message\":\""
+                + secret
+                + "\",\"request_id\":\"unsafe requestId fixture-signature\"}");
+      }
+      if (path.equals("/services/audio/asr/transcription")) return jobCreate("dry-asr");
+      if (path.equals("/services/aigc/multimodal-generation/generation"))
+        return jobCreate("dry-tw");
+    }
+    if ("GET".equals(method) && path.startsWith("/tasks/")) {
+      String taskId = path.substring("/tasks/".length());
+      ObjectNode root = MAPPER.createObjectNode();
+      root.put("request_id", "basic-fetch");
+      ObjectNode output = root.putObject("output");
+      output.put("task_id", taskId);
+      output.put(
+          "task_status",
+          ++basicPolls == 1 ? "RUNNING" : basicScenario.equals("failed") ? "FAILED" : "SUCCEEDED");
+      if (taskId.equals("dry-asr")) {
+        ObjectNode result = output.putArray("results").addObject();
+        result.put("file_url", "https://example.com/input.wav");
+        result.put(
+            "subtask_status", basicScenario.equals("subtask-failed") ? "FAILED" : "SUCCEEDED");
+        result.put("transcription_url", server.url("/transcript?fixture-signature").toString());
+      } else {
+        output.put("TaskId", taskId);
+        output.put("Result", "{\"summary\":\"private transcript\"}");
+        output.put("url", "https://example.com/result?fixture-signature");
+      }
+      root.putObject("usage").put("duration", 1.25);
+      return json(200, MAPPER.writeValueAsString(root));
+    }
+    return json(404, "{\"code\":\"UnexpectedBasicRequest\"}");
   }
 
   private MockResponse multimodal(RecordedRequest request, String body) throws Exception {
@@ -714,7 +811,7 @@ public final class DryRunDispatcher extends Dispatcher {
           java.util.Base64.getEncoder().encodeToString(MockWs.wavFileBytes(TTS_SAMPLE_RATE));
       return "data: {\"output\":{\"audio\":\""
           + container
-          + "\"},\"usage\":{\"input_tokens\":2}}\n\n"
+          + "\",\"finish_reason\":\"stop\"},\"usage\":{\"input_tokens\":2},\"request_id\":\"tts-dry\"}\n\n"
           + "data: [DONE]\n\n";
     }
     String chunk1 = java.util.Base64.getEncoder().encodeToString(MockWs.pcmChunk(2400));
@@ -724,7 +821,7 @@ public final class DryRunDispatcher extends Dispatcher {
         + "\"}}\n\n"
         + "data: {\"output\":{\"audio\":\""
         + chunk2
-        + "\"},\"usage\":{\"input_tokens\":2}}\n\n"
+        + "\",\"finish_reason\":\"stop\"},\"usage\":{\"input_tokens\":2},\"request_id\":\"tts-dry\"}\n\n"
         + "data: [DONE]\n\n";
   }
 

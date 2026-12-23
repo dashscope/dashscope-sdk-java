@@ -2,222 +2,74 @@
 package com.alibaba.dashscope.examples.atomic.audio;
 
 import com.alibaba.dashscope.DashScopeClient;
-import com.alibaba.dashscope.examples.ExampleSupport;
 import com.alibaba.dashscope.resources.audio.SynthesisSession;
-import com.alibaba.dashscope.types.audio.TtsConnectParams;
-import com.alibaba.dashscope.types.common.ResponseStream;
-import com.alibaba.dashscope.types.completions.ChatCompletionChunk;
-import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
-import com.alibaba.dashscope.types.completions.Delta;
-import com.alibaba.dashscope.types.messages.Message;
+import com.alibaba.dashscope.types.audio.LastResponse;
+import com.alibaba.dashscope.types.audio.TtsSessionParams;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-/**
- * WebSocket duplex TTS: send text while receiving audio into one WAV, then play it. Translation of
- * the Python blueprint example 01_atomic_capabilities/audio/tts_websocket.py.
- *
- * <p>Default model {@code qwen-audio-3.1-tts-flash}, voice {@code longanhuan_v3.1}. With {@code
- * --prompt}, an LLM answer is streamed first ({@code chat.completions.createStreaming}) and every
- * delta text is fed straight into the synthesizer.
- *
- * <pre>
- * mvn -q -f examples/pom.xml exec:java -Dexec.mainClass=com.alibaba.dashscope.examples.atomic.audio.TtsWebsocketConnect -Dexec.args="--text 'Hello, welcome to speech synthesis.' --output hello.wav"
- * </pre>
- */
+/** Qwen Audio 3.1 duplex WebSocket TTS. CLI: {@code <text> <output.wav> [--no-play]}. */
 public final class TtsWebsocketConnect {
-  private static final Map<String, String> DEFAULT_VOICES = new HashMap<>();
+  private static final String MODEL = "qwen-audio-3.1-tts-flash";
+  private static final String VOICE = "longanhuan_v3.1";
+  private static final int SAMPLE_RATE = 24000;
 
-  static {
-    DEFAULT_VOICES.put("qwen-audio-3.1-tts-flash", "longanhuan_v3.1");
-    DEFAULT_VOICES.put("qwen-audio-3.0-tts-flash", "longanhuan_v3.6");
-    DEFAULT_VOICES.put("cosyvoice-v3-flash", "longanhuan");
-    DEFAULT_VOICES.put("cosyvoice-v3-plus", "longanhuan");
-  }
-
-  public static void main(String[] args) throws Exception {
-    List<String> texts = new ArrayList<>();
-    String prompt = null;
-    String llmModel = "qwen-plus";
-    String model = "qwen-audio-3.1-tts-flash";
-    String voice = null;
-    String instruction = null;
-    int sampleRate = 24000;
-    Path output = null;
-    boolean noPlay = false;
-    for (int i = 0; i < args.length; i++) {
-      switch (args[i]) {
-        case "--text":
-          texts.add(args[++i]);
-          break;
-        case "--prompt":
-          prompt = args[++i];
-          break;
-        case "--llm-model":
-          llmModel = args[++i];
-          break;
-        case "--model":
-          model = args[++i];
-          break;
-        case "--voice":
-          voice = args[++i];
-          break;
-        case "--instruction":
-          instruction = args[++i];
-          break;
-        case "--sample-rate":
-          sampleRate = Integer.parseInt(args[++i]);
-          break;
-        case "--output":
-          output = Paths.get(args[++i]);
-          break;
-        case "--no-play":
-          noPlay = true;
-          break;
-        default:
-          System.err.println("unknown argument: " + args[i]);
-          usage();
+  public static void main(String[] args) {
+    String requestId = null;
+    String taskId = null;
+    try {
+      String key = System.getenv("DASHSCOPE_API_KEY");
+      if (key == null || key.trim().isEmpty()) {
+        throw new IllegalArgumentException("DASHSCOPE_API_KEY is required");
       }
-    }
-    if (output == null
-        || (texts.isEmpty() && prompt == null)
-        || (prompt != null && !texts.isEmpty())) {
-      usage();
-    }
-    if (prompt != null && prompt.trim().isEmpty()) {
-      System.err.println("error: --prompt requires a non-empty prompt");
-      System.exit(2);
-    }
-    if (prompt == null && texts.stream().noneMatch(t -> !t.trim().isEmpty())) {
-      System.err.println("error: text must not be empty");
-      System.exit(2);
-    }
-    if (voice == null) {
-      voice = DEFAULT_VOICES.getOrDefault(model, "longanhuan_v3.1");
-    }
-
-    try (DashScopeClient client = ExampleSupport.client()) {
-      TtsConnectParams.Builder params =
-          TtsConnectParams.builder().model(model).voice(voice).format("pcm").sampleRate(sampleRate);
-      if (instruction != null) {
-        params.parameters(Collections.singletonMap("instruction", instruction));
+      if (args.length < 2
+          || args.length > 3
+          || (args.length == 3 && !"--no-play".equals(args[2]))
+          || args[0].trim().isEmpty()) {
+        throw new IllegalArgumentException(
+            "usage: TtsWebsocketConnect <text> <output.wav> [--no-play]");
       }
-      SynthesisSession session = client.audio().tts().connect(params.build());
-      ExecutorService receiverPool = Executors.newSingleThreadExecutor();
-      ByteArrayOutputStream pcm = new ByteArrayOutputStream();
-      long size;
-      try {
-        session.start();
-        // Receive audio chunks on a worker thread while the caller thread sends text.
-        Future<Long> receiver =
-            receiverPool.submit(
-                () -> {
-                  long received = 0;
-                  for (byte[] chunk : session.audioChunks()) {
-                    pcm.write(chunk, 0, chunk.length);
-                    received += chunk.length;
-                  }
-                  return received;
-                });
+      Path output = Paths.get(args[1]);
+      AudioCommon.requireNewOutput(output);
+      if (!output.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".wav")) {
+        throw new IllegalArgumentException("output must be WAV");
+      }
+      try (DashScopeClient client = DashScopeClient.builder().apiKey(key).build();
+          SynthesisSession session =
+              client
+                  .audio()
+                  .tts()
+                  .createSession(
+                      TtsSessionParams.builder()
+                          .model(MODEL)
+                          .voice(VOICE)
+                          .format("pcm")
+                          .sampleRate(SAMPLE_RATE)
+                          .build())) {
         try {
-          if (prompt != null) {
-            streamPrompt(client, llmModel, prompt, session, receiver);
-          } else {
-            for (String part : texts) {
-              checkReceiver(receiver);
-              if (!part.isEmpty()) {
-                session.sendText(part);
-              }
-            }
-          }
-          session.stop();
-          size = receiver.get();
+          session.start();
         } finally {
-          // Close before joining the pool to unblock a socket reader (Python parity).
-          session.close();
+          requestId = session.getRequestId();
+          taskId = session.getTaskId();
         }
-        if (size == 0 || size % 2 != 0) {
-          throw new RuntimeException("Returned PCM audio is empty or incomplete (" + size + " bytes)");
+        session.sendText(args[0]);
+        session.stop();
+        ByteArrayOutputStream audio = new ByteArrayOutputStream();
+        for (byte[] chunk : session.audioChunks()) audio.write(chunk, 0, chunk.length);
+        LastResponse terminal = session.getLastResponse();
+        requestId = session.getRequestId();
+        if (terminal == null || !"task-finished".equals(terminal.getEvent())) {
+          throw new IllegalStateException("synthesis did not complete");
         }
-        System.err.println(
-            "request_id="
-                + session.getRequestId()
-                + " first_package_delay_ms="
-                + millis(session.getFirstPackageDelay())
-                + " usage="
-                + session.getUsage());
-        AudioCommon.writeWav(output, pcm.toByteArray(), sampleRate);
-      } finally {
-        receiverPool.shutdown();
+        byte[] pcm = audio.toByteArray();
+        AudioCommon.writeWav(output, pcm, SAMPLE_RATE);
+        AudioCommon.writeStats(output, MODEL, requestId, taskId, session.getUsage());
       }
-      System.out.println(
-          "Saved "
-              + output.toAbsolutePath()
-              + " ("
-              + String.format("%.2f", size / 2.0 / sampleRate)
-              + " seconds)");
-      if (!noPlay) {
-        AudioCommon.play(output);
-      }
+      if (args.length == 2) AudioCommon.play(output);
+    } catch (Exception error) {
+      AudioCommon.logError(error, "ExampleFailed", null, requestId, taskId);
+      System.exit(1);
     }
-  }
-
-  /** Stream an LLM answer and feed every delta text into the synthesizer (Python --prompt flow). */
-  private static void streamPrompt(
-      DashScopeClient client,
-      String llmModel,
-      String prompt,
-      SynthesisSession session,
-      Future<Long> receiver)
-      throws Exception {
-    try (ResponseStream<ChatCompletionChunk> stream =
-        client
-            .chat()
-            .completions()
-            .createStreaming(
-                ChatCompletionCreateParams.builder()
-                    .model(llmModel)
-                    .messages(Collections.singletonList(Message.user(prompt)))
-                    .incrementalOutput(true)
-                    .build())) {
-      for (ChatCompletionChunk chunk : stream) {
-        Delta delta = chunk.delta();
-        String text = delta == null ? null : delta.getContent();
-        if (text != null && !text.isEmpty()) {
-          checkReceiver(receiver);
-          session.sendText(text);
-        }
-      }
-    }
-  }
-
-  /** Surface a receiver failure as soon as the send side notices it exited early. */
-  private static void checkReceiver(Future<?> receiver) throws Exception {
-    if (receiver.isDone()) {
-      receiver.get();
-      throw new RuntimeException("Synthesis session ended before all text was sent");
-    }
-  }
-
-  private static String millis(Duration duration) {
-    return duration == null ? "null" : Long.toString(duration.toMillis());
-  }
-
-  private static void usage() {
-    System.err.println(
-        "usage: TtsWebsocketConnect (--text <t> [--text <t>...] | --prompt <p>) --output <out.wav>"
-            + " [--model m] [--voice v] [--llm-model m] [--instruction s] [--sample-rate 24000]"
-            + " [--no-play]");
-    System.exit(2);
   }
 }
