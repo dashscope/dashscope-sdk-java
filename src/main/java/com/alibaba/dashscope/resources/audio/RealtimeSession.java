@@ -625,8 +625,7 @@ public final class RealtimeSession implements AutoCloseable {
             terminal = true;
             break;
           }
-          awaitInbound(
-              Math.min(deadline, completionDrainDeadlineNanos), "waiting for realtime event");
+          awaitInbound(completionDrainDeadlineNanos, "waiting for realtime event", false);
         } else {
           awaitInbound(deadline, "waiting for realtime event");
         }
@@ -873,6 +872,9 @@ public final class RealtimeSession implements AutoCloseable {
                     null);
           }
         } else {
+          if (sessionFinished && "session.finished".equals(inbound.event.path("type").asText())) {
+            return;
+          }
           Integer capacity = options.getWsQueueCapacity();
           if (capacity != null && capacity > 0 && delivered.size() >= capacity) {
             delivered.clear();
@@ -907,9 +909,16 @@ public final class RealtimeSession implements AutoCloseable {
   }
 
   private void awaitInbound(long deadline, String operation) {
+    awaitInbound(deadline, operation, true);
+  }
+
+  private void awaitInbound(long deadline, String operation, boolean failOnTimeout) {
     long remaining = deadline - System.nanoTime();
     if (remaining <= 0) {
-      throw Errors.timeout(SdkErrorCode.SDK_TIMEOUT, operation, null);
+      if (failOnTimeout) {
+        throw Errors.timeout(SdkErrorCode.SDK_TIMEOUT, operation, null);
+      }
+      return;
     }
     try {
       TimeUnit.NANOSECONDS.timedWait(pumpLock, remaining);
@@ -953,6 +962,9 @@ public final class RealtimeSession implements AutoCloseable {
         }
         break;
       case "session.finished":
+        if (sessionFinished) {
+          break;
+        }
         sessionFinished = true;
         if (dialect == RealtimeDialect.OMNI_V38 && hasUnfinishedResponse()) {
           terminalFailure =

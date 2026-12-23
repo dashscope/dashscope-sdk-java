@@ -36,9 +36,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import okhttp3.MediaType;
@@ -1747,6 +1751,15 @@ class RealtimeMockTest {
     return client.audio().realtime().connect(RealtimeParams.builder().model(model).build());
   }
 
+  private DashScopeClient shortTimeoutClient() {
+    return DashScopeClient.builder()
+        .apiKey("test-key")
+        .baseUrl(server.url("/").toString())
+        .timeout(Duration.ofMillis(100))
+        .maxRetries(0)
+        .build();
+  }
+
   // Omni dialects no longer expose endSession; the raw escape hatch still drives the finish
   // lifecycle (finishRequested gating, pending-response tracking, close-branch ack rules).
   private static void sendFinish(RealtimeSession rt) {
@@ -1849,6 +1862,234 @@ class RealtimeMockTest {
       assertEquals(Arrays.asList("session.finished", "error"), types);
     } finally {
       rt.forceClose();
+    }
+  }
+
+  @Test
+  void sessionFinishedEndsPullStreamDespiteShortReceiveTimeout() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    try (DashScopeClient shortTimeoutClient = shortTimeoutClient();
+        RealtimeSession rt =
+            shortTimeoutClient
+                .audio()
+                .realtime()
+                .connect(
+                    RealtimeParams.builder()
+                        .model("qwen3.8-livetranslate-flash-realtime")
+                        .build())) {
+      socket.awaitOpen();
+      listener(rt)
+          .onMessage(
+              socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      Iterator<JsonNode> events = rt.events().iterator();
+      assertEquals("session.finished", events.next().path("type").asText());
+      assertTimeoutPreemptively(
+          Duration.ofSeconds(2), () -> assertFalse(assertDoesNotThrow(() -> events.hasNext())));
+    }
+  }
+
+  @Test
+  void sessionFinishedCompletesListenerDespiteShortReceiveTimeout() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    try (DashScopeClient shortTimeoutClient = shortTimeoutClient();
+        RealtimeSession rt =
+            shortTimeoutClient
+                .audio()
+                .realtime()
+                .createSession(
+                    RealtimeParams.builder()
+                        .model("qwen3.8-livetranslate-flash-realtime")
+                        .build())) {
+      List<String> types = Collections.synchronizedList(new ArrayList<>());
+      AtomicReference<Throwable> failure = new AtomicReference<>();
+      AtomicInteger completions = new AtomicInteger();
+      rt.setListener(
+          new RealtimeListener() {
+            @Override
+            public void onEvent(RealtimeEvent event) {
+              types.add(event.getWireType());
+            }
+
+            @Override
+            public void onComplete() {
+              completions.incrementAndGet();
+            }
+
+            @Override
+            public void onError(Throwable error) {
+              failure.set(error);
+            }
+          });
+      rt.connect();
+      socket.awaitOpen();
+      listener(rt)
+          .onMessage(
+              socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      assertTrue(rt.awaitCompletion(Duration.ofSeconds(2)), "listener did not finish");
+      assertNull(failure.get());
+      assertEquals(1, completions.get());
+      assertEquals(Collections.singletonList("session.finished"), types);
+    }
+  }
+
+  @Test
+  void lateErrorAfterSessionFinishedReachesPullDespiteShortReceiveTimeout() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    ScheduledExecutorService trailing = Executors.newSingleThreadScheduledExecutor();
+    try (DashScopeClient shortTimeoutClient = shortTimeoutClient();
+        RealtimeSession rt =
+            shortTimeoutClient
+                .audio()
+                .realtime()
+                .connect(
+                    RealtimeParams.builder()
+                        .model("qwen3.8-livetranslate-flash-realtime")
+                        .build())) {
+      socket.awaitOpen();
+      WebSocketListener inbound = listener(rt);
+      inbound.onMessage(
+          socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      Iterator<JsonNode> events = rt.events().iterator();
+      assertEquals("session.finished", events.next().path("type").asText());
+      ScheduledFuture<?> sent =
+          trailing.schedule(
+              () ->
+                  inbound.onMessage(
+                      socket.socket.get(),
+                      "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\","
+                          + "\"code\":\"data_inspection_failed\",\"message\":\"blocked\"}}"),
+              200,
+              TimeUnit.MILLISECONDS);
+      assertTimeoutPreemptively(
+          Duration.ofSeconds(2),
+          () -> {
+            JsonNode error = assertDoesNotThrow(() -> events.next());
+            assertEquals("error", error.path("type").asText());
+            assertEquals("data_inspection_failed", error.path("error").path("code").asText());
+            assertFalse(assertDoesNotThrow(() -> events.hasNext()));
+          });
+      sent.get(2, TimeUnit.SECONDS);
+    } finally {
+      trailing.shutdownNow();
+    }
+  }
+
+  @Test
+  void lateErrorAfterSessionFinishedReachesListenerDespiteShortReceiveTimeout() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    ScheduledExecutorService trailing = Executors.newSingleThreadScheduledExecutor();
+    try (DashScopeClient shortTimeoutClient = shortTimeoutClient();
+        RealtimeSession rt =
+            shortTimeoutClient
+                .audio()
+                .realtime()
+                .createSession(
+                    RealtimeParams.builder()
+                        .model("qwen3.8-livetranslate-flash-realtime")
+                        .build())) {
+      List<String> types = Collections.synchronizedList(new ArrayList<>());
+      AtomicReference<Throwable> failure = new AtomicReference<>();
+      AtomicInteger completions = new AtomicInteger();
+      rt.setListener(
+          new RealtimeListener() {
+            @Override
+            public void onEvent(RealtimeEvent event) {
+              types.add(event.getWireType());
+            }
+
+            @Override
+            public void onComplete() {
+              completions.incrementAndGet();
+            }
+
+            @Override
+            public void onError(Throwable error) {
+              failure.set(error);
+            }
+          });
+      rt.connect();
+      socket.awaitOpen();
+      WebSocketListener inbound = listener(rt);
+      inbound.onMessage(
+          socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      ScheduledFuture<?> sent =
+          trailing.schedule(
+              () ->
+                  inbound.onMessage(
+                      socket.socket.get(),
+                      "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\","
+                          + "\"code\":\"data_inspection_failed\",\"message\":\"blocked\"}}"),
+              200,
+              TimeUnit.MILLISECONDS);
+      assertTrue(rt.awaitCompletion(Duration.ofSeconds(2)), "listener did not finish");
+      sent.get(2, TimeUnit.SECONDS);
+      assertNull(failure.get());
+      assertEquals(1, completions.get());
+      assertEquals(Arrays.asList("session.finished", "error"), types);
+    } finally {
+      trailing.shutdownNow();
+    }
+  }
+
+  @Test
+  void duplicateSessionFinishedDoesNotExtendDrainGrace() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    ScheduledExecutorService duplicates = Executors.newSingleThreadScheduledExecutor();
+    try (RealtimeSession rt = connect("qwen3.8-livetranslate-flash-realtime")) {
+      socket.awaitOpen();
+      WebSocketListener inbound = listener(rt);
+      inbound.onMessage(
+          socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      Iterator<JsonNode> events = rt.events().iterator();
+      assertEquals("session.finished", events.next().path("type").asText());
+      duplicates.scheduleAtFixedRate(
+          () ->
+              inbound.onMessage(
+                  socket.socket.get(),
+                  "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}"),
+          0,
+          25,
+          TimeUnit.MILLISECONDS);
+      assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(events.hasNext()));
+    } finally {
+      duplicates.shutdownNow();
+    }
+  }
+
+  @Test
+  void duplicateSessionFinishedDoesNotOverflowSingleSlotQueue() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    try (RealtimeSession rt =
+        client
+            .audio()
+            .realtime()
+            .connect(
+                RealtimeParams.builder().model("qwen3.8-livetranslate-flash-realtime").build(),
+                RequestOptions.builder().wsQueueCapacity(1).build())) {
+      socket.awaitOpen();
+      WebSocketListener inbound = listener(rt);
+      inbound.onMessage(
+          socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      inbound.onMessage(
+          socket.socket.get(), "{\"type\":\"session.finished\",\"session\":{\"id\":\"s-1\"}}");
+      Iterator<JsonNode> events = rt.events().iterator();
+      JsonNode finished = assertDoesNotThrow(() -> events.next());
+      assertEquals("session.finished", finished.path("type").asText());
+      assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(events.hasNext()));
+    }
+  }
+
+  @Test
+  void endSessionStillTimesOutBeforeSessionFinished() throws Exception {
+    RealtimeServerSocket socket = enqueueUpgrade();
+    socket.replyToFinish = false;
+    try (RealtimeSession rt = connect("qwen3.8-livetranslate-flash-realtime")) {
+      socket.awaitOpen();
+      assertTimeoutPreemptively(
+          Duration.ofSeconds(2),
+          () ->
+              assertThrows(ApiTimeoutException.class, () -> rt.endSession(Duration.ofMillis(100))));
+      assertEquals("session.finish", socket.nextText().path("type").asText());
     }
   }
 
