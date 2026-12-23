@@ -363,9 +363,10 @@ public final class FineTunesService {
   }
 
   private static String requireJobId(String jobId) {
-    if (jobId == null || jobId.isEmpty()) {
-      throw new IllegalArgumentException("fine-tune job id required");
-    }
+    // Same gate as get/cancel/delete/logs/streamEvents, applied at the wait entry: a terminal
+    // snapshot never reaches get, so bad ids must be rejected here. The encoded form is
+    // discarded; polling goes through get, which encodes the raw id exactly once.
+    ResourceIds.encodePathId(jobId, "job_id");
     return jobId;
   }
 }

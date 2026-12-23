@@ -10,6 +10,7 @@ import com.alibaba.dashscope.errors.ApiStatusException;
 import com.alibaba.dashscope.errors.ApiTimeoutException;
 import com.alibaba.dashscope.errors.BadRequestException;
 import com.alibaba.dashscope.resources.finetunes.FineTuneEventStream;
+import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.common.JobStatus;
 import com.alibaba.dashscope.types.finetunes.FineTune;
 import com.alibaba.dashscope.types.finetunes.FineTuneCreateParams;
@@ -420,6 +421,68 @@ class FineTunesMockTest {
         });
 
     assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void waitJobIdValidationMatchesGet() {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(okJson("{\"output\":{\"job_id\":\"ft-1\",\"status\":\"SUCCEEDED\"}}"));
+    }
+    // wait must reject bad ids with the same messages as get/cancel/delete/logs/streamEvents.
+    for (String bad : Arrays.asList(null, "", " ")) {
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> client.fineTunes().wait(bad, Duration.ofSeconds(1), RequestOptions.NONE));
+      assertEquals("job_id must be a non-empty string", e.getMessage());
+    }
+    for (String bad : new String[] {".", ".."}) {
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> client.fineTunes().wait(bad, Duration.ofSeconds(1), RequestOptions.NONE));
+      assertEquals("job_id must not be a relative path segment", e.getMessage());
+    }
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void waitSnapshotRejectsInvalidJobIdBeforeIo() throws Exception {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(okJson("{\"output\":{\"job_id\":\"ft-1\",\"status\":\"SUCCEEDED\"}}"));
+    }
+    // A terminal snapshot never reaches get: wait must reject bad ids at its own entry.
+    for (String bad : Arrays.asList(null, "", " ")) {
+      FineTune snapshot = terminalSnapshot(bad);
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> client.fineTunes().wait(snapshot, Duration.ofSeconds(1), RequestOptions.NONE));
+      assertEquals("job_id must be a non-empty string", e.getMessage());
+    }
+    for (String bad : new String[] {".", ".."}) {
+      FineTune snapshot = terminalSnapshot(bad);
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> client.fineTunes().wait(snapshot, Duration.ofSeconds(1), RequestOptions.NONE));
+      assertEquals("job_id must not be a relative path segment", e.getMessage());
+    }
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                client
+                    .fineTunes()
+                    .wait((FineTune) null, Duration.ofSeconds(1), RequestOptions.NONE));
+    assertEquals("fine-tune job required", e.getMessage());
+    assertEquals(0, server.getRequestCount());
+  }
+
+  private static FineTune terminalSnapshot(String jobId) throws IOException {
+    String idJson = jobId == null ? "null" : "\"" + jobId + "\"";
+    return JsonSupport.mapper()
+        .readValue("{\"job_id\":" + idJson + ",\"status\":\"SUCCEEDED\"}", FineTune.class);
   }
 
   @Test

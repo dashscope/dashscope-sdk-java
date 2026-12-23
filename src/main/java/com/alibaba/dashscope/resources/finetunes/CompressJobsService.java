@@ -332,9 +332,10 @@ public final class CompressJobsService {
    * double-encode on every poll.
    */
   private static String requireRawJobId(String jobId) {
-    if (jobId == null || jobId.trim().isEmpty()) {
-      throw new IllegalArgumentException("compress job id required");
-    }
+    // Same gate as get/cancel/delete/logs, applied at the wait entry: a terminal snapshot
+    // never reaches get, so bad ids must be rejected here. The encoded form is discarded;
+    // polling goes through get, which encodes the raw id exactly once.
+    ResourceIds.encodePathId(jobId, "job_id");
     return jobId;
   }
 
