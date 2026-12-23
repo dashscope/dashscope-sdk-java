@@ -407,6 +407,89 @@ class CompressWaitMockTest {
   }
 
   @Test
+  void asyncWaitJobIdValidationMatchesSync() {
+    for (int i = 0; i < 8; i++) {
+      server.enqueue(okJson("{\"output\":{\"job_id\":\"cj-1\",\"status\":\"SUCCEEDED\"}}"));
+    }
+    for (String bad : Arrays.asList(null, "", " ")) {
+      ExecutionException e =
+          assertThrows(
+              ExecutionException.class,
+              () ->
+                  asyncJobs
+                      .wait(bad, Duration.ofSeconds(10), RequestOptions.NONE)
+                      .get(5, TimeUnit.SECONDS));
+      assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+      assertEquals("job_id must be a non-empty string", e.getCause().getMessage());
+    }
+    // Dot segments must be rejected at the entry even when a zero budget would otherwise
+    // time out first inside schedulePoll.
+    for (String bad : new String[] {".", ".."}) {
+      for (Duration budget : new Duration[] {Duration.ZERO, Duration.ofSeconds(10)}) {
+        ExecutionException e =
+            assertThrows(
+                ExecutionException.class,
+                () -> asyncJobs.wait(bad, budget, RequestOptions.NONE).get(5, TimeUnit.SECONDS));
+        assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+        assertEquals("job_id must not be a relative path segment", e.getCause().getMessage());
+      }
+    }
+    // Legacy null-scheduler wiring must report the same messages as the scheduler path.
+    CompressJobsAsyncService blocking = new CompressJobsAsyncService(jobs, executor, null);
+    ExecutionException e =
+        assertThrows(
+            ExecutionException.class,
+            () ->
+                blocking
+                    .wait("", Duration.ofSeconds(10), RequestOptions.NONE)
+                    .get(5, TimeUnit.SECONDS));
+    assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+    assertEquals("job_id must be a non-empty string", e.getCause().getMessage());
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void asyncWaitSnapshotRejectsInvalidJobIdBeforeIo() throws Exception {
+    for (int i = 0; i < 8; i++) {
+      server.enqueue(okJson("{\"output\":{\"job_id\":\"cj-1\",\"status\":\"SUCCEEDED\"}}"));
+    }
+    for (String bad : Arrays.asList(null, "", " ")) {
+      CompressJob snapshot = terminalSnapshot(bad);
+      ExecutionException e =
+          assertThrows(
+              ExecutionException.class,
+              () ->
+                  asyncJobs
+                      .wait(snapshot, Duration.ofSeconds(10), RequestOptions.NONE)
+                      .get(5, TimeUnit.SECONDS));
+      assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+      assertEquals("job_id must be a non-empty string", e.getCause().getMessage());
+    }
+    for (String bad : new String[] {".", ".."}) {
+      CompressJob snapshot = terminalSnapshot(bad);
+      ExecutionException e =
+          assertThrows(
+              ExecutionException.class,
+              () ->
+                  asyncJobs
+                      .wait(snapshot, Duration.ZERO, RequestOptions.NONE)
+                      .get(5, TimeUnit.SECONDS));
+      assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+      assertEquals("job_id must not be a relative path segment", e.getCause().getMessage());
+    }
+    ExecutionException e =
+        assertThrows(
+            ExecutionException.class,
+            () ->
+                asyncJobs
+                    .wait((CompressJob) null, Duration.ofSeconds(10), RequestOptions.NONE)
+                    .get(5, TimeUnit.SECONDS));
+    assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+    assertEquals("compress job required", e.getCause().getMessage());
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void nullSchedulerFallsBackToBlockingWait() throws Exception {
     CompressJobsAsyncService blocking = new CompressJobsAsyncService(jobs, executor, null);
     server.enqueue(okJson("{\"output\":{\"job_id\":\"cj-1\",\"status\":\"SUCCEEDED\"}}"));

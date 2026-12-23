@@ -100,9 +100,13 @@ public final class CompressJobsAsyncService {
 
   public CompletableFuture<CompressJob> wait(
       String jobId, Duration waitTimeout, RequestOptions options) {
-    if (jobId == null || jobId.trim().isEmpty()) {
+    // Same gate as the sync wait, applied before any budget logic: a zero budget must not
+    // turn an invalid id into a timeout, and both scheduler wirings report the same messages.
+    try {
+      CompressJobsService.requireRawJobId(jobId);
+    } catch (IllegalArgumentException e) {
       CompletableFuture<CompressJob> failed = new CompletableFuture<>();
-      failed.completeExceptionally(new IllegalArgumentException("compress job id required"));
+      failed.completeExceptionally(e);
       return failed;
     }
     if (scheduler == null) {

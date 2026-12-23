@@ -329,9 +329,9 @@ public final class CompressJobsService {
 
   /**
    * Validates but keeps the RAW id: {@code get} percent-encodes per call, so encoding here would
-   * double-encode on every poll.
+   * double-encode on every poll. Package-private so the async wait entry shares the same gate.
    */
-  private static String requireRawJobId(String jobId) {
+  static String requireRawJobId(String jobId) {
     // Same gate as get/cancel/delete/logs, applied at the wait entry: a terminal snapshot
     // never reaches get, so bad ids must be rejected here. The encoded form is discarded;
     // polling goes through get, which encodes the raw id exactly once.
