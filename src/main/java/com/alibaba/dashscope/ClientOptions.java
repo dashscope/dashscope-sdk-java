@@ -1,8 +1,10 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope;
 
+import com.alibaba.dashscope.transport.ws.WsCloseInfo;
 import java.time.Duration;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import okhttp3.OkHttpClient;
 
 /**
@@ -22,6 +24,7 @@ public final class ClientOptions {
   private final Duration wsPingInterval;
   private final OkHttpClient httpClient;
   private final Executor executor;
+  private final Consumer<WsCloseInfo> onClose;
 
   private ClientOptions(Builder b) {
     this.apiKey = b.apiKey;
@@ -35,6 +38,7 @@ public final class ClientOptions {
     this.wsPingInterval = b.wsPingInterval;
     this.httpClient = b.httpClient;
     this.executor = b.executor;
+    this.onClose = b.onClose;
   }
 
   public static Builder builder() {
@@ -54,6 +58,7 @@ public final class ClientOptions {
     b.wsPingInterval = wsPingInterval;
     b.httpClient = httpClient;
     b.executor = executor;
+    b.onClose = onClose;
     return b;
   }
 
@@ -110,6 +115,11 @@ public final class ClientOptions {
     return executor;
   }
 
+  /** Real physical WebSocket termination, serially dispatched once after a successful upgrade. */
+  public Consumer<WsCloseInfo> getOnClose() {
+    return onClose;
+  }
+
   public static final class Builder {
     private String apiKey;
     private String baseUrl;
@@ -122,6 +132,7 @@ public final class ClientOptions {
     private Duration wsPingInterval;
     private OkHttpClient httpClient;
     private Executor executor;
+    private Consumer<WsCloseInfo> onClose;
 
     private Builder() {}
 
@@ -179,6 +190,11 @@ public final class ClientOptions {
 
     public Builder executor(Executor executor) {
       this.executor = executor;
+      return this;
+    }
+
+    public Builder onClose(Consumer<WsCloseInfo> callback) {
+      this.onClose = callback;
       return this;
     }
 

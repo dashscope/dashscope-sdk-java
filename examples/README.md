@@ -121,7 +121,7 @@ resending against a local gateway with real key negotiation.
 | Sequential TTS sessions, pooled reuse | `AudioConnectionReuse` | `client.audio().tts().createSession` (five sequential sessions) | `<text> <new directory>` |
 | Sequential ASR sessions, pooled reuse | `AsrConnectionReuse` | `client.audio().asr().createSession` (three sequential sessions) | `<input.wav> <new directory>` |
 | Sequential TTS sessions, pooled reuse | `TtsConnectionReuse` | `client.audio().tts().createSession` (three sequential sessions) | `<text> <new directory>` |
-| Qwen Live delegation dialog | `QwenLiveDialog` | `client.audio().live().connect` (duplex VAD + Responses delegation) | `input.wav output.wav [--no-play]` |
+| Qwen Live delegation dialog | `QwenLiveDialog` | `client.audio().live().connect` (duplex VAD + Responses delegation) | `input.wav output.wav [--no-play]`; requires workspace or explicit WebSocket URL |
 | Single-turn Omni voice dialog | `RealtimeOmniDialog` | `client.audio().realtime().connect` (commit + createResponse) | `input.wav output.wav [--no-play]` |
 | Qwen-Audio voice dialog | `RealtimeQwenAudioDialog` | Same as above (flat audio format parameters) | Same as above |
 | Real-time speech translation | `RealtimeTranslation` | Same as above (server VAD + endSession) | `input.wav output.wav [--no-play]` |

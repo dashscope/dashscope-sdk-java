@@ -20,9 +20,10 @@ import com.alibaba.dashscope.resources.tingwu.TingWuService;
 import com.alibaba.dashscope.resources.tokenization.TokenizationService;
 import com.alibaba.dashscope.resources.videos.VideosService;
 import com.alibaba.dashscope.transport.HttpTransport;
-import com.alibaba.dashscope.transport.ws.WsConnection;
+import com.alibaba.dashscope.transport.ws.WsCloseInfo;
 import java.time.Duration;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import okhttp3.OkHttpClient;
 
 /**
@@ -182,19 +183,6 @@ public final class DashScopeClient implements AutoCloseable {
   }
 
   /**
-   * Open a shared WebSocket connection multiplexing many task-protocol tasks (audio design §7). The
-   * caller owns it and must close it; pass it to {@code asr().recognize(params, connection)} /
-   * {@code tts().connect(params, connection)} to reuse the handshake.
-   */
-  public WsConnection wsConnection() {
-    return wsConnection(RequestOptions.NONE);
-  }
-
-  public WsConnection wsConnection(RequestOptions options) {
-    return new WsConnection(transport, config.getWsBaseUrl(), "audio", options);
-  }
-
-  /**
    * Derive a client with extra overrides, sharing this client's connection pool. An override that
    * injects a different {@code httpClient} is honored: the transport derives from it, sharing its
    * pool and ensuring the auth/UA/retry interceptors apply.
@@ -248,6 +236,9 @@ public final class DashScopeClient implements AutoCloseable {
     if (overrides.getExecutor() != null) {
       b.executor(overrides.getExecutor());
     }
+    if (overrides.getOnClose() != null) {
+      b.onClose(overrides.getOnClose());
+    }
     return b.build();
   }
 
@@ -299,6 +290,12 @@ public final class DashScopeClient implements AutoCloseable {
     /** WebSocket ping interval; default 0 = off (audio design §12#1). NAT/proxy: 20–30 s. */
     public Builder wsPingInterval(Duration wsPingInterval) {
       options.wsPingInterval(wsPingInterval);
+      return this;
+    }
+
+    /** Serial notification once per real termination after a successful physical WS upgrade. */
+    public Builder onClose(Consumer<WsCloseInfo> callback) {
+      options.onClose(callback);
       return this;
     }
 

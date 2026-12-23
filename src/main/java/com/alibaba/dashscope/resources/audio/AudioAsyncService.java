@@ -5,7 +5,7 @@ import java.util.concurrent.Executor;
 
 /**
  * Async {@code audio} resource group (audio design §1): only asr batch transcription rides the
- * async client — ws duplex surfaces (recognize/tts/realtime) stay sync-only.
+ * async client — ws duplex surfaces (createSession/tts/realtime) stay sync-only.
  */
 public final class AudioAsyncService {
   private final AsrAsyncService asr;

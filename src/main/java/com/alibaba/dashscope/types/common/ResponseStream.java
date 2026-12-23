@@ -5,6 +5,7 @@ import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.sse.SseStream;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.function.Function;
@@ -21,11 +22,25 @@ public final class ResponseStream<T> implements Iterable<T>, AutoCloseable {
   private final Function<JsonNode, T> mapper;
   private final boolean raiseOnError;
   private boolean iteratorTaken = false;
+  private ResponseIterator responseIterator;
+  private T singleResult;
 
   public ResponseStream(SseStream stream, Function<JsonNode, T> mapper, boolean raiseOnError) {
     this.stream = stream;
     this.mapper = mapper;
     this.raiseOnError = raiseOnError;
+  }
+
+  private ResponseStream(T result) {
+    this.stream = null;
+    this.mapper = null;
+    this.raiseOnError = false;
+    this.singleResult = result;
+  }
+
+  /** SDK-internal stream for an already materialized response, without transport resources. */
+  public static <T> ResponseStream<T> fromResult(T result) {
+    return new ResponseStream<>(result);
   }
 
   @Override
@@ -34,17 +49,27 @@ public final class ResponseStream<T> implements Iterable<T>, AutoCloseable {
       throw new IllegalStateException("ResponseStream is single-use");
     }
     iteratorTaken = true;
-    return new ResponseIterator();
+    responseIterator = new ResponseIterator();
+    singleResult = null;
+    return responseIterator;
   }
 
   @Override
   public void close() {
-    stream.close();
+    singleResult = null;
+    if ((stream == null || "audio".equals(stream.module())) && responseIterator != null) {
+      responseIterator.next = null;
+      responseIterator.done = true;
+    }
+    if (stream != null) {
+      stream.close();
+    }
   }
 
   private final class ResponseIterator implements Iterator<T> {
-    private final Iterator<JsonNode> frames = stream.iterator();
-    private T next;
+    private final Iterator<JsonNode> frames =
+        stream == null ? Collections.<JsonNode>emptyList().iterator() : stream.iterator();
+    private T next = singleResult;
     private boolean done;
 
     @Override

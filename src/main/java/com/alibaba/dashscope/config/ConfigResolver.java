@@ -8,8 +8,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Configuration resolution (design §2). Priority per key: explicit builder arg &gt; JVM system
@@ -17,10 +16,10 @@ import org.slf4j.LoggerFactory;
  * No mutable global facade — 2.x {@code Constants} global state is a documented historical burden
  * and 3.0 does not repeat it.
  */
+@Slf4j
 public final class ConfigResolver {
   private ConfigResolver() {}
 
-  private static final Logger log = LoggerFactory.getLogger(ConfigResolver.class);
   private static final AtomicBoolean LEGACY_HTTP_WARNED = new AtomicBoolean(false);
   private static final AtomicBoolean LEGACY_WS_WARNED = new AtomicBoolean(false);
 
@@ -130,6 +129,7 @@ public final class ConfigResolver {
             options.getWsBaseUrl(),
             System.getProperty(SYSPROP_WS_BASE_URL),
             System.getenv(EnvNames.DASHSCOPE_WEBSOCKET_BASE_URL));
+    boolean wsBaseUrlExplicit = wsBaseUrl != null;
     if (wsBaseUrl == null) {
       if (workspace != null) {
         wsBaseUrl =
@@ -178,10 +178,18 @@ public final class ConfigResolver {
 
     String networkLoggingLevel = resolveNetworkLoggingLevel();
 
+    log.debug(
+        "Resolved config: baseUrl={}, wsBaseUrl={} (explicit={}), workspace={}, region={}",
+        baseUrl,
+        wsBaseUrl,
+        wsBaseUrlExplicit,
+        workspace,
+        region);
     return new ResolvedConfig(
         apiKey,
         stripTrailingSlash(baseUrl),
         stripTrailingSlash(wsBaseUrl),
+        wsBaseUrlExplicit,
         workspace,
         region,
         timeout,
@@ -193,7 +201,8 @@ public final class ConfigResolver {
         maxIdleConnections,
         Duration.ofSeconds(keepAliveSeconds),
         wsPingInterval,
-        networkLoggingLevel);
+        networkLoggingLevel,
+        options.getOnClose());
   }
 
   /** 2.x-parity network log knob: NONE/BASIC/HEADERS/BODY; invalid values fall back to NONE. */

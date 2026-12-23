@@ -4,10 +4,9 @@ package com.alibaba.dashscope.types.audio;
 import java.util.Map;
 
 /**
- * Parameters for the HTTP TTS forms ({@code audio.tts().synthesize/stream} and {@code
- * audio.tts().http().*}). Wire shape: {@code {model, input:{text, voice, format, sample_rate,
- * volume, rate, pitch, ...}}} — every speech knob lives INSIDE {@code input} (2.x
- * HttpSpeechSynthesisParam parity).
+ * Parameters for HTTP TTS ({@code audio.tts().synthesize/stream}). Wire shape: {@code {model,
+ * input:{text, voice, format, sample_rate, volume, rate, pitch, ...}}} — every speech knob lives
+ * INSIDE {@code input} (2.x HttpSpeechSynthesisParam parity).
  */
 public final class TtsSynthesizeParams {
   private final String model;

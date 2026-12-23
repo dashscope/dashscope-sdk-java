@@ -9,7 +9,11 @@ import com.alibaba.dashscope.errors.SdkException;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.RequestTags;
+import com.alibaba.dashscope.transport.ws.ListenerDelivery;
+import com.alibaba.dashscope.transport.ws.WsCallbacks;
+import com.alibaba.dashscope.transport.ws.WsConnectionInfo;
 import com.alibaba.dashscope.transport.ws.WsSession;
+import com.alibaba.dashscope.types.audio.RealtimeEvent;
 import com.alibaba.dashscope.types.audio.RealtimeParams;
 import com.alibaba.dashscope.types.audio.UpdateSessionParams;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -25,10 +29,10 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -47,11 +51,17 @@ import okhttp3.WebSocketListener;
  *
  * <p>{@link #close()} is idempotent and the session may re-{@link #connect()} afterwards; a
  * generation counter drops late frames from a previous socket so stale events never leak into the
- * new generation (2.x omni parity). {@link #endSession()} is unsupported on the qwen_audio dialect.
+ * new generation (2.x omni parity). {@link #endSession()} is supported only by the livetranslate
+ * dialects; omni and qwen_audio sessions end with {@link #close()}.
  */
+@Slf4j
 public final class RealtimeSession implements AutoCloseable {
   /** Default wait bound for {@code session.finished} after {@code session.finish} (2.x parity). */
   public static final Duration DEFAULT_END_SESSION_TIMEOUT = Duration.ofSeconds(20);
+
+  // After session.finished the server may still push a trailing error (e.g. output moderation)
+  // before it closes the socket; keep delivering for a bounded grace instead of dropping it.
+  private static final long COMPLETION_DRAIN_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
 
   private static final String MODULE = "audio";
 
@@ -64,22 +74,29 @@ public final class RealtimeSession implements AutoCloseable {
 
   private final Object pumpLock = new Object();
   private final Deque<JsonNode> delivered = new ArrayDeque<>();
-  private final LinkedBlockingQueue<Inbound> inbox;
+  private final Deque<String> pendingResponses = new ArrayDeque<>();
   private final Object sendLock = new Object();
   private final AtomicInteger generation = new AtomicInteger(0);
   private final AtomicBoolean eventsClaimed = new AtomicBoolean(false);
 
   private volatile WebSocket socket;
-  private volatile CountDownLatch openLatch;
-  private volatile RuntimeException openFailure;
-
-  /** Set when close() was invoked locally; a locally-closed socket is not a disconnect error. */
-  private volatile int localCloseGeneration = -1;
+  private WebSocket closingSocket;
+  private int closingGeneration;
+  private Listener connectionListener;
+  private RealtimeListener businessListener;
+  private volatile ListenerDelivery listenerDelivery;
+  private volatile ListenerClose listenerClose;
+  private boolean connectionBegan;
+  private boolean pullClaimed;
 
   private volatile boolean terminal;
+  private boolean locallyClosed;
   private volatile RuntimeException terminalFailure;
   private volatile boolean sawCompletion;
   private volatile boolean sessionFinished;
+  private boolean responseActive;
+  private boolean finishRequested;
+  private long completionDrainDeadlineNanos;
   private volatile String sessionId;
   private volatile String lastResponseId;
   private volatile long responseCreateNanos = -1;
@@ -92,131 +109,287 @@ public final class RealtimeSession implements AutoCloseable {
     this.url = url;
     this.params = params;
     this.options = options == null ? RequestOptions.NONE : options;
-    Integer queueCapacity = this.options.getWsQueueCapacity();
-    this.inbox =
-        queueCapacity != null && queueCapacity > 0
-            ? new LinkedBlockingQueue<>(queueCapacity)
-            : new LinkedBlockingQueue<>();
     this.receiveTimeout =
         this.options.getTimeout() != null
             ? this.options.getTimeout()
             : transport.config().getTimeout();
     this.dialect = RealtimeDialect.fromModel(params.getModel());
-    connect();
   }
 
   /**
    * (Re)connects the session. Idempotent while a socket is open (2.x omni parity); after {@link
    * #close()} it opens a fresh generation and drops everything buffered from the old one. The
    * handshake wait runs outside the session monitor so {@link #close()} can always take the monitor
-   * promptly and cancel a still-connecting socket. A concurrent {@link #connect()} returns as soon
-   * as a connect attempt owns the socket, i.e. while its handshake may still be in flight.
+   * promptly and cancel a still-connecting socket. Concurrent calls await the same handshake. In
+   * listener mode, wait for {@link #awaitCompletion(Duration)} before reconnecting.
    */
   public void connect() {
-    CountDownLatch latch;
-    WebSocket ws;
-    synchronized (this) {
-      if (socket != null) {
-        return;
-      }
-      int gen = generation.incrementAndGet();
-      // Drop anything the previous generation left behind; the listener also drops late frames.
-      inbox.clear();
-      synchronized (pumpLock) {
-        delivered.clear();
-        terminal = false;
-        terminalFailure = null;
-        sawCompletion = false;
-        sessionFinished = false;
-        eventsClaimed.set(false);
-      }
-      sessionId = null;
-      lastResponseId = null;
-      responseCreateNanos = -1;
-      firstAudioDelay = null;
-      firstTextDelay = null;
-
-      String apiKey =
-          options.getApiKey() != null ? options.getApiKey() : transport.config().getApiKey();
-      if (apiKey == null || apiKey.isEmpty()) {
-        throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
-      }
-      String workspace =
-          options.getWorkspace() != null
-              ? options.getWorkspace()
-              : transport.config().getWorkspace();
-      Request.Builder builder =
-          new Request.Builder()
-              .url(url)
-              .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
-              .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
-              .tag(RequestTags.Module.class, new RequestTags.Module(MODULE));
-      for (Map.Entry<String, String> e : options.getHeaders().entrySet()) {
-        builder.header(e.getKey(), e.getValue());
-      }
-      latch = new CountDownLatch(1);
-      openLatch = latch;
-      openFailure = null;
-      // Read timeout must stay off the socket: server-VAD silence can exceed the inherited HTTP
-      // readTimeout; receiving is already task-level (inbox poll in pumpOnce). The inherited
-      // callTimeout is cleared for the same reason (okhttp exits its watchdog on upgrade today).
-      OkHttpClient.Builder wsClientBuilder =
-          transport
-              .okhttp()
-              .newBuilder()
-              .connectTimeout(connectTimeout())
-              .readTimeout(0, TimeUnit.MILLISECONDS)
-              .callTimeout(0, TimeUnit.MILLISECONDS);
-      Duration pingInterval = transport.config().getWsPingInterval();
-      if (pingInterval != null && !pingInterval.isZero() && !pingInterval.isNegative()) {
-        wsClientBuilder.pingInterval(pingInterval);
-      }
-      OkHttpClient wsClient = wsClientBuilder.build();
-      ws = wsClient.newWebSocket(builder.build(), new Listener(gen));
-      socket = ws;
-    }
-
-    // Await outside the monitor: close() takes the monitor and cancels an un-latched socket,
-    // failing an in-flight handshake promptly instead of blocking close() for the whole connect
-    // timeout (2.x c891540 parity: okhttp's close alone does not abort a handshake).
-    boolean opened;
+    ListenerDelivery delivery = null;
     try {
-      opened = latch.await(connectTimeout().toMillis(), TimeUnit.MILLISECONDS);
+      Listener attempt;
+      WebSocket ws;
+      synchronized (this) {
+        if (socket != null) {
+          attempt = connectionListener;
+          ws = socket;
+          delivery = attempt.delivery;
+        } else {
+          if (businessListener != null && (connectionBegan || terminal)) {
+            try {
+              if (!listenerDelivery.awaitCompletion(Duration.ZERO)) {
+                throw illegalState("previous listener receiver has not finished");
+              }
+            } catch (IllegalStateException e) {
+              throw illegalState("listener receiver cannot reconnect itself");
+            }
+            listenerDelivery = newListenerDelivery(generation.get() + 1, businessListener);
+          }
+          connectionBegan = true;
+          delivery = listenerDelivery;
+          int gen;
+          synchronized (pumpLock) {
+            gen = generation.incrementAndGet();
+            pumpLock.notifyAll();
+            delivered.clear();
+            terminal = false;
+            locallyClosed = false;
+            terminalFailure = null;
+            sawCompletion = false;
+            sessionFinished = false;
+            responseActive = false;
+            finishRequested = false;
+            completionDrainDeadlineNanos = 0;
+            pendingResponses.clear();
+            eventsClaimed.set(false);
+          }
+          sessionId = null;
+          lastResponseId = null;
+          responseCreateNanos = -1;
+          firstAudioDelay = null;
+          firstTextDelay = null;
+
+          String apiKey =
+              options.getApiKey() != null ? options.getApiKey() : transport.config().getApiKey();
+          if (apiKey == null || apiKey.isEmpty()) {
+            throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_INVALID_API_KEY);
+          }
+          String workspace =
+              options.getWorkspace() != null
+                  ? options.getWorkspace()
+                  : transport.config().getWorkspace();
+          Request.Builder builder =
+              new Request.Builder()
+                  .url(url)
+                  .tag(RequestTags.NoRetry.class, RequestTags.NoRetry.INSTANCE)
+                  .tag(RequestTags.Auth.class, new RequestTags.Auth(apiKey, workspace))
+                  .tag(RequestTags.Module.class, new RequestTags.Module(MODULE));
+          for (Map.Entry<String, String> e : options.getHeaders().entrySet()) {
+            builder.header(e.getKey(), e.getValue());
+          }
+          attempt = new Listener(gen);
+          connectionListener = attempt;
+          // VAD silence must not inherit the HTTP read/call deadlines.
+          OkHttpClient.Builder wsClientBuilder =
+              transport
+                  .okhttp()
+                  .newBuilder()
+                  .connectTimeout(connectTimeout())
+                  .readTimeout(0, TimeUnit.MILLISECONDS)
+                  .callTimeout(0, TimeUnit.MILLISECONDS);
+          Duration pingInterval = transport.config().getWsPingInterval();
+          if (pingInterval != null && !pingInterval.isZero() && !pingInterval.isNegative()) {
+            wsClientBuilder.pingInterval(pingInterval);
+          }
+          OkHttpClient wsClient = wsClientBuilder.build();
+          log.debug("Opening realtime WebSocket: url={}, model={}", url, params.getModel());
+          ws = wsClient.newWebSocket(builder.build(), attempt);
+          socket = ws;
+          WebSocket registered = ws;
+          transport.registerWebSocket(registered, () -> closeRegisteredSocket(registered));
+        }
+      }
+
+      // Await outside the monitor so close() can cancel an in-flight handshake promptly.
+      boolean opened;
+      try {
+        opened = attempt.openLatch.await(connectTimeout().toMillis(), TimeUnit.MILLISECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        // An interrupt after a completed handshake must not cancel the live socket.
+        opened = attempt.openLatch.getCount() == 0;
+        if (!opened) {
+          attempt.terminate(
+              Errors.connection(SdkErrorCode.SDK_CONNECTION_INTERRUPTED, "websocket connect", e),
+              ws);
+        }
+      }
+      RuntimeException failure = attempt.openFailure;
+      if (failure == null && !opened) {
+        failure =
+            attempt.terminate(
+                Errors.timeout(
+                    SdkErrorCode.SDK_TIMEOUT,
+                    "websocket handshake after " + connectTimeout(),
+                    null),
+                ws);
+      }
+      if (failure != null) {
+        throw failure;
+      }
+      if (delivery == null) {
+        synchronized (this) {
+          if (socket != ws) {
+            throw Errors.connection(
+                SdkErrorCode.SDK_CONNECTION_ERROR, "websocket closed during connect", null);
+          }
+        }
+      }
+      // After a successful upgrade, even an immediate EOF or overflow belongs to the receiver.
+      attempt.startDelivery();
+    } catch (RuntimeException failure) {
+      if (delivery != null) {
+        delivery.fail(failure);
+      }
+      throw failure;
+    }
+  }
+
+  /** Register once, before the first connect; listener and pull readers are mutually exclusive. */
+  public void setListener(RealtimeListener listener) {
+    java.util.Objects.requireNonNull(listener, "listener");
+    synchronized (this) {
+      synchronized (pumpLock) {
+        if (connectionBegan || locallyClosed || businessListener != null) {
+          throw illegalState("listener must be registered once before the first connect");
+        }
+        if (pullClaimed) {
+          throw illegalState("listener and pull readers are mutually exclusive");
+        }
+        businessListener = listener;
+        listenerDelivery = newListenerDelivery(generation.get() + 1, listener);
+      }
+    }
+  }
+
+  /** Wait for the receive worker, its terminal callback and cleanup; self-await is illegal. */
+  public boolean awaitCompletion(Duration timeout) {
+    ListenerDelivery delivery = listenerDelivery;
+    if (delivery == null) {
+      throw illegalState("no listener registered");
+    }
+    if (timeout.isNegative()) {
+      throw new IllegalArgumentException("timeout must not be negative");
+    }
+    long deadline = System.nanoTime() + timeout.toNanos();
+    if (!delivery.awaitCompletion(Duration.ofNanos(Math.max(0, deadline - System.nanoTime())))) {
+      return false;
+    }
+    ListenerClose closing = listenerClose;
+    try {
+      return closing == null
+          || closing.delivery != delivery
+          || closing.finished.await(
+              Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      ws.cancel();
-      synchronized (this) {
-        if (socket == ws) {
-          socket = null;
-        }
-      }
-      throw Errors.connection(SdkErrorCode.SDK_CONNECTION_INTERRUPTED, "websocket connect", e);
+      return false;
     }
+  }
+
+  private ListenerDelivery newListenerDelivery(int gen, RealtimeListener target) {
+    return new ListenerDelivery(
+        "dashscope-realtime-listener",
+        info -> invokeListener(gen, () -> target.onConnected(info)),
+        target::onComplete,
+        target::onError,
+        () -> cleanupListener(gen, true));
+  }
+
+  private void invokeListener(int gen, Runnable callback) {
+    try {
+      callback.run();
+    } catch (Throwable failure) {
+      synchronized (pumpLock) {
+        if (gen == generation.get()) {
+          if (terminalFailure != null) {
+            throw terminalFailure;
+          }
+          if (!locallyClosed) {
+            // endSession must see failure before cleanup clears outstanding response.create calls.
+            terminalFailure =
+                failure instanceof RuntimeException
+                    ? (RuntimeException) failure
+                    : new IllegalStateException("Listener callback failed", failure);
+            terminal = true;
+          }
+        }
+      }
+      // ListenerDelivery receives the original Throwable, even for an undeclared checked cause.
+      throw failure;
+    }
+  }
+
+  private void cleanupListener(int gen, boolean abort) {
+    WebSocket ws;
     synchronized (this) {
-      if (openFailure != null) {
-        // socket may already be null (close() or the listener detached this socket); only undo
-        // state that still belongs to this connect attempt.
-        if (socket == ws) {
-          socket = null;
-          ws.cancel();
+      if (gen != generation.get()) {
+        return;
+      }
+      ws = socket;
+      socket = null;
+      synchronized (pumpLock) {
+        pendingResponses.clear();
+        terminal = true;
+        pumpLock.notifyAll();
+      }
+      if (ws != null && connectionListener.openLatch.getCount() > 0) {
+        connectionListener.terminate(
+            Errors.connection(SdkErrorCode.SDK_CONNECTION_ERROR, "websocket listener failed", null),
+            ws);
+      }
+    }
+    if (ws != null) {
+      if (abort || !ws.close(1000, "bye")) {
+        ws.cancel();
+      }
+    }
+  }
+
+  private void receiveListener(int gen, ListenerDelivery delivery, RealtimeListener target) {
+    try {
+      JsonNode frame;
+      while ((frame = awaitEvent(gen, true)) != null) {
+        RealtimeEvent event = RealtimeEvent.from(frame);
+        delivery.dispatch(() -> invokeListener(gen, () -> target.onEvent(event)));
+      }
+    } catch (RuntimeException | Error failure) {
+      Throwable reported = failure;
+      synchronized (pumpLock) {
+        if (gen == generation.get()) {
+          if (terminalFailure != null) {
+            reported = terminalFailure;
+          } else if (!locallyClosed) {
+            terminalFailure =
+                failure instanceof RuntimeException
+                    ? (RuntimeException) failure
+                    : new IllegalStateException("Listener receiver failed", failure);
+            terminal = true;
+          }
         }
-        throw openFailure;
       }
-      if (!opened) {
-        if (socket == ws) {
-          socket = null;
-          ws.cancel();
-        }
-        throw Errors.timeout(
-            SdkErrorCode.SDK_TIMEOUT, "websocket handshake after " + connectTimeout(), null);
+      delivery.fail(reported);
+      throw failure;
+    } finally {
+      cleanupListener(gen, false);
+    }
+  }
+
+  private void claimPull() {
+    synchronized (pumpLock) {
+      if (businessListener != null) {
+        throw illegalState("listener and pull readers are mutually exclusive");
       }
-      if (socket != ws) {
-        // The socket was detached while its handshake completed (a local close, or the peer
-        // closing right after the upgrade); the session state already reflects it, so surface
-        // the failure here instead of deferring it to the first events() iteration.
-        throw Errors.connection(
-            SdkErrorCode.SDK_CONNECTION_ERROR, "websocket closed during connect", null);
-      }
+      pullClaimed = true;
     }
   }
 
@@ -226,17 +399,26 @@ public final class RealtimeSession implements AutoCloseable {
       throw new IllegalArgumentException("update must not be null");
     }
     ObjectNode frame = newEventFrame("session.update");
-    frame.set("session", update.toSessionJson());
+    frame.set(
+        "session",
+        dialect.mapSession(
+            JsonSupport.mapper().convertValue(update.toSessionMap(), ObjectNode.class)));
     sendFrame(frame);
   }
 
   /** Appends PCM audio; base64-encoded on the wire (protocol limitation). */
   public void appendAudio(byte[] audio) {
+    if (audio == null) {
+      throw new IllegalArgumentException("audio must not be null");
+    }
     appendAudioBase64(Base64.getEncoder().encodeToString(audio));
   }
 
   /** Appends audio already base64-encoded. */
   public void appendAudioBase64(String audioBase64) {
+    if (audioBase64 == null) {
+      throw new IllegalArgumentException("audioBase64 must not be null");
+    }
     ObjectNode frame = newEventFrame("input_audio_buffer.append");
     frame.put("audio", audioBase64);
     sendFrame(frame);
@@ -266,9 +448,21 @@ public final class RealtimeSession implements AutoCloseable {
     sendFrame(frame);
   }
 
-  /** response.create with no overrides. */
+  /**
+   * response.create with no overrides.
+   *
+   * <p>Completion tracking pairs each server {@code response.created} with the oldest pending
+   * client {@code response.create} (the protocol carries no correlation id). Mixing manual
+   * response.create with server-VAD on the Omni 3.8 dialect can therefore mis-attribute a
+   * server-initiated response to a still-pending client request; prefer one initiation mode per
+   * session.
+   */
   public void createResponse() {
-    sendFrame(newEventFrame("response.create"));
+    ObjectNode frame = newEventFrame("response.create");
+    if (dialect == RealtimeDialect.QWEN_AUDIO) {
+      frame.putObject("response");
+    }
+    sendFrame(frame);
   }
 
   /**
@@ -294,90 +488,171 @@ public final class RealtimeSession implements AutoCloseable {
     sendFrame(newEventFrame("response.cancel"));
   }
 
-  /** Sends session.finish without waiting; see {@link #endSession(Duration)}. */
+  /**
+   * Sends session.finish without waiting (livetranslate only); see {@link #endSession(Duration)}.
+   */
   public void endSessionAsync() {
-    if (dialect == RealtimeDialect.QWEN_AUDIO) {
-      throw new UnsupportedOperationException(
-          "endSession is not supported by the qwen_audio dialect (model "
-              + params.getModel()
-              + ")");
-    }
-    sendFrame(newEventFrame("session.finish"));
+    sendFrame(finishFrame());
   }
 
-  /** session.finish, then waits up to {@link #DEFAULT_END_SESSION_TIMEOUT} for session.finished. */
+  private ObjectNode finishFrame() {
+    if (dialect != RealtimeDialect.LIVETRANSLATE && dialect != RealtimeDialect.LIVETRANSLATE_V38) {
+      throw new UnsupportedOperationException(
+          "endSession is not supported by the "
+              + dialect
+              + " dialect (model "
+              + params.getModel()
+              + "); use close() to end the session");
+    }
+    return newEventFrame("session.finish");
+  }
+
+  /** Sends session.finish and waits for completion with the default timeout. */
   public void endSession() {
     endSession(DEFAULT_END_SESSION_TIMEOUT);
   }
 
   /**
-   * session.finish, then blocks until session.finished or {@code timeout}; events pumped while
-   * waiting stay buffered for {@link #events()}. Does not close the socket — call {@link #close()}.
+   * Sends session.finish and waits for session.finished. Only the livetranslate dialects define a
+   * finish verb; omni and qwen_audio sessions end with {@link #close()} and throw {@link
+   * UnsupportedOperationException} here.
    */
   public void endSession(Duration timeout) {
-    endSessionAsync();
-    long deadline = System.nanoTime() + timeout.toNanos();
-    while (true) {
-      synchronized (pumpLock) {
+    if (timeout.isNegative()) {
+      throw new IllegalArgumentException("timeout must not be negative");
+    }
+    long timeoutNanos = timeout.toNanos();
+    int gen = sendFrame(finishFrame());
+    try {
+      awaitEndSession(gen, System.nanoTime() + timeoutNanos);
+    } catch (ApiConnectionException failure) {
+      synchronized (this) {
+        synchronized (pumpLock) {
+          if (gen == generation.get() && !terminal && !isSessionComplete()) {
+            failListenerLocked(failure);
+          }
+        }
+      }
+      throw failure;
+    }
+  }
+
+  private void awaitEndSession(int gen, long deadline) {
+    synchronized (pumpLock) {
+      while (true) {
+        if (gen != generation.get()) {
+          throw illegalState("session reconnected while waiting for completion");
+        }
         if (terminalFailure != null) {
           throw terminalFailure;
         }
-        if (sawSessionFinished()) {
+        if (locallyClosed) {
+          throw Errors.connection(
+              SdkErrorCode.SDK_CONNECTION_ERROR,
+              "session closed while waiting for completion",
+              null);
+        }
+        if (isSessionComplete()) {
           return;
         }
         if (terminal) {
           throw Errors.connection(
-              SdkErrorCode.SDK_CONNECTION_ERROR, "websocket closed before session.finished", null);
+              SdkErrorCode.SDK_CONNECTION_ERROR,
+              "websocket closed before session completion",
+              null);
         }
+        awaitInbound(deadline, "waiting for session completion");
       }
-      long remaining = deadline - System.nanoTime();
-      if (remaining <= 0) {
-        throw Errors.timeout(SdkErrorCode.SDK_TIMEOUT, "waiting for session.finished", null);
-      }
-      pumpOnce(Duration.ofNanos(Math.min(remaining, receiveTimeout.toNanos())));
     }
   }
 
   /**
    * Raw event frames, delivered once and released after delivery (a consuming, single-use stream: a
    * second {@code iterator()} throws {@link SdkException}; the claim resets on {@link #connect()});
-   * ends when the socket closes (after a completion was seen or a local close) — an early
-   * disconnect raises {@link ApiConnectionException} mid-iteration, a transport failure raises its
-   * mapped exception. Server {@code error}-type frames are delivered as ordinary events.
+   * ends on session.finished (after a bounded grace that still delivers a trailing server error) or
+   * a socket close after completion. A local {@link #close()} stops the transport but leaves
+   * already buffered events readable until drained — an early disconnect raises {@link
+   * ApiConnectionException} mid-iteration, a transport failure raises its mapped exception, and a
+   * gap longer than the effective receive timeout ({@code RequestOptions.timeout}, else the client
+   * timeout) raises {@link com.alibaba.dashscope.errors.ApiTimeoutException} — long server-VAD
+   * silence therefore needs an explicit longer timeout. Server {@code error}-type frames are
+   * delivered as ordinary events.
    */
   public Iterable<JsonNode> events() {
+    claimPull();
     return () -> {
-      if (!eventsClaimed.compareAndSet(false, true)) {
-        throw illegalState("the realtime event stream is single-use");
+      final int gen;
+      synchronized (pumpLock) {
+        gen = generation.get();
+        if (!eventsClaimed.compareAndSet(false, true)) {
+          throw illegalState("the realtime event stream is single-use");
+        }
       }
       return new Iterator<JsonNode>() {
 
         @Override
         public boolean hasNext() {
-          while (true) {
-            synchronized (pumpLock) {
-              if (!delivered.isEmpty()) {
-                return true;
-              }
-              if (terminalFailure != null) {
-                throw terminalFailure;
-              }
-              if (terminal) {
-                return false;
-              }
-            }
-            pumpOnce(receiveTimeout);
-          }
+          return awaitEvent(gen, false) != null;
         }
 
         @Override
         public JsonNode next() {
-          if (!hasNext()) {
+          JsonNode event = awaitEvent(gen, true);
+          if (event == null) {
             throw new NoSuchElementException();
           }
-          synchronized (pumpLock) {
-            return delivered.removeFirst();
+          return event;
+        }
+      };
+    };
+  }
+
+  private JsonNode awaitEvent(int gen, boolean remove) {
+    long deadline = System.nanoTime() + receiveTimeout.toNanos();
+    synchronized (pumpLock) {
+      while (gen == generation.get()) {
+        if (!delivered.isEmpty()) {
+          return remove ? delivered.removeFirst() : delivered.peekFirst();
+        }
+        if (terminalFailure != null) {
+          throw terminalFailure;
+        }
+        if (terminal) {
+          break;
+        }
+        if (completionDrainDeadlineNanos != 0) {
+          if (System.nanoTime() >= completionDrainDeadlineNanos) {
+            terminal = true;
+            break;
           }
+          awaitInbound(completionDrainDeadlineNanos, "waiting for realtime event", false);
+        } else {
+          awaitInbound(deadline, "waiting for realtime event");
+        }
+      }
+      return null;
+    }
+  }
+
+  /**
+   * Typed view over {@link #events()}: the same single-use stream with each frame mapped to a
+   * {@link RealtimeEvent} (kind + typed accessors + raw escape hatch). Claiming this stream claims
+   * {@link #events()} too — use one or the other.
+   */
+  public Iterable<RealtimeEvent> typedEvents() {
+    final Iterable<JsonNode> frames = events();
+    return () -> {
+      final Iterator<JsonNode> raw = frames.iterator();
+      return new Iterator<RealtimeEvent>() {
+
+        @Override
+        public boolean hasNext() {
+          return raw.hasNext();
+        }
+
+        @Override
+        public RealtimeEvent next() {
+          return RealtimeEvent.from(raw.next());
         }
       };
     };
@@ -404,7 +679,10 @@ public final class RealtimeSession implements AutoCloseable {
     return firstAudioDelay;
   }
 
-  /** response.created to first response.audio_transcript.delta; null until both happened. */
+  /**
+   * response.created to first response.audio_transcript.delta (output-audio transcription);
+   * response.text.delta is not counted, so text-only responses leave this null.
+   */
   public Duration getFirstTextDelay() {
     return firstTextDelay;
   }
@@ -422,20 +700,69 @@ public final class RealtimeSession implements AutoCloseable {
    */
   @Override
   public void close() {
+    closeTransport(false);
+  }
+
+  /** Immediately abort the current transport without a WebSocket Close handshake. */
+  public void forceClose() {
+    closeTransport(true);
+  }
+
+  private void closeRegisteredSocket(WebSocket registered) {
+    synchronized (this) {
+      if (socket == registered) {
+        closeTransport(false);
+      } else {
+        // An old generation may still be waiting for its physical Close handshake to finish.
+        registered.cancel();
+      }
+    }
+  }
+
+  private void closeTransport(boolean force) {
     synchronized (this) {
       WebSocket ws = socket;
+      if (force && ws == null && closingSocket != null && closingGeneration == generation.get()) {
+        closingSocket.cancel();
+        return;
+      }
       socket = null;
       if (ws != null) {
-        localCloseGeneration = generation.get();
-        // Wake a receiver immediately; do not depend on a later OkHttp onClosed callback.
-        inbox.clear();
-        inbox.offer(Inbound.closed(localCloseGeneration));
-        CountDownLatch latch = openLatch;
-        if (latch != null && latch.getCount() > 0) {
-          // Handshake still in flight: only cancel aborts it promptly.
-          ws.cancel();
-        } else if (!ws.close(1000, "bye")) {
-          ws.cancel();
+        closingSocket = ws;
+        closingGeneration = generation.get();
+      }
+      ListenerDelivery delivery = listenerDelivery;
+      ListenerClose closing = ws != null && delivery != null ? new ListenerClose(delivery) : null;
+      if (closing != null) {
+        // Publish before cancel can complete the receiver (even without starting a worker).
+        listenerClose = closing;
+      }
+      try {
+        synchronized (pumpLock) {
+          // An accepted receive failure must still reach the worker even if close races it.
+          if (delivery != null && terminalFailure == null) {
+            delivery.cancel();
+          }
+          pendingResponses.clear();
+          locallyClosed = true;
+          terminal = true;
+          pumpLock.notifyAll();
+        }
+        if (ws != null) {
+          if (connectionListener.openLatch.getCount() > 0) {
+            connectionListener.terminate(
+                Errors.connection(
+                    SdkErrorCode.SDK_CONNECTION_ERROR, "websocket closed during connect", null),
+                ws);
+          } else if (force || !ws.close(1000, "bye")) {
+            ws.cancel();
+          }
+        }
+      } finally {
+        if (closing != null) {
+          closing.finished.countDown();
+          // Reconnect and concurrent close take this monitor only after transport cleanup.
+          listenerClose = null;
         }
       }
     }
@@ -452,19 +779,69 @@ public final class RealtimeSession implements AutoCloseable {
     return "event_" + UUID.randomUUID().toString().replace("-", "");
   }
 
-  private void sendFrame(ObjectNode frame) {
+  private int sendFrame(ObjectNode frame) {
     WebSocket ws = socket;
-    if (ws == null) {
-      throw illegalState("session not connected");
-    }
     synchronized (sendLock) {
-      if (!ws.send(frame.toString())) {
-        if (socket != ws) {
-          throw Errors.connection(
-              SdkErrorCode.SDK_CONNECTION_ERROR, "websocket is no longer connected", null);
+      synchronized (this) {
+        synchronized (pumpLock) {
+          if (terminalFailure != null) {
+            throw terminalFailure;
+          }
+          if (ws == null || terminal || sessionFinished) {
+            throw illegalState("session not connected");
+          }
+          if (socket != ws) {
+            throw Errors.connection(
+                SdkErrorCode.SDK_CONNECTION_ERROR, "websocket is no longer connected", null);
+          }
+          if (connectionListener.openLatch.getCount() > 0) {
+            throw illegalState("session not connected");
+          }
+          String type = frame.path("type").asText();
+          if (finishRequested) {
+            if ("session.finish".equals(type)) {
+              return generation.get();
+            }
+            throw illegalState("session.finish already sent; close and reconnect before new work");
+          }
+          String payload = frame.toString();
+          try {
+            if (!ws.send(payload)) {
+              throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_UPSTREAM_QUEUE_FULL);
+            }
+          } catch (RuntimeException failure) {
+            failListenerLocked(failure);
+            throw failure;
+          }
+          if ("input_audio_buffer.append".equals(type)
+              || "input_image_buffer.append".equals(type)) {
+            log.debug("realtime send media: type={}, chars={}", type, payload.length());
+          } else {
+            log.debug("realtime send text: {}", WsSession.abbreviateFrame(payload));
+          }
+          if ("response.create".equals(type)) {
+            pendingResponses.addLast(frame.path("event_id").asText());
+          } else if ("session.finish".equals(type)) {
+            finishRequested = true;
+          }
+          return generation.get();
         }
-        throw Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_UPSTREAM_QUEUE_FULL);
       }
+    }
+  }
+
+  // With this and pumpLock held, reserve the active generation's failure and abort its socket.
+  // The receiver reports it outside both locks, even if a result callback is still in progress.
+  private void failListenerLocked(RuntimeException failure) {
+    if (listenerDelivery != null) {
+      terminalFailure = failure;
+      terminal = true;
+      delivered.clear();
+      if (socket != null) {
+        socket.cancel();
+        socket = null;
+      }
+      pumpLock.notifyAll();
     }
   }
 
@@ -473,66 +850,81 @@ public final class RealtimeSession implements AutoCloseable {
   }
 
   private void offerInbound(Inbound inbound) {
-    if (inbox.offer(inbound)) {
+    synchronized (this) {
+      synchronized (pumpLock) {
+        if (inbound.generation != generation.get() || terminal) {
+          return;
+        }
+        if (inbound.failure != null) {
+          terminalFailure = inbound.failure;
+          terminal = true;
+        } else if (inbound.closed) {
+          terminal = true;
+          boolean missingAck =
+              finishRequested && !sessionFinished && dialect != RealtimeDialect.OMNI_V38;
+          if (hasUnfinishedResponse()
+              || missingAck
+              || (!sawCompletion && !(finishRequested && dialect == RealtimeDialect.OMNI_V38))) {
+            terminalFailure =
+                Errors.connection(
+                    SdkErrorCode.SDK_CONNECTION_ERROR,
+                    "websocket closed before session.finished/response.done",
+                    null);
+          }
+        } else {
+          if (sessionFinished && "session.finished".equals(inbound.event.path("type").asText())) {
+            return;
+          }
+          Integer capacity = options.getWsQueueCapacity();
+          if (capacity != null && capacity > 0 && delivered.size() >= capacity) {
+            delivered.clear();
+            terminal = true;
+            terminalFailure = Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_QUEUE_CAPACITY_EXCEEDED);
+          } else {
+            try {
+              // Record on arrival, before a later outbound request can claim this response.
+              record(inbound.event);
+              delivered.addLast(inbound.event);
+            } catch (RuntimeException e) {
+              terminal = true;
+              terminalFailure = e;
+            }
+          }
+        }
+        if (terminalFailure != null && socket != null) {
+          socket.cancel();
+          socket = null;
+        }
+        pumpLock.notifyAll();
+      }
+    }
+  }
+
+  private boolean hasUnfinishedResponse() {
+    return responseActive || !pendingResponses.isEmpty();
+  }
+
+  private boolean isSessionComplete() {
+    return sessionFinished || (dialect == RealtimeDialect.OMNI_V38 && !hasUnfinishedResponse());
+  }
+
+  private void awaitInbound(long deadline, String operation) {
+    awaitInbound(deadline, operation, true);
+  }
+
+  private void awaitInbound(long deadline, String operation, boolean failOnTimeout) {
+    long remaining = deadline - System.nanoTime();
+    if (remaining <= 0) {
+      if (failOnTimeout) {
+        throw Errors.timeout(SdkErrorCode.SDK_TIMEOUT, operation, null);
+      }
       return;
     }
-    RuntimeException failure = Errors.fromSdkErrorCode(SdkErrorCode.SDK_WS_QUEUE_CAPACITY_EXCEEDED);
-    inbox.clear();
-    inbox.offer(Inbound.failure(inbound.generation, failure));
-    WebSocket ws = socket;
-    if (ws != null) {
-      ws.cancel();
-    }
-  }
-
-  private boolean sawSessionFinished() {
-    return sessionFinished;
-  }
-
-  /** Pumps one inbound item into the session buffer; terminal states flip and throw. */
-  private void pumpOnce(Duration timeout) {
-    long deadline = System.nanoTime() + timeout.toNanos();
-    Inbound in;
-    while (true) {
-      long remaining = deadline - System.nanoTime();
-      if (remaining <= 0) {
-        return;
-      }
-      try {
-        in = inbox.poll(remaining, TimeUnit.NANOSECONDS);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw Errors.connection(
-            SdkErrorCode.SDK_CONNECTION_INTERRUPTED, "waiting for realtime event", e);
-      }
-      if (in == null) {
-        return;
-      }
-      // A frame enqueued just before a reconnect may carry a stale generation; skip it.
-      if (in.generation == generation.get()) {
-        break;
-      }
-    }
-    synchronized (pumpLock) {
-      if (in.failure != null) {
-        terminal = true;
-        terminalFailure = in.failure;
-        throw terminalFailure;
-      }
-      if (in.closed) {
-        terminal = true;
-        if (!sawCompletion && localCloseGeneration != in.generation) {
-          terminalFailure =
-              Errors.connection(
-                  SdkErrorCode.SDK_CONNECTION_ERROR,
-                  "websocket closed before session.finished/response.done",
-                  null);
-          throw terminalFailure;
-        }
-        return;
-      }
-      record(in.event);
-      delivered.add(in.event);
+    try {
+      TimeUnit.NANOSECONDS.timedWait(pumpLock, remaining);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw Errors.connection(SdkErrorCode.SDK_CONNECTION_INTERRUPTED, operation, e);
     }
   }
 
@@ -541,8 +933,11 @@ public final class RealtimeSession implements AutoCloseable {
     switch (type) {
       case "session.created":
         sessionId = event.path("session").path("id").asText(null);
+        connectionListener.callbacks.sessionCreated(sessionId);
         break;
       case "response.created":
+        responseActive = true;
+        pendingResponses.pollFirst();
         lastResponseId = event.path("response").path("id").asText(null);
         responseCreateNanos = System.nanoTime();
         firstAudioDelay = null;
@@ -559,11 +954,34 @@ public final class RealtimeSession implements AutoCloseable {
         }
         break;
       case "response.done":
-        sawCompletion = true;
+        String responseId =
+            event.path("response").path("id").asText(event.path("response_id").asText(null));
+        if (responseId == null || responseId.equals(lastResponseId) || !responseActive) {
+          responseActive = false;
+          sawCompletion = true;
+        }
         break;
       case "session.finished":
-        sawCompletion = true;
+        if (sessionFinished) {
+          break;
+        }
         sessionFinished = true;
+        if (dialect == RealtimeDialect.OMNI_V38 && hasUnfinishedResponse()) {
+          terminalFailure =
+              Errors.connection(
+                  SdkErrorCode.SDK_CONNECTION_ERROR,
+                  "session.finished received before response.done",
+                  null);
+          throw terminalFailure;
+        }
+        sawCompletion = true;
+        completionDrainDeadlineNanos = System.nanoTime() + COMPLETION_DRAIN_GRACE_NANOS;
+        break;
+      case "error":
+        JsonNode error = event.path("error");
+        if ("invalid_request_error".equals(error.path("type").asText())) {
+          pendingResponses.remove(error.path("event_id").asText(null));
+        }
         break;
       default:
         break;
@@ -573,6 +991,16 @@ public final class RealtimeSession implements AutoCloseable {
   private static SdkException illegalState(String detail) {
     return Errors.fromSdkErrorCode(
         SdkErrorCode.SDK_WS_ILLEGAL_STATE, Collections.singletonMap("detail", detail));
+  }
+
+  /** Identifies both the listener generation and its in-progress explicit socket cleanup. */
+  private static final class ListenerClose {
+    final ListenerDelivery delivery;
+    final CountDownLatch finished = new CountDownLatch(1);
+
+    ListenerClose(ListenerDelivery delivery) {
+      this.delivery = delivery;
+    }
   }
 
   /** One inbound item: either a text event, a transport failure, or a close notification. */
@@ -606,8 +1034,22 @@ public final class RealtimeSession implements AutoCloseable {
     /** Frames arriving with a stale generation are dropped (anti-cross-generation). */
     private final int gen;
 
+    private final CountDownLatch openLatch = new CountDownLatch(1);
+    private final WsCallbacks callbacks = new WsCallbacks(options, transport.config().getOnClose());
+    private final ListenerDelivery delivery = listenerDelivery;
+    private final RealtimeListener target = businessListener;
+    private boolean deliveryStarted;
+    private RuntimeException openFailure;
+
     Listener(int gen) {
       this.gen = gen;
+    }
+
+    synchronized void startDelivery() {
+      if (delivery != null && !deliveryStarted) {
+        deliveryStarted = true;
+        delivery.start(callbacks.getConnectionInfo(), () -> receiveListener(gen, delivery, target));
+      }
     }
 
     private boolean stale() {
@@ -616,9 +1058,20 @@ public final class RealtimeSession implements AutoCloseable {
 
     @Override
     public void onOpen(WebSocket webSocket, Response response) {
-      CountDownLatch latch = openLatch;
-      if (!stale() && latch != null) {
-        latch.countDown();
+      synchronized (RealtimeSession.this) {
+        if (!stale() && socket == webSocket) {
+          callbacks.connected(response);
+          WsConnectionInfo info = callbacks.getConnectionInfo();
+          log.info(
+              "WebSocket connected: url={}, status={}, requestId={}, handshakeMs={}",
+              info.getUrl(),
+              info.getStatusCode(),
+              info.getRequestId(),
+              info.getHandshakeDuration().toMillis());
+          openLatch.countDown();
+        } else {
+          webSocket.cancel();
+        }
       }
     }
 
@@ -631,48 +1084,98 @@ public final class RealtimeSession implements AutoCloseable {
       try {
         event = JsonSupport.readTree(text);
       } catch (RuntimeException e) {
+        log.debug("realtime recv text: {}", WsSession.abbreviateFrame(text));
         offerInbound(Inbound.failure(gen, e));
         return;
+      }
+      String type = event.path("type").asText();
+      if ("response.audio.delta".equals(type)) {
+        log.debug("realtime recv media: type={}, chars={}", type, text.length());
+      } else {
+        log.debug("realtime recv text: {}", WsSession.abbreviateFrame(text));
       }
       offerInbound(Inbound.text(gen, event));
     }
 
     @Override
     public void onClosing(WebSocket webSocket, int code, String reason) {
-      if (!stale()) {
-        clearCurrentSocket(webSocket);
-        offerInbound(Inbound.closed(gen));
-      }
+      log.debug("realtime closing: code={}, reason={}, sessionId={}", code, reason, sessionId);
+      callbacks.closing(code, reason);
+      webSocket.close(code == 1005 ? 1000 : code, reason);
+      recordTransportClose(webSocket);
     }
 
     @Override
     public void onClosed(WebSocket webSocket, int code, String reason) {
-      if (!stale()) {
-        clearCurrentSocket(webSocket);
-        offerInbound(Inbound.closed(gen));
+      log.debug("realtime closed: code={}, reason={}, sessionId={}", code, reason, sessionId);
+      synchronized (RealtimeSession.this) {
+        // Creation, publication and registration hold this same monitor, including early failure.
+        transport.unregisterWebSocket(webSocket);
+        if (closingSocket == webSocket) {
+          closingSocket = null;
+        }
+      }
+      callbacks.closed(code, reason);
+      recordTransportClose(webSocket);
+    }
+
+    private void recordTransportClose(WebSocket webSocket) {
+      // Publish the old generation's terminal outcome before a reconnect can see an empty socket.
+      synchronized (RealtimeSession.this) {
+        if (!stale()) {
+          clearCurrentSocket(webSocket);
+          offerInbound(Inbound.closed(gen));
+        }
       }
     }
 
     @Override
     public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-      if (stale()) {
-        if (response != null) {
-          response.close();
-        }
-        return;
-      }
       RuntimeException mapped = WsSession.mapFailure(t, response);
-      CountDownLatch latch = openLatch;
-      if (latch != null && latch.getCount() > 0) {
-        openFailure = mapped;
-        // Count down before clearCurrentSocket so connect() wakes promptly: the handshake await
-        // runs outside the session monitor, and the post-await cleanup re-acquires the monitor
-        // guarded by the socket identity, so it tolerates this callback detaching the socket.
-        latch.countDown();
-        clearCurrentSocket(webSocket);
-      } else {
+      log.warn(
+          "realtime failure: {}, httpStatus={}, sessionId={}",
+          mapped.getMessage(),
+          response == null ? "none" : response.code(),
+          sessionId);
+      synchronized (RealtimeSession.this) {
+        // Creation, publication and registration hold this same monitor, including early failure.
+        transport.unregisterWebSocket(webSocket);
+        if (closingSocket == webSocket) {
+          closingSocket = null;
+        }
+      }
+      callbacks.failed(mapped);
+      synchronized (RealtimeSession.this) {
+        if (stale()) {
+          return;
+        }
+        terminate(mapped, null);
         clearCurrentSocket(webSocket);
         offerInbound(Inbound.failure(gen, mapped));
+      }
+    }
+
+    /**
+     * Records the first handshake outcome and wakes every waiter, which all surface the same
+     * exception. A losing call is a no-op; a successful handshake has already counted the latch
+     * down, so {@code null} means the connection is usable.
+     */
+    RuntimeException terminate(RuntimeException candidate, WebSocket ws) {
+      synchronized (RealtimeSession.this) {
+        if (openLatch.getCount() == 0) {
+          return openFailure;
+        }
+        if (openFailure == null) {
+          openFailure = candidate;
+        }
+        openLatch.countDown();
+        if (ws != null) {
+          if (socket == ws) {
+            socket = null;
+          }
+          ws.cancel();
+        }
+        return openFailure;
       }
     }
 

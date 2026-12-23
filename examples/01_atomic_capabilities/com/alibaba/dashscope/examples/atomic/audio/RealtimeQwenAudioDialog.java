@@ -2,154 +2,165 @@
 package com.alibaba.dashscope.examples.atomic.audio;
 
 import com.alibaba.dashscope.DashScopeClient;
-import com.alibaba.dashscope.examples.ExampleSupport;
+import com.alibaba.dashscope.examples.atomic.audio.AudioCommon.ExampleFailure;
+import com.alibaba.dashscope.resources.audio.AudioPacer;
 import com.alibaba.dashscope.resources.audio.RealtimeSession;
+import com.alibaba.dashscope.types.audio.RealtimeEvent;
 import com.alibaba.dashscope.types.audio.RealtimeParams;
 import com.alibaba.dashscope.types.audio.UpdateSessionParams;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.Iterator;
 
-/**
- * One Qwen-Audio realtime spoken turn from a WAV file or the microphone, saved as a 24 kHz WAV
- * reply. Translation of the Python blueprint example
- * 01_atomic_capabilities/audio/realtime_qwen_audio.py.
- *
- * <p>Fixed model {@code qwen-audio-3.0-realtime-plus}, default voice {@code longanqian}; manual
- * end-of-turn (commit + createResponse). Unlike the omni example this dialect uses the legacy flat
- * {@code input_audio_format}/{@code output_audio_format} session fields. WAV input must be mono
- * 16-bit 16 kHz, 0.1–20 s.
- *
- * <pre>
- * mvn -q -f examples/pom.xml exec:java -Dexec.mainClass=com.alibaba.dashscope.examples.atomic.audio.RealtimeQwenAudioDialog -Dexec.args="--wav input.wav --output reply.wav"
- * </pre>
- */
+/** One file turn: input.wav output.wav [--no-play]. Qwen-Audio uses flat audio formats. */
 public final class RealtimeQwenAudioDialog {
-  private static final String MODEL = "qwen-audio-3.0-realtime-plus";
+  private static final String MODEL = "qwen-audio-3.1-realtime-plus";
 
-  public static void main(String[] args) throws Exception {
-    Path wav = null;
-    Path output = null;
-    boolean microphone = false;
-    boolean noPlay = false;
-    double seconds = 10.0;
-    String voice = "longanqian";
-    String instructions = "请用简洁自然的中文回答。";
-    for (int i = 0; i < args.length; i++) {
-      switch (args[i]) {
-        case "--wav":
-          wav = Paths.get(args[++i]);
-          break;
-        case "--microphone":
-          microphone = true;
-          break;
-        case "--seconds":
-          seconds = Double.parseDouble(args[++i]);
-          break;
-        case "--voice":
-          voice = args[++i];
-          break;
-        case "--instructions":
-          instructions = args[++i];
-          break;
-        case "--output":
-          output = Paths.get(args[++i]);
-          break;
-        case "--no-play":
-          noPlay = true;
-          break;
-        default:
-          System.err.println("unknown argument: " + args[i]);
-          usage();
+  public static void main(String[] args) {
+    String requestId = null;
+    try {
+      String key = System.getenv("DASHSCOPE_API_KEY");
+      if (key == null || key.trim().isEmpty()) throw new ExampleFailure("MissingApiKey");
+      if ((args.length != 2 && args.length != 3)
+          || args[0].startsWith("--")
+          || args[1].startsWith("--")
+          || (args.length == 3 && !"--no-play".equals(args[2]))) {
+        throw new ExampleFailure("InvalidArguments");
       }
-    }
-    if (output == null || (wav == null && !microphone) || (wav != null && microphone)) {
-      usage();
-    }
-    if (microphone && (seconds < 0.1 || seconds > 20)) {
-      System.err.println("error: --seconds must be between 0.1 and 20");
-      System.exit(2);
-    }
-    AudioCommon.PcmAudio audio = null;
-    if (wav != null) {
-      audio = AudioCommon.readWav(wav, 16000);
-      double duration = audio.pcm.length / 2.0 / 16000;
-      if (duration < 0.1 || duration > 20) {
-        System.err.println("error: this example accepts single-turn WAV input of 0.1 to 20 seconds");
-        System.exit(2);
+      Path input = Paths.get(args[0]);
+      Path output = Paths.get(args[1]);
+      if (!output.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".wav")) {
+        throw new ExampleFailure("InvalidOutputFormat");
       }
-    }
-
-    ByteArrayOutputStream pcm = new ByteArrayOutputStream();
-    int size;
-    try (DashScopeClient client = ExampleSupport.client()) {
-      RealtimeSession session =
-          client.audio().realtime().connect(RealtimeParams.builder().model(MODEL).build());
-      ExecutorService pool = Executors.newSingleThreadExecutor();
-      try {
-        session.connect();
+      AudioCommon.requireNewOutput(output);
+      if (java.nio.file.Files.exists(Paths.get(output + ".txt")))
+        throw new ExampleFailure("OutputExists");
+      AudioCommon.PcmAudio audio = AudioCommon.readWav(input, 16000);
+      if (audio.pcm.length < 3200 || audio.pcm.length > 640000 || audio.pcm.length % 2 != 0) {
+        throw new ExampleFailure("InvalidInputAudio");
+      }
+      try (DashScopeClient client =
+              DashScopeClient.builder().apiKey(key).timeout(Duration.ofSeconds(30)).build();
+          RealtimeSession session =
+              client.audio().realtime().connect(RealtimeParams.builder().model(MODEL).build())) {
         session.updateSession(
             UpdateSessionParams.builder()
                 .modalities(Arrays.asList("text", "audio"))
-                .voice(voice)
+                .voice("longanqian_v3.1")
                 .inputAudioFormat("pcm")
                 .outputAudioFormat("pcm")
                 .enableTurnDetection(false)
-                .parameters(Collections.singletonMap("instructions", instructions))
+                .parameters(Collections.singletonMap("instructions", "请用简洁自然的中文回答。"))
                 .build());
-        // One receiver thread consumes the single-use event stream (see RealtimeOmniDialog).
-        CountDownLatch sessionUpdated = new CountDownLatch(1);
-        Future<Integer> receiver =
-            pool.submit(
-                () -> {
-                  try {
-                    return RealtimeOmniDialog.receiveReply(session, pcm, sessionUpdated);
-                  } finally {
-                    sessionUpdated.countDown();
-                  }
-                });
-        if (!sessionUpdated.await(30, TimeUnit.SECONDS)) {
-          throw new RuntimeException("No session.updated event received within 30 seconds");
+        // One iterator survives the ACK/upload boundary; the SDK reader queues the reply.
+        Iterator<RealtimeEvent> events = session.typedEvents().iterator();
+        boolean updated = false;
+        while (events.hasNext()) {
+          RealtimeEvent event = events.next();
+          String id = event.getRaw().path("request_id").asText(null);
+          if (id != null) requestId = id;
+          if (event.getType() == RealtimeEvent.Type.ERROR)
+            throw new ExampleFailure(
+                AudioCommon.safeDiagnostic(event.getErrorCode(), "ServerError"));
+          if (event.getType() == RealtimeEvent.Type.SESSION_UPDATED) {
+            updated = true;
+            break;
+          }
         }
-        if (audio != null) {
-          RealtimeOmniDialog.sendWav(session, receiver, audio);
-        } else {
-          RealtimeOmniDialog.sendMicrophone(session, receiver, seconds);
+        if (!updated) throw new ExampleFailure("MissingSessionUpdated");
+        long start = System.nanoTime();
+        int index = 0;
+        for (byte[] frame : AudioPacer.pcmChunks(audio.pcm, AudioPacer.bytesPer100ms(16000))) {
+          AudioPacer.pace(start, index++);
+          session.appendAudio(frame);
         }
         session.commit();
         session.createResponse();
-        size = receiver.get();
-      } finally {
-        session.close();
-        pool.shutdown();
-      }
-    }
-    if (size == 0 || size % 2 != 0) {
-      throw new RuntimeException("Response audio is empty or incomplete (" + size + " bytes)");
-    }
-    AudioCommon.writeWav(output, pcm.toByteArray(), 24000);
-    System.out.println(
-        "Saved "
-            + output.toAbsolutePath()
-            + " ("
-            + String.format("%.2f", size / 48000.0)
-            + " seconds)");
-    if (!noPlay) {
-      AudioCommon.play(output);
+
+        ByteArrayOutputStream pcm = new ByteArrayOutputStream();
+        StringBuilder spoken = new StringBuilder();
+        StringBuilder text = new StringBuilder();
+        JsonNode usage = null;
+        String responseId = null;
+        boolean completed = false;
+        while (!completed && events.hasNext()) {
+          RealtimeEvent event = events.next();
+          String id = event.getRaw().path("request_id").asText(null);
+          if (id != null) requestId = id;
+          String type = event.getWireType();
+          if ((type.startsWith("response.audio.")
+                  || type.startsWith("response.audio_transcript.")
+                  || type.startsWith("response.text."))
+              && (responseId == null
+                  || !responseId.equals(event.getRaw().path("response_id").asText(null))))
+            throw new ExampleFailure("UnexpectedResponse");
+          switch (event.getType()) {
+            case ERROR:
+              throw new ExampleFailure(
+                  AudioCommon.safeDiagnostic(event.getErrorCode(), "ServerError"));
+            case RESPONSE_CREATED:
+              if (responseId != null || event.getResponseId() == null)
+                throw new ExampleFailure("UnexpectedResponse");
+              responseId = event.getResponseId();
+              break;
+            case AUDIO_DELTA:
+              byte[] delta = event.getAudio();
+              if (delta == null) throw new ExampleFailure("InvalidReplyAudio");
+              pcm.write(delta, 0, delta.length);
+              break;
+            case TRANSCRIPT_DELTA:
+              append(spoken, event.getTranscript());
+              break;
+            case TRANSCRIPT_DONE:
+              replace(spoken, event.getTranscript());
+              break;
+            case TEXT_DELTA:
+              append(text, event.getText());
+              break;
+            case TEXT_DONE:
+              replace(text, event.getText());
+              break;
+            case RESPONSE_DONE:
+              if (responseId == null || !responseId.equals(event.getResponseId()))
+                throw new ExampleFailure("UnexpectedResponse");
+              if (!"completed".equals(event.getResponseStatus()))
+                throw new ExampleFailure("ResponseNotCompleted");
+              JsonNode snapshot = event.getRaw().path("response").path("usage");
+              if (snapshot.isObject() && snapshot.size() > 0) usage = snapshot;
+              completed = true;
+              break;
+            default:
+              break;
+          }
+        }
+        if (!completed) throw new ExampleFailure("MissingResponseDone");
+        if (pcm.size() == 0 || pcm.size() % 2 != 0) throw new ExampleFailure("InvalidReplyAudio");
+        AudioCommon.writeWav(output, pcm.toByteArray(), 24000);
+        AudioCommon.writeText(
+            Paths.get(output + ".txt"), (spoken.length() > 0 ? spoken : text).toString());
+        AudioCommon.writeRawStats(output, MODEL, requestId, null, usage);
+      } // Qwen-Audio closes directly after response.done; it has no session.finish.
+      System.out.println("code=ArtifactsSaved");
+      if (args.length == 2) AudioCommon.play(output);
+    } catch (Exception error) {
+      AudioCommon.logError(error, "ExampleFailure", null, requestId, null);
+      System.exit(1);
     }
   }
 
-  private static void usage() {
-    System.err.println(
-        "usage: RealtimeQwenAudioDialog (--wav <in.wav> | --microphone [--seconds 10]) --output"
-            + " <reply.wav> [--voice v] [--instructions s] [--no-play]");
-    System.exit(2);
+  private static void append(StringBuilder target, String value) {
+    if (value != null) target.append(value);
+  }
+
+  private static void replace(StringBuilder target, String value) {
+    if (value != null && !value.isEmpty()) {
+      target.setLength(0);
+      target.append(value);
+    }
   }
 }

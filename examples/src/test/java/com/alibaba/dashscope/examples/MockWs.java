@@ -21,9 +21,9 @@ public final class MockWs {
 
   private MockWs() {}
 
-  /** 0.5 s of mono 16-bit PCM silence wrapped in a WAV container. */
+  /** Half a second of deterministic mono PCM16 tone in a WAV container. */
   public static byte[] wavFileBytes(int sampleRate) {
-    byte[] pcm = new byte[sampleRate]; // sampleRate bytes = 0.5 s at 16-bit mono
+    byte[] pcm = pcmChunk(sampleRate);
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     writeAscii(out, "RIFF");
     writeIntLE(out, 36 + pcm.length);
@@ -43,7 +43,13 @@ public final class MockWs {
 
   /** Raw PCM payload streamed to TTS/realtime receivers (even length, non-empty). */
   static byte[] pcmChunk(int bytes) {
-    return new byte[bytes];
+    byte[] pcm = new byte[bytes];
+    for (int index = 0; index + 1 < bytes; index += 2) {
+      short sample = (short) (4096 * Math.sin(2 * Math.PI * (index / 2) / 48));
+      pcm[index] = (byte) sample;
+      pcm[index + 1] = (byte) (sample >>> 8);
+    }
+    return pcm;
   }
 
   static void send(WebSocket socket, String json) {
@@ -137,7 +143,7 @@ public final class MockWs {
               emitTranslation(webSocket);
             }
             break;
-          case "input_audio_buffer.commit":
+          case "response.create":
             if (!translation && responseSent.compareAndSet(false, true)) {
               emitDialog(webSocket);
             }
@@ -166,25 +172,31 @@ public final class MockWs {
     }
 
     private void emitDialog(WebSocket webSocket) {
+      send(webSocket, "{\"type\":\"response.created\",\"response\":{\"id\":\"resp-dry\"}}");
       sendAudioDelta(webSocket);
-      send(webSocket, "{\"type\":\"response.audio_transcript.done\",\"transcript\":\"你好\"}");
+      send(
+          webSocket,
+          "{\"type\":\"response.audio_transcript.done\",\"response_id\":\"resp-dry\",\"transcript\":\"你好\"}");
       sendResponseDone(webSocket);
     }
 
     private void emitTranslation(WebSocket webSocket) {
+      send(webSocket, "{\"type\":\"response.created\",\"response\":{\"id\":\"resp-dry\"}}");
       send(
           webSocket,
           "{\"type\":\"conversation.item.input_audio_transcription.completed\","
               + "\"transcript\":\"你好\"}");
       sendAudioDelta(webSocket);
-      send(webSocket, "{\"type\":\"response.audio_transcript.done\",\"transcript\":\"hello\"}");
+      send(
+          webSocket,
+          "{\"type\":\"response.audio_transcript.done\",\"response_id\":\"resp-dry\",\"transcript\":\"hello\"}");
       sendResponseDone(webSocket);
     }
 
     private void sendAudioDelta(WebSocket webSocket) {
       send(
           webSocket,
-          "{\"type\":\"response.audio.delta\",\"delta\":\""
+          "{\"type\":\"response.audio.delta\",\"response_id\":\"resp-dry\",\"delta\":\""
               + Base64.getEncoder().encodeToString(pcmChunk(4800))
               + "\"}");
     }
@@ -194,6 +206,47 @@ public final class MockWs {
           webSocket,
           "{\"type\":\"response.done\",\"response\":{\"id\":\"resp-dry\",\"status\":\"completed\","
               + "\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}");
+    }
+  }
+
+  /**
+   * Qwen Live protocol: answers session.update, replies once to the first audio append with a
+   * canned transcript + PCM delta + usage + response.completed, and confirms session.closed when
+   * the client sends session.close.
+   */
+  public static final class LiveSocket extends WebSocketListener {
+    private final AtomicBoolean replied = new AtomicBoolean();
+
+    @Override
+    public void onMessage(WebSocket webSocket, String text) {
+      try {
+        String type = MAPPER.readTree(text).path("type").asText();
+        if ("session.update".equals(type)) {
+          send(webSocket, "{\"type\":\"session.updated\"}");
+        } else if ("session.close".equals(type)) {
+          send(webSocket, "{\"type\":\"session.closed\",\"reason\":\"close_requested\"}");
+        } else if ("session.input_audio.append".equals(type)
+            && replied.compareAndSet(false, true)) {
+          send(webSocket, "{\"type\":\"session.input_transcript.delta\",\"delta\":\"你好\"}");
+          send(webSocket, "{\"type\":\"session.output_transcript.delta\",\"delta\":\"你好呀\"}");
+          send(
+              webSocket,
+              "{\"type\":\"session.output_audio.delta\",\"audio\":\""
+                  + Base64.getEncoder().encodeToString(pcmChunk(4800))
+                  + "\"}");
+          send(webSocket, "{\"type\":\"session.usage.updated\",\"usage\":{\"seconds\":0.1}}");
+          send(
+              webSocket,
+              "{\"type\":\"response.event\",\"event\":{\"type\":\"response.completed\"}}");
+        }
+      } catch (Exception e) {
+        throw new RuntimeException(e);
+      }
+    }
+
+    @Override
+    public void onClosing(WebSocket webSocket, int code, String reason) {
+      webSocket.close(code, reason);
     }
   }
 

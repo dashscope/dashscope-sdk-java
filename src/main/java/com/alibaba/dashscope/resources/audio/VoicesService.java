@@ -6,15 +6,11 @@ import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.types.audio.Voice;
 import com.alibaba.dashscope.types.audio.VoiceCreateParams;
 import com.alibaba.dashscope.types.audio.VoiceList;
-import com.alibaba.dashscope.types.common.JobStatus;
+import com.alibaba.dashscope.types.audio.VoiceOperationResult;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * {@code audio.voices} — voice cloning (audio design §1.4, Python v2 customization parity). All
- * verbs POST the tts customization endpoint with an action word; {@code update}/{@code delete}
- * return {@link JobStatus}.
- */
+/** Voice cloning; update and delete return an empty output envelope, not a job status. */
 public final class VoicesService {
   static final String PATH = "/services/audio/tts/customization";
   static final String DEFAULT_MODEL = "voice-enrollment";
@@ -96,11 +92,12 @@ public final class VoicesService {
   }
 
   /** Re-clone one voice from the audio at {@code url}. */
-  public JobStatus update(String voiceId, String url) {
+  public VoiceOperationResult update(String voiceId, String url) {
     return update(voiceId, url, null, RequestOptions.NONE);
   }
 
-  public JobStatus update(String voiceId, String url, String model, RequestOptions options) {
+  public VoiceOperationResult update(
+      String voiceId, String url, String model, RequestOptions options) {
     CustomizationSupport.requireId(voiceId, "voice_id");
     CustomizationSupport.requireId(url, "url");
     Map<String, Object> fields = new LinkedHashMap<>();
@@ -112,15 +109,15 @@ public final class VoicesService {
             CustomizationSupport.body(DEFAULT_MODEL, model, "update_voice", fields, null),
             CustomizationSupport.MODULE,
             options),
-        JobStatus.class);
+        VoiceOperationResult.class);
   }
 
   /** Delete one cloned voice. */
-  public JobStatus delete(String voiceId) {
+  public VoiceOperationResult delete(String voiceId) {
     return delete(voiceId, null, RequestOptions.NONE);
   }
 
-  public JobStatus delete(String voiceId, String model, RequestOptions options) {
+  public VoiceOperationResult delete(String voiceId, String model, RequestOptions options) {
     CustomizationSupport.requireId(voiceId, "voice_id");
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("voice_id", voiceId);
@@ -130,6 +127,6 @@ public final class VoicesService {
             CustomizationSupport.body(DEFAULT_MODEL, model, "delete_voice", fields, null),
             CustomizationSupport.MODULE,
             options),
-        JobStatus.class);
+        VoiceOperationResult.class);
   }
 }

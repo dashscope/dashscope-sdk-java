@@ -25,6 +25,7 @@ public final class Job extends ResponseBase {
   private String taskStatus;
   private JsonNode output;
   private JsonNode usage;
+  private boolean errorResponse;
 
   /**
    * Build from the task envelope body {@code {request_id, output:{task_id,task_status,...}}}.
@@ -175,6 +176,15 @@ public final class Job extends ResponseBase {
       }
     }
     return lifted.isEmpty() ? null : lifted;
+  }
+
+  void markErrorResponse() {
+    errorResponse = true;
+  }
+
+  @Override
+  public boolean isError() {
+    return errorResponse || super.isError();
   }
 
   public boolean isSucceeded() {

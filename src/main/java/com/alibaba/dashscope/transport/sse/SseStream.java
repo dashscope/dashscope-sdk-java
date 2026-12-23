@@ -7,6 +7,7 @@ import com.alibaba.dashscope.errors.SdkErrorCode;
 import com.alibaba.dashscope.transport.EncryptionConfig;
 import com.alibaba.dashscope.transport.EncryptionUtils;
 import com.alibaba.dashscope.transport.JsonSupport;
+import com.alibaba.dashscope.transport.RequestTags;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -29,6 +30,7 @@ public final class SseStream implements AutoCloseable, Iterable<JsonNode> {
   private final EncryptionConfig encryptionConfig;
   private boolean closed = false;
   private boolean iteratorTaken = false;
+  private FrameIterator frameIterator;
 
   public SseStream(Response response) {
     this(response, null);
@@ -63,11 +65,20 @@ public final class SseStream implements AutoCloseable, Iterable<JsonNode> {
       throw new IllegalStateException("SseStream is single-use");
     }
     iteratorTaken = true;
-    return new FrameIterator();
+    frameIterator = new FrameIterator();
+    return frameIterator;
+  }
+
+  public String module() {
+    RequestTags.Module module = response.request().tag(RequestTags.Module.class);
+    return module == null ? null : module.value;
   }
 
   @Override
   public void close() {
+    if ("audio".equals(module()) && frameIterator != null) {
+      frameIterator.nextData = null;
+    }
     if (!closed) {
       closed = true;
       response.close();
@@ -82,7 +93,9 @@ public final class SseStream implements AutoCloseable, Iterable<JsonNode> {
 
     @Override
     public boolean hasNext() {
-      if (!pendingLoaded && !finished) {
+      // Guard on the outer closed flag: an error path in next() closes the stream, and a caller
+      // that catches and re-enters must not read from the already-closed source.
+      if (!pendingLoaded && !finished && !closed) {
         loadNext();
       }
       return nextData != null;
@@ -96,7 +109,15 @@ public final class SseStream implements AutoCloseable, Iterable<JsonNode> {
       String payload = nextData;
       nextData = null;
       pendingLoaded = false;
-      JsonNode frame = JsonSupport.readTree(payload, headersMap());
+      JsonNode frame;
+      try {
+        frame = JsonSupport.readTree(payload, headersMap());
+      } catch (RuntimeException e) {
+        if ("audio".equals(module())) {
+          close();
+        }
+        throw e;
+      }
       try {
         return EncryptionUtils.decryptOutput(frame, encryptionConfig);
       } catch (RuntimeException e) {
@@ -123,6 +144,7 @@ public final class SseStream implements AutoCloseable, Iterable<JsonNode> {
         }
         if (line == null) {
           finished = true;
+          // Publish trailing data after closing the body so natural EOF does not discard it.
           closeQuietly();
           String trailing = dataBuffer.toString();
           dataBuffer.setLength(0);

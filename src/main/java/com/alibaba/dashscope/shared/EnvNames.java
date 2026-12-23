@@ -24,6 +24,7 @@ public final class EnvNames {
       "DASHSCOPE_WEBSOCKET_OMNI_BASE_URL";
   public static final String DASHSCOPE_WEBSOCKET_QWEN_TTS_REALTIME_BASE_URL =
       "DASHSCOPE_WEBSOCKET_QWEN_TTS_REALTIME_BASE_URL";
+  // Kept for legacy 2.x only; the 3.x Qwen Live endpoint follows the explicit wsBaseUrl instead.
   public static final String DASHSCOPE_WEBSOCKET_QWEN_LIVE_BASE_URL =
       "DASHSCOPE_WEBSOCKET_QWEN_LIVE_BASE_URL";
   public static final String DASHSCOPE_NETWORK_LOGGING_LEVEL = "DASHSCOPE_NETWORK_LOGGING_LEVEL";

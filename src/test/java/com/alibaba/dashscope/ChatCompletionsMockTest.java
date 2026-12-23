@@ -831,6 +831,33 @@ class ChatCompletionsMockTest {
   }
 
   @Test
+  void streamingCompatibilityModeKeepsErrorEnvelope() {
+    server.enqueue(
+        new MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody(
+                "data: {\"code\":\"InvalidParameter\",\"message\":\"bad\","
+                    + "\"request_id\":\"chat-error\"}\n\n"));
+    try (DashScopeClient lax =
+            DashScopeClient.builder()
+                .apiKey("test-key")
+                .baseUrl(server.url("/").toString())
+                .maxRetries(0)
+                .raiseOnError(false)
+                .build();
+        ResponseStream<ChatCompletionChunk> stream =
+            lax.chat().completions().createStreaming(params())) {
+      List<ChatCompletionChunk> chunks = new ArrayList<>();
+      stream.forEach(chunks::add);
+      assertEquals(1, chunks.size());
+      assertTrue(chunks.get(0).isError());
+      assertEquals("InvalidParameter", chunks.get(0).getCode());
+      assertEquals("bad", chunks.get(0).getMessage());
+      assertEquals("chat-error", chunks.get(0).getRequestId());
+    }
+  }
+
+  @Test
   void streamingInitialHttpFailureAlwaysThrows() {
     server.enqueue(
         new MockResponse()

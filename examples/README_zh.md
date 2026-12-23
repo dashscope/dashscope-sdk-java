@@ -111,7 +111,7 @@ Job 与语音流程使用本地 fixture（含 HTTPS 转写下载与测试专用 
 | 顺序 TTS 会话池化复用 | `AudioConnectionReuse` | `client.audio().tts().createSession`（5 个顺序会话） | `<text> <新目录>` |
 | 顺序 ASR 会话池化复用 | `AsrConnectionReuse` | `client.audio().asr().createSession`（3 个顺序会话） | `<input.wav> <新目录>` |
 | 顺序 TTS 会话池化复用 | `TtsConnectionReuse` | `client.audio().tts().createSession`（3 个顺序会话） | `<text> <新目录>` |
-| Qwen Live 委托对话 | `QwenLiveDialog` | `client.audio().live().connect`（双工 VAD + Responses 委托） | `input.wav output.wav [--no-play]` |
+| Qwen Live 委托对话 | `QwenLiveDialog` | `client.audio().live().connect`（双工 VAD + Responses 委托） | `input.wav output.wav [--no-play]`；需配置 workspace 或显式 WebSocket 地址 |
 | Omni 单轮语音对话 | `RealtimeOmniDialog` | `client.audio().realtime().connect`（commit + createResponse） | `input.wav output.wav [--no-play]` |
 | Qwen-Audio 语音对话 | `RealtimeQwenAudioDialog` | 同上（flat 音频格式参数） | 同上 |
 | 实时语音翻译 | `RealtimeTranslation` | 同上（server VAD + endSession） | `input.wav output.wav [--no-play]` |

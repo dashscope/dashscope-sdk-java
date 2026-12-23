@@ -18,6 +18,9 @@ public final class TaskEvent {
     FAILURE
   }
 
+  // Stamped at construction: inbound events are created on the ws reader/demux thread,
+  // so this approximates wire arrival even when pull-mode pumping happens much later.
+  private final long receivedNanos = System.nanoTime();
   private final Kind kind;
   private final String taskId;
   private final String requestId;
@@ -114,6 +117,11 @@ public final class TaskEvent {
 
   public Kind getKind() {
     return kind;
+  }
+
+  /** {@link System#nanoTime()} when this event was created (≈ wire arrival for inbound events). */
+  public long getReceivedNanos() {
+    return receivedNanos;
   }
 
   /** TEXT only: {@code header.task_id}. */
