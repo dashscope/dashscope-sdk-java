@@ -363,18 +363,20 @@ class TingWuMockTest {
   }
 
   @Test
-  void earlySharedRealtimeCloseInvalidatesConnection() throws Exception {
+  void earlyDefaultRealtimeCloseInvalidatesConnection() throws Exception {
     TingWuServerSocket socket = enqueueUpgrade();
-    WsConnection connection = client.wsConnection();
-    socket.awaitOpen();
-    TingWuRealtimeSession session = client.tingwu().realtime(realtimeParams(), connection);
-    session.start();
-    socket.nextText();
-    session.close();
-    // Binary frames carry no task id. Until the old server task reaches a terminal event, the
-    // physical connection cannot be safely reused by another binary task.
-    assertThrows(SdkException.class, () -> connection.attach("task-other"));
-    connection.close();
+    try (TingWuRealtimeSession session = client.tingwu().realtime(realtimeParams())) {
+      session.start();
+      socket.nextText();
+      WsConnection connection = AudioTestChannels.physical(session);
+      session.close();
+      assertThrows(SdkException.class, () -> connection.attach("task-other"));
+      TingWuServerSocket replacement = enqueueUpgrade();
+      session.start();
+      replacement.nextText();
+      assertFalse(connection == AudioTestChannels.physical(session));
+      assertEquals(2, server.getRequestCount());
+    }
   }
 
   @Test

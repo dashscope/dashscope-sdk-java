@@ -41,6 +41,14 @@
             <version>4.12.0</version>
             <scope>test</scope>
         </dependency>
+        <!-- Child JVMs assert on exact log lines; bind slf4j to NOP so the
+             "No SLF4J providers were found" banner never pollutes child.log. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-nop</artifactId>
+            <version>2.0.7</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

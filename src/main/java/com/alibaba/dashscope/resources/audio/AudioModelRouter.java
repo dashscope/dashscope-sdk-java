@@ -10,7 +10,8 @@ import java.util.Locale;
  *   <li>{@code qwen-audio-*} → SpeechSynthesizer path
  *   <li>{@code qwen*} (qwen-tts, qwen3-tts-flash) → multimodal-generation path
  *   <li>everything else (sambert/cosyvoice) → SpeechSynthesizer path
- *   <li>ws duplex ({@code tts().connect}) is the cosyvoice family; qwen-tts family belongs on HTTP
+ *   <li>ws duplex ({@code tts().createSession}) is the cosyvoice family; qwen-tts family belongs on
+ *       HTTP
  * </ul>
  */
 final class AudioModelRouter {

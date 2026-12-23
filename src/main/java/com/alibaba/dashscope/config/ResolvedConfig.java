@@ -1,7 +1,9 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.config;
 
+import com.alibaba.dashscope.transport.ws.WsCloseInfo;
 import java.time.Duration;
+import java.util.function.Consumer;
 import okhttp3.OkHttpClient;
 
 /** Fully-resolved client configuration, produced once per client by {@link ConfigResolver}. */
@@ -10,6 +12,7 @@ public final class ResolvedConfig {
   private final String baseUrl;
   private final boolean configuredBaseUrl;
   private final String wsBaseUrl;
+  private final boolean wsBaseUrlExplicit;
   private final String workspace;
   private final String region;
   private final Duration timeout;
@@ -22,12 +25,14 @@ public final class ResolvedConfig {
   private final Duration keepAlive;
   private final Duration wsPingInterval;
   private final String networkLoggingLevel;
+  private final Consumer<WsCloseInfo> onClose;
 
   ResolvedConfig(
       String apiKey,
       String baseUrl,
       boolean configuredBaseUrl,
       String wsBaseUrl,
+      boolean wsBaseUrlExplicit,
       String workspace,
       String region,
       Duration timeout,
@@ -39,11 +44,13 @@ public final class ResolvedConfig {
       int maxIdleConnections,
       Duration keepAlive,
       Duration wsPingInterval,
-      String networkLoggingLevel) {
+      String networkLoggingLevel,
+      Consumer<WsCloseInfo> onClose) {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl;
     this.configuredBaseUrl = configuredBaseUrl;
     this.wsBaseUrl = wsBaseUrl;
+    this.wsBaseUrlExplicit = wsBaseUrlExplicit;
     this.workspace = workspace;
     this.region = region;
     this.timeout = timeout;
@@ -56,6 +63,7 @@ public final class ResolvedConfig {
     this.keepAlive = keepAlive;
     this.wsPingInterval = wsPingInterval;
     this.networkLoggingLevel = networkLoggingLevel;
+    this.onClose = onClose;
   }
 
   /** Resolved API key; may be null (failure surfaces at request time as SdkException). */
@@ -76,6 +84,11 @@ public final class ResolvedConfig {
   /** WebSocket service root, e.g. {@code wss://dashscope.aliyuncs.com/api-ws/v1/inference}. */
   public String getWsBaseUrl() {
     return wsBaseUrl;
+  }
+
+  /** true when wsBaseUrl came from an explicit builder/system-property/environment source. */
+  public boolean isWsBaseUrlExplicit() {
+    return wsBaseUrlExplicit;
   }
 
   public String getWorkspace() {
@@ -138,5 +151,9 @@ public final class ResolvedConfig {
    */
   public String getNetworkLoggingLevel() {
     return networkLoggingLevel;
+  }
+
+  public Consumer<WsCloseInfo> getOnClose() {
+    return onClose;
   }
 }

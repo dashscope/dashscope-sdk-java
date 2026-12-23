@@ -3,15 +3,15 @@ package com.alibaba.dashscope.resources.audio;
 
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.transport.HttpTransport;
-import com.alibaba.dashscope.transport.ws.WsConnection;
-import com.alibaba.dashscope.types.audio.TtsConnectParams;
+import com.alibaba.dashscope.types.audio.TtsSessionParams;
+import com.alibaba.dashscope.types.audio.TtsSynthesisResult;
 import com.alibaba.dashscope.types.audio.TtsSynthesizeParams;
 import com.alibaba.dashscope.types.common.ResponseStream;
 
 /**
- * {@code audio.tts} resource: HTTP one-shot/streaming synthesis plus ws duplex sessions. The sugar
- * entries are HTTP forms; duplex-capable models (cosyvoice family) should use {@link #connect}
- * (routing table: {@link AudioModelRouter}).
+ * {@code audio.tts} resource: HTTP one-shot/streaming synthesis plus ws duplex sessions. HTTP paths
+ * are routed by model name; use {@link #createSession} for WebSocket duplex synthesis (see {@link
+ * AudioModelRouter}).
  */
 public final class TtsService {
   private final HttpTransport transport;
@@ -22,12 +22,17 @@ public final class TtsService {
     this.http = new TtsHttpService(transport);
   }
 
-  /** One-shot synthesis over HTTP SSE (aggregated in memory; prefer stream for long text). */
-  public byte[] synthesize(TtsSynthesizeParams params) {
+  /**
+   * One-shot synthesis over HTTP: {@link TtsSynthesisResult#getAudioData()} holds the
+   * SSE-aggregated audio; when the service answers with a JSON body instead, the same result
+   * carries {@link TtsSynthesisResult#getUrl()}. Held in memory as a whole; prefer stream for long
+   * text.
+   */
+  public TtsSynthesisResult synthesize(TtsSynthesizeParams params) {
     return http.synthesize(params);
   }
 
-  public byte[] synthesize(TtsSynthesizeParams params, RequestOptions options) {
+  public TtsSynthesisResult synthesize(TtsSynthesizeParams params, RequestOptions options) {
     return http.synthesize(params, options);
   }
 
@@ -40,29 +45,12 @@ public final class TtsService {
     return http.stream(params, options);
   }
 
-  /** Explicit HTTP form (model-name routed); identical to the sugar entries. */
-  public TtsHttpService http() {
-    return http;
+  /** ws duplex session; lazy — the SDK acquires an exclusive socket lease at {@code start()}. */
+  public SynthesisSession createSession(TtsSessionParams params) {
+    return createSession(params, RequestOptions.NONE);
   }
 
-  /** ws duplex session; lazy — nothing connects until {@code start()}. */
-  public SynthesisSession connect(TtsConnectParams params) {
-    return connect(params, RequestOptions.NONE);
-  }
-
-  public SynthesisSession connect(TtsConnectParams params, RequestOptions options) {
-    return new SynthesisSession(
-        transport, transport.config().getWsBaseUrl(), params, null, options);
-  }
-
-  /** ws duplex multiplexed on a shared connection (audio design §7). */
-  public SynthesisSession connect(TtsConnectParams params, WsConnection connection) {
-    return connect(params, connection, RequestOptions.NONE);
-  }
-
-  public SynthesisSession connect(
-      TtsConnectParams params, WsConnection connection, RequestOptions options) {
-    return new SynthesisSession(
-        transport, transport.config().getWsBaseUrl(), params, connection, options);
+  public SynthesisSession createSession(TtsSessionParams params, RequestOptions options) {
+    return new SynthesisSession(transport, transport.config().getWsBaseUrl(), params, options);
   }
 }

@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * One compiled paraformer phrase set. Prefer {@link #getPhraseId()} (the resource id that {@code
- * asr.recognize} consumes) over the compile job id; the wire reports it as {@code phrase_id} /
+ * asr.createSession} consumes) over the compile job id; the wire reports it as {@code phrase_id} /
  * {@code finetuned_output} / {@code job_id} depending on the endpoint.
  */
 public final class Phrase extends ResponseBase {

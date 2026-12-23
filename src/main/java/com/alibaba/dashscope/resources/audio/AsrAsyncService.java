@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * Async variant of {@link AsrService}: batch transcription only. Realtime {@code recognize} is
+ * Async variant of {@link AsrService}: batch transcription only. Realtime {@code createSession} is
  * sync-only by design (design §2: ws duplex surfaces live on the sync client).
  */
 public final class AsrAsyncService {

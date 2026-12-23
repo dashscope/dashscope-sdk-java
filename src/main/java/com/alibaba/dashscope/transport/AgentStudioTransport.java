@@ -55,7 +55,7 @@ public final class AgentStudioTransport {
           }
           return response;
         });
-    http = new HttpTransport(parent.config(), client.build());
+    http = parent.derive(client.build());
   }
 
   private static final class RetryHint {

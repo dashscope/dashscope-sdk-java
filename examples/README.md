@@ -131,19 +131,23 @@ These classes are also under `atomic.`. See each class for its live settings.
 
 | Capability | Class | API path | Arguments |
 |---|---|---|---|
-| WebSocket duplex recognition | `AsrWebsocketRecognize` | `client.audio().asr().recognize` | `<speech.wav> [model]` (16 kHz, mono, 16-bit) |
-| HTTP recorded-file recognition (job) | `AsrJobsTranscribe` | `jobs().create("/services/audio/asr/transcription") + jobs().wait` | `--url <https> …` or `--task-id <id>` |
-| REST streaming recognition (SSE) | `AsrHttpStreamRecognize` | `client.multimodal().chat().createStreaming` | `--file <wav>` or `--url <https>` |
-| Real-time microphone recognition | `AsrMicrophoneRecognize` | `client.audio().asr().recognize` | `[--seconds 5] [--recording x.wav]` |
-| One-shot HTTP synthesis | `TtsHttpSynthesize` | `client.audio().tts().http().synthesize` | `<text> <out.wav> [--no-play]` |
-| HTTP streaming synthesis | `TtsHttpStreamSynthesize` | `client.audio().tts().http().stream` | `<text> <out.wav> [--no-play]` |
-| WebSocket streaming synthesis | `TtsWebsocketConnect` | `client.audio().tts().connect` (adds `chat().completions().createStreaming` with `--prompt`) | `--text t…` / `--text-file f` / `--prompt p` + `--output o.wav` |
-| Voice clone management | `VoiceCloneManage` | `client.audio().voices().create/get/list/delete` | `create --url <https>` / `get` / `list` / `delete --yes` |
-| TingWu offline job | `TingWuJobsCreate` | `client.tingwu().jobs().create/wait` | `--url <file url>` |
-| Five tasks over one connection | `AudioConnectionReuse` | `client.wsConnection()` + `recognize`/`tts().connect(connection=)` | `asr <wav> --output-dir <new directory>` or `tts --output-dir <new directory>` |
-| Single-turn Omni voice dialog | `RealtimeOmniDialog` | `client.audio().realtime().connect` (commit + createResponse) | `--wav in.wav --output o.wav [--no-play]` |
-| Qwen-Audio voice dialog | `RealtimeQwenAudioDialog` | Same as above (flat audio format parameters) | Same as above |
-| Real-time speech translation | `RealtimeTranslation` | Same as above (server VAD + endSession) | `--wav in.wav --language en --output o.wav` |
+| WebSocket duplex recognition | `AsrWebsocketRecognize` | `client.audio().asr().createSession` | `<input.wav> [output.txt]` (16 kHz, mono, 16-bit) |
+| One-shot HTTP recognition | `AsrHttpRecognize` | `client.audio().asr().recognize` | `<input.wav> [output.txt]` |
+| HTTP recorded-file transcription | `AsrJobsTranscribe` | `client.audio().asr().transcribe` | `<https-audio-url> [output.txt]` |
+| HTTP streaming recognition (SSE) | `AsrHttpStreamRecognize` | `client.audio().asr().recognizeStream` | `<input.wav> [output.txt]` |
+| Real-time microphone recognition | `AsrMicrophoneRecognize` | `client.audio().asr().createSession` | `[--seconds 5] [--recording x.wav] [--output x.txt]` |
+| One-shot HTTP synthesis | `TtsHttpSynthesize` | `client.audio().tts().synthesize` | `<text> <output.wav> [--no-play]` |
+| HTTP streaming synthesis | `TtsHttpStreamSynthesize` | `client.audio().tts().stream` | `<text> <output.wav> [--no-play]` |
+| WebSocket streaming synthesis | `TtsWebsocketConnect` | `client.audio().tts().createSession` | `<text> <output.wav> [--no-play]` |
+| Voice clone creation and query | `VoiceCloneManage` | `client.audio().voices().create/get` | `<https-reference-audio-url> [voice.json]` |
+| TingWu offline job | `TingWuJobsCreate` | `client.tingwu().jobs().create/wait` | `<https-url> <app-id> [result.json]` |
+| Three recognition tasks with SDK connection reuse | `AsrConnectionReuse` | `client.audio().asr().createSession` (same client) | `<input.wav> <new-output-directory>` |
+| Three synthesis tasks with SDK connection reuse | `TtsConnectionReuse` | `client.audio().tts().createSession` (same client) | `<text> <new-output-directory>` |
+| Five synthesis tasks with SDK connection reuse | `AudioConnectionReuse` | `client.audio().tts().createSession` (same client) | `<text> <new-output-directory>` |
+| Single-turn Omni voice dialog | `RealtimeOmniDialog` | `client.audio().realtime().connect` (commit + createResponse) | `<input.wav> <output.wav> [--no-play]` |
+| Qwen-Audio voice dialog | `RealtimeQwenAudioDialog` | `client.audio().realtime().connect` | `<input.wav> <output.wav> [--no-play]` |
+| Real-time speech translation | `RealtimeTranslation` | `client.audio().realtime().connect` (server VAD + endSession) | `<input.wav> <output.wav> [--no-play]` |
+| Qwen Live voice dialog | `QwenLiveDialog` | `client.audio().live().connect` | `<input.wav> <output.wav> [--no-play]`; requires workspace or explicit WebSocket URL |
 
 ## 02 Engineering (omit the `engineering.` prefix)
 

@@ -63,8 +63,8 @@ public final class JobsService {
   }
 
   /**
-   * Blocks until a terminal state or an error result; equivalent to repeatedly {@code jobs().fetch}
-   * with a 1s→8s backoff (default budget 24h).
+   * Blocks until a terminal state; audio jobs also return on an error result. Equivalent to
+   * repeatedly {@code jobs().fetch} with a 1s→8s backoff (default budget 24h).
    */
   public Job wait(String taskId, RequestOptions options) {
     return wait(taskId, DEFAULT_WAIT_TIMEOUT, options);
@@ -76,7 +76,7 @@ public final class JobsService {
     long pollMs = INITIAL_POLL_MS;
     while (true) {
       Job job = poll(taskId, options, timeoutNanos, start);
-      if (job.isFinished() || job.isError()) {
+      if (isWaitTerminal(job)) {
         return job;
       }
       long elapsedNanos = System.nanoTime() - start;
@@ -98,6 +98,14 @@ public final class JobsService {
 
   static long waitBudgetNanos(Duration timeout) {
     return (timeout == null ? DEFAULT_WAIT_TIMEOUT : timeout).toNanos();
+  }
+
+  /**
+   * Terminal for wait purposes: a finished task, or an error result on the audio module. Other
+   * modules treat query errors as transient and keep polling. Shared with the async wait loop.
+   */
+  boolean isWaitTerminal(Job job) {
+    return job.isFinished() || ("audio".equals(module) && job.isError());
   }
 
   /**
@@ -195,6 +203,9 @@ public final class JobsService {
 
   private Job toJob(ResponseEnvelope envelope) {
     Job job = Job.fromBody(envelope.getBody());
+    if ("audio".equals(module) && JsonSupport.isErrorFrame(envelope.getBody())) {
+      job.markErrorResponse();
+    }
     job.fillEnvelope(
         JsonSupport.requestId(envelope.getBody(), envelope.getHeaders()),
         envelope.getStatusCode(),

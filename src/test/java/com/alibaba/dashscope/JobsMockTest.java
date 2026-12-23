@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.config.ConfigResolver;
@@ -112,6 +113,82 @@ class JobsMockTest {
     Job job = jobs.wait("task-1", Duration.ofSeconds(30), null);
     assertTrue(job.isSucceeded());
     assertEquals(3, server.getRequestCount());
+  }
+
+  @Test
+  void nonAudioWaitContinuesAfterQueryErrorWhenRaiseOnErrorFalse() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(400)
+            .setHeader("Content-Type", "application/json")
+            .setBody(
+                "{\"code\":\"InvalidParameter\",\"message\":\"task is unavailable\","
+                    + "\"request_id\":\"image-query-error\"}"));
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "application/json")
+            .setBody(
+                "{\"output\":{\"task_id\":\"image-recovered\",\"task_status\":\"SUCCEEDED\","
+                    + "\"results\":[{\"url\":\"http://localhost/result.png\"}]},"
+                    + "\"request_id\":\"image-query-recovered\"}"));
+
+    try (HttpTransport laxTransport =
+        new HttpTransport(
+            ConfigResolver.resolve(
+                ClientOptions.builder()
+                    .apiKey("test-key")
+                    .baseUrl(server.url("/").toString())
+                    .timeout(Duration.ofSeconds(2))
+                    .maxRetries(0)
+                    .raiseOnError(false)
+                    .build()))) {
+      JobsService imageJobs = new JobsService(laxTransport, "images");
+      Job job =
+          assertTimeoutPreemptively(
+              Duration.ofSeconds(6),
+              () -> imageJobs.wait("image-recovered", Duration.ofSeconds(4), RequestOptions.NONE));
+
+      assertTrue(job.isSucceeded());
+      assertTrue(job.isFinished());
+      assertFalse(job.isError());
+      assertEquals("image-recovered", job.getTaskId());
+      assertEquals("image-query-recovered", job.getRequestId());
+      assertEquals(200, job.getStatusCode());
+      assertEquals("http://localhost/result.png", job.getResultUrl());
+      assertEquals(2, server.getRequestCount());
+      RecordedRequest first = server.takeRequest(1, TimeUnit.SECONDS);
+      assertNotNull(first);
+      assertEquals("GET", first.getMethod());
+      assertEquals("/tasks/image-recovered", first.getPath());
+      RecordedRequest second = server.takeRequest(1, TimeUnit.SECONDS);
+      assertNotNull(second);
+      assertEquals("GET", second.getMethod());
+      assertEquals("/tasks/image-recovered", second.getPath());
+    }
+  }
+
+  @Test
+  void nonAudioMessageOnlyResponseKeepsCodeBasedErrorSemantics() {
+    server.enqueue(
+        new MockResponse()
+            .setHeader("Content-Type", "application/json")
+            .setBody("{\"error\":{\"message\":\"bad\"},\"request_id\":\"no-code-image\"}"));
+    try (HttpTransport laxTransport =
+        new HttpTransport(
+            ConfigResolver.resolve(
+                ClientOptions.builder()
+                    .apiKey("test-key")
+                    .baseUrl(server.url("/").toString())
+                    .maxRetries(0)
+                    .raiseOnError(false)
+                    .build()))) {
+      Job job = new JobsService(laxTransport, "images").fetch("task", RequestOptions.NONE);
+      assertFalse(job.isError());
+      assertEquals("bad", job.getMessage());
+      assertEquals("no-code-image", job.getRequestId());
+      assertEquals(1, server.getRequestCount());
+    }
   }
 
   @Test
@@ -382,29 +459,48 @@ class JobsMockTest {
   }
 
   @Test
-  void lenientWaitReturnsOriginalErrorWithoutAnotherPoll() throws Exception {
-    try (DashScopeClient client =
-            DashScopeClient.builder()
-                .apiKey("test-key")
-                .baseUrl(server.url("/").toString())
-                .raiseOnError(false)
-                .build();
-        DashScopeAsyncClient async = asyncClient().raiseOnError(false).build()) {
-      Duration budget = Duration.ofSeconds(2);
+  void lenientAudioWaitReturnsOriginalErrorWithoutAnotherPoll() throws Exception {
+    try (HttpTransport laxTransport =
+        new HttpTransport(
+            ConfigResolver.resolve(
+                ClientOptions.builder()
+                    .apiKey("test-key")
+                    .baseUrl(server.url("/").toString())
+                    .maxRetries(0)
+                    .raiseOnError(false)
+                    .build()))) {
       server.enqueue(taskNotFound());
-      Job syncResult = client.jobs().wait("missing", budget, RequestOptions.NONE);
+      Job syncResult =
+          new JobsService(laxTransport, "audio")
+              .wait("missing", Duration.ofSeconds(2), RequestOptions.NONE);
       assertTrue(syncResult.isError());
       assertEquals(404, syncResult.getStatusCode());
       assertEquals("TaskNotFound", syncResult.getCode());
       assertEquals(1, server.getRequestCount());
+    }
+  }
 
-      server.enqueue(taskNotFound());
-      Job asyncResult =
-          async.jobs().wait("missing", budget, RequestOptions.NONE).get(5, TimeUnit.SECONDS);
-      assertTrue(asyncResult.isError());
-      assertEquals(404, asyncResult.getStatusCode());
-      assertEquals("TaskNotFound", asyncResult.getCode());
+  @Test
+  void asyncNonAudioWaitContinuesAfterQueryErrorWhenRaiseOnErrorFalse() throws Exception {
+    try (DashScopeAsyncClient async = asyncClient().raiseOnError(false).build()) {
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(400)
+              .setHeader("Content-Type", "application/json")
+              .setBody(
+                  "{\"code\":\"InvalidParameter\",\"message\":\"task is unavailable\","
+                      + "\"request_id\":\"async-query-error\"}"));
+      server.enqueue(jobJson("async-recovered", "SUCCEEDED"));
+      Job job =
+          async
+              .jobs()
+              .wait("async-recovered", Duration.ofSeconds(4), RequestOptions.NONE)
+              .get(5, TimeUnit.SECONDS);
+      assertTrue(job.isSucceeded());
+      assertFalse(job.isError());
       assertEquals(2, server.getRequestCount());
+      assertNextTaskRequest("async-recovered");
+      assertNextTaskRequest("async-recovered");
     }
   }
 

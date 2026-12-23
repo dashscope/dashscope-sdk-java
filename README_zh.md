@@ -192,7 +192,7 @@ HTTP 报文日志（仅环境变量）：将 `DASHSCOPE_NETWORK_LOGGING_LEVEL` �
 | AgentStudio | `agentStudio()`：environments / agents / sessions / events | [AgentStudioQuickStart](examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioQuickStart.java) |
 | CMaaS（机密推理） | 四种接入方式：OkHttp 拦截器 `CmaasInterceptor`、原始协议 JSON 代理 `CmaasProtocolProxy`、自带 HTTP 传输 `CmaasEngine`、类型化 `cmaas.Client`；TEE 证明与透明日志 | [CMaaS 指南](docs/zh/guides/cmaas.md) |
 
-另有：`client.wsConnection()` 可在一条 WebSocket 上复用多个音频任务
+另有：同一客户端的 ASR/TTS 顺序会话由 SDK 管理连接复用
 （[AudioConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AudioConnectionReuse.java)）；
 `TokenizerFactory.qwen()` 提供无需 API Key 的离线本地 BPE 分词
 （[TokenizationLocalCount](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/TokenizationLocalCount.java)）。

@@ -136,7 +136,7 @@ public final class JobsAsyncService {
                 }
                 if (error != null) {
                   result.completeExceptionally(error);
-                } else if (job.isFinished() || job.isError()) {
+                } else if (sync.isWaitTerminal(job)) {
                   result.complete(job);
                 } else {
                   scheduleNext(delayMs);
