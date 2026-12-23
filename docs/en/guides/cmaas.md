@@ -1,21 +1,21 @@
 # CMaaS Confidential Inference
 
 CMaaS (Confidential Model-as-a-Service) runs chat completions behind a TEE-backed gateway.
-The primary entry point is the standalone `com.alibaba.dashscope.cmaas.Client` — it does **not**
+The primary entry point is the standalone `com.alibaba.dashscope.applications.cmaas.Client` — it does **not**
 go through `DashScopeClient` and does not share its credentials, endpoints or connection pool.
 Creating a client prepares session-key negotiation, Intel TDX attestation verification and
 payload encryption (request and response bodies are encrypted end to end with a per-session key).
-Applications that already own the HTTP transport or speak OpenAI / Anthropic / DashScope wire
-protocols can instead use the `CmaasInterceptor`, `CmaasProtocolProxy` or `CmaasEngine` entry
+Applications that already own the HTTP transport or speak OpenAI / Anthropic wire protocols can
+instead use the `CmaasInterceptor`, `CmaasProtocolProxy` or `CmaasEngine` entry
 points described under [Integration modes](#integration-modes).
 
 ## Choose the API
 
 | Need | Entry point |
 |---|---|
-| Drop-in OkHttp interceptor for OpenAI / Anthropic / DashScope-native wire formats | `CmaasInterceptor` |
+| Drop-in OkHttp interceptor for OpenAI / Anthropic wire formats | `CmaasInterceptor` |
 | Raw protocol JSON request/response and protocol-level error mapping | `CmaasProtocolProxy` |
-| Bring your own HTTP transport: seal request, send, decrypt response | `CmaasEngine` |
+| Bring your own HTTP transport: seal request, caller sends, decrypt response | `CmaasEngine` |
 | Typed sync / streaming chat with built-in session recovery | `Client.chat(ChatCompletionRequest)` → `ChatCompletion` (or `stream()`) |
 
 ## Run a minimal workflow
@@ -44,7 +44,9 @@ try (Client client = Client.create(options)) {
 
 When `endpoint` is not set, `baseUrl` / `workspace` / `region` resolve through the standard SDK
 configuration (same environment variables and `~/.dashscope/config.toml` as the main client) and
-`/services` is appended automatically.
+`/services` is appended automatically. An explicitly set `endpoint` (such as `CMAAS_ENDPOINT`) is
+used verbatim and must contain the full path (for example `https://<host>/api/v1/services`);
+`/services` is not appended in that case.
 
 Streaming uses the same request object with `setStream(true)`; `stream()` returns a `Flowable`:
 
@@ -65,15 +67,17 @@ client.chat(request.setStream(true)).stream()
 ## Integration modes
 
 The typed client above is the default path. When the application already owns the HTTP stack or
-the wire protocol, use one of the lower-level entry points below; all of them share the same
-`Options`, session pools and verification pipeline.
+the wire protocol, use one of the lower-level entry points below; all of them use the same
+`Options` settings and verification/recovery pipeline.
 
 ### OkHttp interceptor: `CmaasInterceptor`
 
-Wrap an `OkHttpClient` and keep sending ordinary OpenAI / Anthropic / DashScope request bodies;
-the interceptor negotiates, seals, sends and decrypts transparently. Choose
-`CmaasInterceptor.auto(client)`, `openAiChatCompletion(client)`, `anthropicMessages(client)` or
-`dashScope(client)`; `auto` selects the format from the request path. The model travels in each
+Wrap an `OkHttpClient` and keep sending ordinary OpenAI / Anthropic request bodies; the
+interceptor negotiates, seals, sends and decrypts transparently. Choose
+`CmaasInterceptor.auto(client)`, `openAiChatCompletion(client)` or `anthropicMessages(client)`;
+`auto` selects the format from the request path (for example paths ending in
+`/v1/chat/completions` for OpenAI Chat Completions or `/v1/messages` for Anthropic Messages);
+other unrecognized paths carrying a JSON object body are rejected. The model travels in each
 request body, so one `Client` serves every request, and the example's placeholder URL is rewritten
 to the CMaaS endpoint.
 
@@ -82,14 +86,15 @@ try (Client client = Client.create(options)) {
   OkHttpClient http = new OkHttpClient.Builder()
       .addInterceptor(CmaasInterceptor.auto(client))
       .build();
-  // POST OpenAI / Anthropic / DashScope JSON as usual.
+  // POST OpenAI / Anthropic JSON as usual.
 }
 ```
 
 ### Raw protocol JSON: `CmaasProtocolProxy`
 
 `CmaasProtocolProxy` accepts the complete wire JSON of each protocol and returns the response
-JSON, or a `Flowable` of SSE frames for the `*Stream` variants. Errors are converted to the
+JSON; the `*Stream` variants return `Flowable<String>`, where each element is a decrypted chunk
+JSON for OpenAI and a complete SSE frame for Anthropic. Errors are converted to the
 selected protocol's shape via `toOpenAiErrorJson(...)` / `toAnthropicErrorJson(...)`, so the proxy
 can front an existing OpenAI- or Anthropic-compatible server without changing clients.
 
@@ -97,7 +102,6 @@ can front an existing OpenAI- or Anthropic-compatible server without changing cl
 try (CmaasProtocolProxy proxy = new CmaasProtocolProxy(client)) {
   String openAi = proxy.openAiChatCompletion(openAiRequestJson);
   proxy.anthropicMessagesStream(anthropicRequestJson).blockingForEach(System.out::println);
-  String dashScope = proxy.dashScope(dashScopeEnvelopeJson);
 }
 ```
 
@@ -128,7 +132,7 @@ try (CmaasEngine engine = CmaasEngine.create(options)) {
 }
 ```
 
-`Protocol` accepts `OPENAI_CHAT_COMPLETION`, `ANTHROPIC_MESSAGES` and `DASHSCOPE`, and the
+`Protocol` accepts `OPENAI_CHAT_COMPLETION` and `ANTHROPIC_MESSAGES`, and the
 request JSON must match the selected format. For SSE, open
 `engine.decryptStream(sealed, status, headers)`, feed each raw line to `onLine(line)`, call
 `finish()` at EOF, and map recoverable failures with `recover(sealed, protocol, decryptor)`. The

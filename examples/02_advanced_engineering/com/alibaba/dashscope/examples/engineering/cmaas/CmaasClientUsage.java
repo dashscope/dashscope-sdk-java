@@ -1,11 +1,11 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.examples.engineering.cmaas;
 
-import com.alibaba.dashscope.cmaas.ChatCompletion;
-import com.alibaba.dashscope.cmaas.Client;
-import com.alibaba.dashscope.cmaas.Options;
-import com.alibaba.dashscope.cmaas.model.ChatCompletionRequest;
-import com.alibaba.dashscope.cmaas.model.Message;
+import com.alibaba.dashscope.applications.cmaas.ChatCompletion;
+import com.alibaba.dashscope.applications.cmaas.Client;
+import com.alibaba.dashscope.applications.cmaas.Options;
+import com.alibaba.dashscope.applications.cmaas.model.ChatCompletionRequest;
+import com.alibaba.dashscope.applications.cmaas.model.Message;
 import java.util.Arrays;
 import java.util.Collections;
 

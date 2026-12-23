@@ -1,9 +1,9 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.examples.engineering.cmaas;
 
-import com.alibaba.dashscope.cmaas.CmaasEngine;
-import com.alibaba.dashscope.cmaas.HttpRequest;
-import com.alibaba.dashscope.cmaas.Options;
+import com.alibaba.dashscope.applications.cmaas.CmaasEngine;
+import com.alibaba.dashscope.applications.cmaas.HttpRequest;
+import com.alibaba.dashscope.applications.cmaas.Options;
 import com.alibaba.dashscope.errors.ApiStatusException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
