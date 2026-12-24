@@ -142,7 +142,7 @@ class ErrorsAndInfoTest {
   @Test
   void versionSingleSourceAndSharedSession() {
     // J1 sentinel: pom.xml is the only literal; this fails if Maven filtering breaks.
-    assertEquals("3.0.2", SdkInfo.VERSION);
+    assertEquals("3.0.3", SdkInfo.VERSION);
     assertEquals(SdkInfo.VERSION, Version.version);
     assertFalse(SdkSession.ID.isEmpty());
     assertSame(SdkSession.ID, SdkSession.ID);

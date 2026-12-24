@@ -2,8 +2,10 @@
 package com.alibaba.dashscope.legacy_2x;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.alibaba.dashscope.legacy_2x.aigc.multimodalconversation.MultiModalConversationOutput;
 import com.alibaba.dashscope.legacy_2x.common.MultiModalMessage;
 import com.alibaba.dashscope.legacy_2x.utils.JsonUtils;
 import com.google.gson.JsonArray;
@@ -66,6 +68,47 @@ public class TestMultiModalMessageAdapter {
             .getAsJsonObject()
             .getAsJsonObject("custom");
     assertEquals("http://example.com/a.png", custom.get("url").getAsString());
+  }
+
+  @Test
+  public void testNullReasoningContentIsTolerated() {
+    // Non-thinking models (e.g. deepseek) return "reasoning_content": null in the
+    // assistant message; an explicit JSON null must be treated like an absent field
+    String json =
+        "{\"role\":\"assistant\",\"content\":[{\"text\":\"hello\"}],"
+            + "\"reasoning_content\":null}";
+    MultiModalMessage msg = JsonUtils.gson.fromJson(json, MultiModalMessage.class);
+    assertEquals("assistant", msg.getRole());
+    assertNull(msg.getReasoningContent());
+    assertEquals("hello", msg.getContent().get(0).get("text"));
+  }
+
+  @Test
+  public void testNullContentAndAnnotationsAreTolerated() {
+    // Assistant messages carrying tool_calls may have "content": null;
+    // annotations may also be explicitly null
+    String json =
+        "{\"role\":\"assistant\",\"content\":null,\"annotations\":null,"
+            + "\"reasoning_content\":null}";
+    MultiModalMessage msg = JsonUtils.gson.fromJson(json, MultiModalMessage.class);
+    assertNull(msg.getContent());
+    assertNull(msg.getAnnotations());
+    assertNull(msg.getReasoningContent());
+  }
+
+  @Test
+  public void testNullReasoningContentInConversationOutput() {
+    // Full response path: streamCall chunks deserialize through
+    // MultiModalConversationOutput.Choice.message -> MultiModalMessageAdapter
+    String json =
+        "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":"
+            + "{\"role\":\"assistant\",\"content\":[{\"text\":\"hi\"}],"
+            + "\"reasoning_content\":null}}]}";
+    MultiModalConversationOutput output =
+        JsonUtils.gson.fromJson(json, MultiModalConversationOutput.class);
+    MultiModalMessage msg = output.getChoices().get(0).getMessage();
+    assertNull(msg.getReasoningContent());
+    assertEquals("hi", msg.getContent().get(0).get("text"));
   }
 
   @Test

@@ -18,6 +18,7 @@ public final class ChatCompletionCreateParams {
   private final Double temperature;
   private final Double topP;
   private final Integer maxTokens;
+  private final Integer maxCompletionTokens;
   private final List<String> stop;
   private final Integer seed;
   private final Double repetitionPenalty;
@@ -44,6 +45,7 @@ public final class ChatCompletionCreateParams {
     this.temperature = b.temperature;
     this.topP = b.topP;
     this.maxTokens = b.maxTokens;
+    this.maxCompletionTokens = b.maxCompletionTokens;
     this.stop = b.stop;
     this.seed = b.seed;
     this.repetitionPenalty = b.repetitionPenalty;
@@ -85,8 +87,19 @@ public final class ChatCompletionCreateParams {
     return topP;
   }
 
+  /**
+   * Maximum tokens to generate.
+   *
+   * @deprecated slated for removal; use {@link #getMaxCompletionTokens()} instead.
+   */
+  @Deprecated
   public Integer getMaxTokens() {
     return maxTokens;
+  }
+
+  /** Maximum completion tokens to generate; replaces the deprecated {@code max_tokens}. */
+  public Integer getMaxCompletionTokens() {
+    return maxCompletionTokens;
   }
 
   public List<String> getStop() {
@@ -177,6 +190,7 @@ public final class ChatCompletionCreateParams {
     private Double temperature;
     private Double topP;
     private Integer maxTokens;
+    private Integer maxCompletionTokens;
     private List<String> stop;
     private Integer seed;
     private Double repetitionPenalty;
@@ -219,8 +233,23 @@ public final class ChatCompletionCreateParams {
       return this;
     }
 
+    /**
+     * Maximum tokens to generate.
+     *
+     * @deprecated slated for removal; use {@link #maxCompletionTokens(Integer)} instead.
+     */
+    @Deprecated
     public Builder maxTokens(Integer maxTokens) {
       this.maxTokens = maxTokens;
+      return this;
+    }
+
+    /**
+     * Maximum completion tokens to generate (wire {@code max_completion_tokens}). When both are
+     * set, this value wins and the deprecated {@code max_tokens} is not sent.
+     */
+    public Builder maxCompletionTokens(Integer maxCompletionTokens) {
+      this.maxCompletionTokens = maxCompletionTokens;
       return this;
     }
 

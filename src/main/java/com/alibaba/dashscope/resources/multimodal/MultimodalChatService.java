@@ -105,6 +105,7 @@ public final class MultimodalChatService {
         transport.config().isRaiseOnError());
   }
 
+  @SuppressWarnings("deprecation") // copies the deprecated max_tokens for backward compatibility
   private static MultimodalChatCreateParams withMessages(
       MultimodalChatCreateParams params,
       java.util.List<com.alibaba.dashscope.types.multimodal.MultimodalMessage> messages) {
@@ -118,6 +119,7 @@ public final class MultimodalChatService {
         .topP(params.getTopP())
         .topK(params.getTopK())
         .maxTokens(params.getMaxTokens())
+        .maxCompletionTokens(params.getMaxCompletionTokens())
         .seed(params.getSeed())
         .stop(params.getStop())
         .repetitionPenalty(params.getRepetitionPenalty())

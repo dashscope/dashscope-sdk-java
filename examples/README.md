@@ -26,7 +26,7 @@ annotations, so javac reports their use as deprecated. Package declarations reta
 ## Setup
 
 ```bash
-# From the repository root, install the SDK locally first (the examples resolve version 3.0.2)
+# From the repository root, install the SDK locally first (the examples resolve version 3.0.3)
 JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
@@ -65,16 +65,16 @@ mvn -f examples/pom.xml clean test
 > Formatting checks remain separate: the `./*/src/.*java` filters in `lint.sh` and `linter.yml`
 > match the three files under `examples/src/test/java/` (`ExamplesDryRunTest`,
 > `DryRunDispatcher`, and `MockWs`), which must comply with google-java-format (100-column limit).
-> The other 121 files (55 active four-layer files: 53 runnable examples plus the two shared support
+> The other 125 files (59 active four-layer files: 57 runnable examples plus the two shared support
 > classes `ExampleSupport`/`AudioCommon`, and 66 archived `legacy_2x/` examples) are outside this
 > formatting gate; the archived examples are not compiled.
 
 `ExamplesDryRunTest` uses MockWebServer to emulate every HTTP/SSE/WebSocket endpoint and runs each
 example's `main` method in a child JVM, with apiKey/baseUrl/wsBaseUrl pointing to the mock via `-D`.
-It asserts a zero exit code. Three examples require a real environment and are excluded from dry
-runs: `AsrMicrophoneRecognize` (microphone hardware) and `AsrJobsTranscribe` (requires an https://
-result download URL), and `SandboxWebUiOpen` (Node and a native Sandbox UI; its wait/close branches
-are tested locally). `TokenizationLocalCount` runs offline; its dry run injects a synthetic vocab
+It asserts a zero exit code. Job and voice flows run against local fixtures, including HTTPS
+transcription downloads and a test-only Java Sound provider, so `AsrJobsTranscribe` and
+`AsrMicrophoneRecognize` need no real network or hardware. `SandboxWebUiOpen` needs Node and a
+real Sandbox; its wait/close behavior is tested separately. `TokenizationLocalCount` runs offline; its dry run injects a synthetic vocab
 through `DASHSCOPE_QWEN_VOCAB` and does not download from ModelScope.
 The five CMaaS examples are also excluded from this dry-run backend, which does not implement
 key negotiation. All are compiled; the root `CmaasExamplesTest` checks typed calls, protocol proxy,
@@ -88,6 +88,8 @@ resending against a local gateway with real key negotiation.
 | Chat completions (sync + SSE) | `chat.ChatCompletionsCreate` | `client.chat().completions().create / createStreaming` | None |
 | Chat completions (async Future/Flowable) | `chat.ChatCompletionsCreateAsync` | `asyncClient.chat().completions().create / createStreaming` | None |
 | Chat completions (J7 encrypted channel) | `chat.ChatCompletionsCreateEncrypted` | `create(params, RequestOptions.enableEncryption(true))` | None |
+| Structured output (`json_object` / `json_schema`) | `chat.ChatCompletionsResponseFormat` | `create(params)` with `responseFormat` | None |
+| Web search (`prepend_search_result` sources-first streaming) | `chat.ChatCompletionsSearchOptions` | `createStreaming(params)` with `enableSearch` + `searchOptions` | None |
 | Token counting | `chat.TokenizationCount` | `client.tokenization().count` | None |
 | Local tokenization (offline BPE) | `chat.TokenizationLocalCount` | `TokenizerFactory.qwen()` (no apiKey required) | None |
 | Multimodal chat (image + text) | `multimodal.MultimodalChatCreate` | `client.multimodal().chat().create / createStreaming` | None |
@@ -107,22 +109,22 @@ resending against a local gateway with real key negotiation.
 | Capability | Class | API path | Arguments |
 |---|---|---|---|
 | WebSocket duplex recognition | `AsrWebsocketRecognize` | `client.audio().asr().createSession` | `<input.wav> [output.txt]` (16 kHz, mono, 16-bit) |
-| One-shot HTTP recognition | `AsrHttpRecognize` | `client.audio().asr().recognize` | `<input.wav> [output.txt]` |
-| HTTP recorded-file transcription | `AsrJobsTranscribe` | `client.audio().asr().transcribe` | `<https-audio-url> [output.txt]` |
+| HTTP short-audio recognition | `AsrHttpRecognize` | `client.audio().asr().recognize` | `<input.wav> [output.txt]` |
 | HTTP streaming recognition (SSE) | `AsrHttpStreamRecognize` | `client.audio().asr().recognizeStream` | `<input.wav> [output.txt]` |
-| Real-time microphone recognition | `AsrMicrophoneRecognize` | `client.audio().asr().createSession` | `[--seconds 5] [--recording x.wav] [--output x.txt]` |
-| One-shot HTTP synthesis | `TtsHttpSynthesize` | `client.audio().tts().synthesize` | `<text> <output.wav> [--no-play]` |
-| HTTP streaming synthesis | `TtsHttpStreamSynthesize` | `client.audio().tts().stream` | `<text> <output.wav> [--no-play]` |
+| HTTP recorded-file recognition (job) | `AsrJobsTranscribe` | `client.audio().asr().transcribe` (jobs create + wait) | `<https-audio-url> [output.txt]` |
+| Real-time microphone recognition | `AsrMicrophoneRecognize` | `client.audio().asr().createSession` | `[--seconds 5] [--output mic.txt] [--recording take.wav]` |
+| One-shot HTTP synthesis | `TtsHttpSynthesize` | `client.audio().tts().synthesize` | `<text> <out.wav> [--no-play]` |
+| HTTP streaming synthesis | `TtsHttpStreamSynthesize` | `client.audio().tts().stream` | `<text> <out.wav> [--no-play]` |
 | WebSocket streaming synthesis | `TtsWebsocketConnect` | `client.audio().tts().createSession` | `<text> <output.wav> [--no-play]` |
-| Voice clone creation and query | `VoiceCloneManage` | `client.audio().voices().create/get` | `<https-reference-audio-url> [voice.json]` |
+| Voice clone management | `VoiceCloneManage` | `client.audio().voices().create/get` | `<https-reference-audio-url> [voice.json]` |
 | TingWu offline job | `TingWuJobsCreate` | `client.tingwu().jobs().create/wait` | `<https-url> <app-id> [result.json]` |
-| Three recognition tasks with SDK connection reuse | `AsrConnectionReuse` | `client.audio().asr().createSession` (same client) | `<input.wav> <new-output-directory>` |
-| Three synthesis tasks with SDK connection reuse | `TtsConnectionReuse` | `client.audio().tts().createSession` (same client) | `<text> <new-output-directory>` |
-| Five synthesis tasks with SDK connection reuse | `AudioConnectionReuse` | `client.audio().tts().createSession` (same client) | `<text> <new-output-directory>` |
-| Single-turn Omni voice dialog | `RealtimeOmniDialog` | `client.audio().realtime().connect` (commit + createResponse) | `<input.wav> <output.wav> [--no-play]` |
-| Qwen-Audio voice dialog | `RealtimeQwenAudioDialog` | `client.audio().realtime().connect` | `<input.wav> <output.wav> [--no-play]` |
-| Real-time speech translation | `RealtimeTranslation` | `client.audio().realtime().connect` (server VAD + endSession) | `<input.wav> <output.wav> [--no-play]` |
-| Qwen Live voice dialog | `QwenLiveDialog` | `client.audio().live().connect` | `<input.wav> <output.wav> [--no-play]`; requires workspace or explicit WebSocket URL |
+| Sequential TTS sessions, pooled reuse | `AudioConnectionReuse` | `client.audio().tts().createSession` (five sequential sessions) | `<text> <new directory>` |
+| Sequential ASR sessions, pooled reuse | `AsrConnectionReuse` | `client.audio().asr().createSession` (three sequential sessions) | `<input.wav> <new directory>` |
+| Sequential TTS sessions, pooled reuse | `TtsConnectionReuse` | `client.audio().tts().createSession` (three sequential sessions) | `<text> <new directory>` |
+| Qwen Live delegation dialog | `QwenLiveDialog` | `client.audio().live().connect` (duplex VAD + Responses delegation) | `input.wav output.wav [--no-play]`; requires workspace or explicit WebSocket URL |
+| Single-turn Omni voice dialog | `RealtimeOmniDialog` | `client.audio().realtime().connect` (commit + createResponse) | `input.wav output.wav [--no-play]` |
+| Qwen-Audio voice dialog | `RealtimeQwenAudioDialog` | Same as above (flat audio format parameters) | Same as above |
+| Real-time speech translation | `RealtimeTranslation` | Same as above (server VAD + endSession) | `input.wav output.wav [--no-play]` |
 
 ## 02 Engineering (omit the `engineering.` prefix)
 

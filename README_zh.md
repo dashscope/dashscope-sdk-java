@@ -21,7 +21,7 @@
 <dependency>
     <groupId>com.alibaba</groupId>
     <artifactId>dashscope-sdk-java</artifactId>
-    <version>3.0.2</version>
+    <version>3.0.3</version>
 </dependency>
 ```
 
@@ -182,19 +182,39 @@ HTTP 报文日志（仅环境变量）：将 `DASHSCOPE_NETWORK_LOGGING_LEVEL` �
 | 向量化 | `embeddings().create` | [EmbeddingsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/embeddings/EmbeddingsCreate.java) |
 | 重排序 | `rerank().create` | [RerankCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/rerank/RerankCreate.java) |
 | Token 计数 | `tokenization().count` | [TokenizationCount](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/TokenizationCount.java) |
-| 语音识别 / 合成 | `audio().asr() / tts() / voices() / realtime()` | [音频示例](examples/README_zh.md) |
+| 语音识别（ASR） | `audio().asr().recognize / recognizeStream / transcribe / createSession` | [音频示例](examples/README_zh.md) |
+| 语音合成（TTS） | `audio().tts().synthesize / stream / createSession` | [音频示例](examples/README_zh.md) |
+| 音色管理 | `audio().voices().create / list / get / update / delete` | [VoiceCloneManage](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/VoiceCloneManage.java) |
+| 实时语音对话 | `audio().realtime().connect / createSession` | [RealtimeQwenAudioDialog](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/RealtimeQwenAudioDialog.java) |
+| Qwen Live 委托对话 | `audio().live().connect / createSession` | [音频示例](examples/README_zh.md) |
 | 模型微调 | `fineTunes().list / get / create` | [FineTunesCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/finetunes/FineTunesCreate.java) |
 | 模型部署 | `deployments().list / get / create` | [DeploymentsManage](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/deployments/DeploymentsManage.java) |
 | 文件管理 | `files().upload / list / get / delete` | [FilesManage](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/files/FilesManage.java) |
 | 模型列表 | `models().list / get` | [ModelsList](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/models/ModelsList.java) |
-| 听悟 | `tingwu().jobs().create / wait` | [TingWuJobsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TingWuJobsCreate.java) |
+| 听悟 | `tingwu().jobs().create / wait`、`tingwu().realtime(...)` | [TingWuJobsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TingWuJobsCreate.java) |
 | 决策模型 | `decision().create` | [DecisionCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/decision/DecisionCreate.java) |
 | AgentStudio | `agentStudio()`：environments / agents / sessions / events | [AgentStudioQuickStart](examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioQuickStart.java) |
 | CMaaS（机密推理） | 四种接入方式：OkHttp 拦截器 `CmaasInterceptor`、原始协议 JSON 代理 `CmaasProtocolProxy`、自带 HTTP 传输 `CmaasEngine`、类型化 `com.alibaba.dashscope.applications.cmaas.Client`；TEE 证明与透明日志 | [CMaaS 指南](docs/zh/guides/cmaas.md) |
 
-另有：同一客户端的 ASR/TTS 顺序会话由 SDK 管理连接复用
-（[AudioConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AudioConnectionReuse.java)）；
-`TokenizerFactory.qwen()` 提供无需 API Key 的离线本地 BPE 分词
+### 语音能力
+
+- **两种传输**：HTTP 适合短音频（`asr().recognize` 一次返回、`recognizeStream` 增量结果、
+  `tts().synthesize` 返回音频数据或 URL）；WebSocket 适合流式与双工会话
+  （`asr()/tts().createSession`、`realtime()`、`live()`）。
+- **会话生命周期**：listener 在首次 `start()`/`connect()` 前注册一次；
+  拉取（`events()`/`results()`/`audioChunks()`）与回调推送二选一；
+  `awaitCompletion` 等待终态，`close()` 幂等关闭，断线不重连。
+- **连接复用**：顺序会话自动复用池化的 WebSocket 连接
+  （[AudioConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AudioConnectionReuse.java)、
+  [AsrConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AsrConnectionReuse.java)）。
+- **Qwen Live**：双工模型自主轮次控制，复杂请求委托文本模型（Responses API）执行；
+  需要业务空间 ID（`DASHSCOPE_WORKSPACE`）或显式端点。
+- **生命周期回调**：`RequestOptions` 的 `onConnected` / `onTaskStarted` / `onSessionCreated` /
+  `onTaskFinished`，以及客户端级 `onClose`，用于延迟观测与终态 usage 统计。
+
+详见[语音指南](docs/zh/guides/audio.md)。
+
+另有：`TokenizerFactory.qwen()` 提供无需 API Key 的离线本地 BPE 分词
 （[TokenizationLocalCount](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/TokenizationLocalCount.java)）。
 
 ## 错误处理
@@ -234,6 +254,7 @@ HTTP 报文日志（仅环境变量）：将 `DASHSCOPE_NETWORK_LOGGING_LEVEL` �
 | `app.Application` | `apps().completions().create / createStreaming` |
 | `decision.DecisionModel` | `decision().create` |
 | `audio.asr.*` / `audio.tts.*` / `audio.qwen_tts_realtime.*` | `audio().asr() / tts() / realtime()` |
+| `audio.live.QwenLiveConversation` | `audio().live().connect / createSession` |
 | `multimodal.tingwu.TingWu` | `tingwu().jobs().create / wait` |
 | `tokenizers.*` | `tokenization().count` / `TokenizerFactory` |
 | `assistants.*` / `threads.*` | 暂无 3.0 等价物——保留 `legacy_2x` imports |
@@ -260,7 +281,7 @@ HTTP 报文日志（仅环境变量）：将 `DASHSCOPE_NETWORK_LOGGING_LEVEL` �
 本地 Mock 调试）、Agent 配方（工具调用、RAG、AgentStudio）、真实场景 Harness。
 
 ```bash
-# 先从本仓库安装 SDK（示例工程解析 3.0.2 版本）
+# 先从本仓库安装 SDK（示例工程解析 3.0.3 版本）
 mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...

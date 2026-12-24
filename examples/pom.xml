@@ -6,7 +6,7 @@
 
     <groupId>com.alibaba</groupId>
     <artifactId>dashscope-sdk-java-examples</artifactId>
-    <version>3.0.2</version>
+    <version>3.0.3</version>
     <name>DashScope Java SDK Examples</name>
     <packaging>jar</packaging>
 

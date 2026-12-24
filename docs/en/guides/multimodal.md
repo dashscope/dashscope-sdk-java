@@ -72,6 +72,8 @@ try (ResponseStream<MultimodalChatChunk> stream =
 
 ## Notes
 
+- Cap generated tokens with `maxCompletionTokens(...)`; the older `maxTokens(...)` is deprecated
+  and slated for removal — when both are set, `maxCompletionTokens` wins.
 - The async client mirrors this surface (`CompletableFuture` / `Flowable`) — see
   [Async Client](async.md).
 - Realtime omni / live-translate conversations use the WebSocket-based audio resources instead;
