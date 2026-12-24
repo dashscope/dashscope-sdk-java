@@ -59,7 +59,7 @@ See [errors and diagnosis](guides/errors.md).
 ## SDK-specific capabilities { #sdk-specific }
 
 - **Request envelope encryption:** opt in for an HTTP request with `enableEncryption(true)` in `RequestOptions`. The SDK fetches and caches the gateway public key. See [encrypted channel](guides/configuration.md).
-- **Confidential inference (CMaaS):** four entry points sharing one verification pipeline — OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine` and the typed `com.alibaba.dashscope.cmaas.Client` — with per-session key negotiation, Intel TDX attestation verification, transparency logs and end-to-end payload encryption. See [CMaaS](guides/cmaas.md).
+- **Confidential inference (CMaaS):** four entry points sharing one verification pipeline — OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine` and the typed `com.alibaba.dashscope.applications.cmaas.Client` — with per-session key negotiation, Intel TDX attestation verification, transparency logs and end-to-end payload encryption. See [CMaaS](guides/cmaas.md).
 
 ## Legacy compatibility { #legacy }
 

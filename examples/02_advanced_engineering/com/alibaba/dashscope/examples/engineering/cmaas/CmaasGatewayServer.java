@@ -1,12 +1,12 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.examples.engineering.cmaas;
 
-import com.alibaba.dashscope.cmaas.Client;
-import com.alibaba.dashscope.cmaas.CmaasErrors;
-import com.alibaba.dashscope.cmaas.CmaasInterceptor;
-import com.alibaba.dashscope.cmaas.CmaasProtocolProxy;
-import com.alibaba.dashscope.cmaas.Options;
-import com.alibaba.dashscope.cmaas.ValidationException;
+import com.alibaba.dashscope.applications.cmaas.Client;
+import com.alibaba.dashscope.applications.cmaas.CmaasErrors;
+import com.alibaba.dashscope.applications.cmaas.CmaasInterceptor;
+import com.alibaba.dashscope.applications.cmaas.CmaasProtocolProxy;
+import com.alibaba.dashscope.applications.cmaas.Options;
+import com.alibaba.dashscope.applications.cmaas.ValidationException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
