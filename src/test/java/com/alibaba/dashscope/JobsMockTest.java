@@ -4,6 +4,7 @@ package com.alibaba.dashscope;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +20,10 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -227,6 +232,23 @@ class JobsMockTest {
   }
 
   @Test
+  void relativePathIdsRejectedBeforeIo() {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(jobJson("task-1", "SUCCEEDED"));
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> jobs.fetch(".", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.fetch("..", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.cancel(".", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.cancel("..", null));
+    assertThrows(IllegalArgumentException.class, () -> jobs.wait(".", Duration.ofSeconds(1), null));
+    assertThrows(
+        IllegalArgumentException.class, () -> jobs.wait("..", Duration.ofSeconds(1), null));
+
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
   void listParsesPage() throws Exception {
     server.enqueue(
         new MockResponse()
@@ -276,6 +298,294 @@ class JobsMockTest {
     assertEquals("t-1", page.getItems().get(0).getTaskId());
     assertTrue(page.getItems().get(0).isSucceeded());
     assertEquals("req-top", page.getRequestId());
+  }
+
+  @Test
+  void syncTopLevelJobsAreReadOnlyAndDelegateQueries() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      assertReadOnly(client.jobs());
+
+      server.enqueue(jobJson("task-fetch", "SUCCEEDED"));
+      Job fetched = client.jobs().fetch("task-fetch", RequestOptions.NONE);
+      assertEquals("task-fetch", fetched.getTaskId());
+      assertEquals("/tasks/task-fetch", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody(
+                  "{\"request_id\":\"req-list\",\"data\":["
+                      + "{\"task_id\":\"task-listed\",\"task_status\":\"RUNNING\"}],"
+                      + "\"total\":1,\"page_no\":1,\"page_size\":1}"));
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      Page<Job> page = client.jobs().list(query, RequestOptions.NONE);
+      assertEquals("task-listed", page.getItems().get(0).getTaskId());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait", "SUCCEEDED"));
+      Job waited = client.jobs().wait("task-wait", Duration.ofSeconds(1), RequestOptions.NONE);
+      assertTrue(waited.isSucceeded());
+      assertEquals("/tasks/task-wait", server.takeRequest().getPath());
+      assertEquals(3, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void asyncTopLevelJobsAreReadOnlyAndDelegateQueries() throws Exception {
+    try (DashScopeAsyncClient client =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      assertReadOnly(client.jobs());
+
+      server.enqueue(jobJson("task-fetch", "SUCCEEDED"));
+      Job fetched =
+          client
+              .jobs()
+              .fetch("task-fetch", RequestOptions.NONE)
+              .get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals("task-fetch", fetched.getTaskId());
+      assertEquals("/tasks/task-fetch", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody(
+                  "{\"request_id\":\"req-list\",\"data\":["
+                      + "{\"task_id\":\"task-listed\",\"task_status\":\"RUNNING\"}],"
+                      + "\"total\":1,\"page_no\":1,\"page_size\":1}"));
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      Page<Job> page =
+          client
+              .jobs()
+              .list(query, RequestOptions.NONE)
+              .get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals("task-listed", page.getItems().get(0).getTaskId());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait", "SUCCEEDED"));
+      Job waited =
+          client
+              .jobs()
+              .wait("task-wait", Duration.ofSeconds(1), RequestOptions.NONE)
+              .get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertTrue(waited.isSucceeded());
+      assertEquals("/tasks/task-wait", server.takeRequest().getPath());
+      assertEquals(3, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void syncTopLevelJobsConvenienceOverloadsDelegateQueries() throws Exception {
+    try (DashScopeClient client =
+        DashScopeClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(jobJson("task-fetch-default", "SUCCEEDED"));
+      assertEquals("task-fetch-default", client.jobs().fetch("task-fetch-default").getTaskId());
+      assertEquals("/tasks/task-fetch-default", server.takeRequest().getPath());
+
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-query\",\"data\":[],\"total\":0}"));
+      assertEquals(0, client.jobs().list(query).getTotalCount());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-all\",\"data\":[],\"total\":0}"));
+      assertEquals(0, client.jobs().list().getTotalCount());
+      assertEquals("/tasks", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait-default", "SUCCEEDED"));
+      assertTrue(client.jobs().wait("task-wait-default").isSucceeded());
+      assertEquals("/tasks/task-wait-default", server.takeRequest().getPath());
+    }
+  }
+
+  @Test
+  void asyncTopLevelJobsConvenienceOverloadsDelegateQueries() throws Exception {
+    try (DashScopeAsyncClient client =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(jobJson("task-fetch-default", "SUCCEEDED"));
+      Job fetched =
+          client.jobs().fetch("task-fetch-default").get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals("task-fetch-default", fetched.getTaskId());
+      assertEquals("/tasks/task-fetch-default", server.takeRequest().getPath());
+
+      Map<String, String> query = new HashMap<>();
+      query.put("page_no", "1");
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-query\",\"data\":[],\"total\":0}"));
+      Page<Job> queried = client.jobs().list(query).get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals(0, queried.getTotalCount());
+      assertEquals("/tasks?page_no=1", server.takeRequest().getPath());
+
+      server.enqueue(
+          new MockResponse()
+              .setHeader("Content-Type", "application/json")
+              .setBody("{\"request_id\":\"req-list-all\",\"data\":[],\"total\":0}"));
+      Page<Job> all = client.jobs().list().get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertEquals(0, all.getTotalCount());
+      assertEquals("/tasks", server.takeRequest().getPath());
+
+      server.enqueue(jobJson("task-wait-default", "SUCCEEDED"));
+      Job waited =
+          client.jobs().wait("task-wait-default").get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertTrue(waited.isSucceeded());
+      assertEquals("/tasks/task-wait-default", server.takeRequest().getPath());
+    }
+  }
+
+  @Test
+  void lenientAudioWaitReturnsOriginalErrorWithoutAnotherPoll() throws Exception {
+    try (HttpTransport laxTransport =
+        new HttpTransport(
+            ConfigResolver.resolve(
+                ClientOptions.builder()
+                    .apiKey("test-key")
+                    .baseUrl(server.url("/").toString())
+                    .maxRetries(0)
+                    .raiseOnError(false)
+                    .build()))) {
+      server.enqueue(taskNotFound());
+      Job syncResult =
+          new JobsService(laxTransport, "audio")
+              .wait("missing", Duration.ofSeconds(2), RequestOptions.NONE);
+      assertTrue(syncResult.isError());
+      assertEquals(404, syncResult.getStatusCode());
+      assertEquals("TaskNotFound", syncResult.getCode());
+      assertEquals(1, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void asyncNonAudioWaitContinuesAfterQueryErrorWhenRaiseOnErrorFalse() throws Exception {
+    try (DashScopeAsyncClient async = asyncClient().raiseOnError(false).build()) {
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(400)
+              .setHeader("Content-Type", "application/json")
+              .setBody(
+                  "{\"code\":\"InvalidParameter\",\"message\":\"task is unavailable\","
+                      + "\"request_id\":\"async-query-error\"}"));
+      server.enqueue(jobJson("async-recovered", "SUCCEEDED"));
+      Job job =
+          async
+              .jobs()
+              .wait("async-recovered", Duration.ofSeconds(4), RequestOptions.NONE)
+              .get(5, TimeUnit.SECONDS);
+      assertTrue(job.isSucceeded());
+      assertFalse(job.isError());
+      assertEquals(2, server.getRequestCount());
+      assertNextTaskRequest("async-recovered");
+      assertNextTaskRequest("async-recovered");
+    }
+  }
+
+  @Test
+  void asyncWaitReleasesOnlyWorkerBetweenPolls() throws Exception {
+    ExecutorService worker = Executors.newSingleThreadExecutor();
+    try (DashScopeAsyncClient client = asyncClient().executor(worker).build()) {
+      server.enqueue(jobJson("task-running", "RUNNING"));
+      server.enqueue(jobJson("task-other", "SUCCEEDED"));
+      server.enqueue(jobJson("task-running", "SUCCEEDED"));
+      CompletableFuture<Job> wait =
+          client.jobs().wait("task-running", Duration.ofSeconds(5), RequestOptions.NONE);
+      assertNextTaskRequest("task-running");
+
+      Job other = client.jobs().fetch("task-other").get(5, TimeUnit.SECONDS);
+      assertEquals("task-other", other.getTaskId());
+      assertNextTaskRequest("task-other");
+      assertTrue(wait.get(5, TimeUnit.SECONDS).isSucceeded());
+      assertNextTaskRequest("task-running");
+    } finally {
+      worker.shutdownNow();
+    }
+  }
+
+  @Test
+  void cancelledAsyncWaitDoesNotPollAgain() throws Exception {
+    ExecutorService worker = Executors.newSingleThreadExecutor();
+    try (DashScopeAsyncClient client = asyncClient().executor(worker).build()) {
+      server.enqueue(jobJson("task-running", "RUNNING"));
+      server.enqueue(jobJson("task-other", "SUCCEEDED"));
+      CompletableFuture<Job> wait =
+          client.jobs().wait("task-running", Duration.ofSeconds(5), RequestOptions.NONE);
+      assertNextTaskRequest("task-running");
+
+      assertTrue(wait.cancel(true));
+      assertEquals(
+          "task-other", client.jobs().fetch("task-other").get(5, TimeUnit.SECONDS).getTaskId());
+      assertNextTaskRequest("task-other");
+      assertNull(server.takeRequest(1250, TimeUnit.MILLISECONDS));
+    } finally {
+      worker.shutdownNow();
+    }
+  }
+
+  @Test
+  void closingAsyncClientSettlesPendingWait() throws Exception {
+    try (DashScopeAsyncClient client = asyncClient().build()) {
+      server.enqueue(jobJson("task-running", "RUNNING"));
+      CompletableFuture<Job> wait = client.jobs().wait("task-running");
+      assertNextTaskRequest("task-running");
+
+      client.close();
+      ExecutionException error =
+          assertThrows(ExecutionException.class, () -> wait.get(5, TimeUnit.SECONDS));
+      assertTrue(error.getCause() instanceof IllegalStateException);
+      assertNull(server.takeRequest(1250, TimeUnit.MILLISECONDS));
+    }
+  }
+
+  private DashScopeAsyncClient.Builder asyncClient() {
+    return DashScopeAsyncClient.builder()
+        .apiKey("test-key")
+        .baseUrl(server.url("/").toString())
+        .maxRetries(0);
+  }
+
+  private void assertNextTaskRequest(String taskId) throws InterruptedException {
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertNotNull(request);
+    assertEquals("GET", request.getMethod());
+    assertEquals("/tasks/" + taskId, request.getPath());
+  }
+
+  private static MockResponse taskNotFound() {
+    return new MockResponse()
+        .setResponseCode(404)
+        .setHeader("Content-Type", "application/json")
+        .setBody("{\"code\":\"TaskNotFound\",\"message\":\"Missing task\"}");
+  }
+
+  private static void assertReadOnly(Object facade) {
+    for (java.lang.reflect.Method method : facade.getClass().getMethods()) {
+      assertFalse("create".equals(method.getName()), "top-level jobs must not expose create");
+      assertFalse("cancel".equals(method.getName()), "top-level jobs must not expose cancel");
+    }
   }
 
   @Test

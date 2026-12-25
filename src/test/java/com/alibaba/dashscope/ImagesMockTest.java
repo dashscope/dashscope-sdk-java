@@ -14,8 +14,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
@@ -27,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
-/** MockWebServer tests for {@code images()} (Python v2 images.py parity). */
+/** MockWebServer tests for {@code images()}. */
 @ClearEnvironmentVariable(key = "DASHSCOPE_WORKSPACE")
 @ClearEnvironmentVariable(key = "DASHSCOPE_BASE_URL")
 @ClearEnvironmentVariable(key = "DASHSCOPE_HTTP_BASE_URL")
@@ -269,5 +272,213 @@ class ImagesMockTest {
     JsonNode body = bodyOf(server.takeRequest(5, TimeUnit.SECONDS));
     assertEquals(0.6, body.get("input").get("ref_strength").asDouble());
     assertEquals("stylization_all", body.get("input").get("function").asText());
+  }
+
+  @Test
+  void qwenImageSyncKeepsReferenceImagesAndTypedKnobs() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":"
+                + "[{\"image\":\"https://img/q1.png\"}]}}],\"rewrite_status\":\"success\"},"
+                + "\"usage\":{\"image_count\":1},\"request_id\":\"rq1\"}"));
+    // RED safety: pre-fix code submits + polls; keep a second canned response so the test
+    // fails on assertions instead of hanging.
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"task_id\":\"t-red\",\"task_status\":\"SUCCEEDED\","
+                + "\"results\":[{\"url\":\"https://img/red.png\"}]},\"request_id\":\"rq1b\"}"));
+
+    Job job =
+        client
+            .images()
+            .generate(
+                ImageGenerateParams.builder()
+                    .model("qwen-image-3.0-pro")
+                    .prompt("把背景换成雪山")
+                    .imageUrls(Arrays.asList("https://ref/a.png", "https://ref/b.png"))
+                    .negativePrompt("低质量")
+                    .responseFormat("url")
+                    .promptExtendMode("direct")
+                    .enableThinking(true)
+                    .n(1)
+                    .size("1328x1328")
+                    .build());
+
+    assertTrue(job.isSucceeded());
+    assertEquals(Collections.singletonList("https://img/q1.png"), job.getImageUrls());
+
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/services/aigc/multimodal-generation/generation", request.getPath());
+    assertNull(request.getHeader("X-DashScope-Async"));
+    JsonNode body = bodyOf(request);
+    JsonNode content = body.get("input").get("messages").get(0).get("content");
+    assertEquals("把背景换成雪山", content.get(0).get("text").asText());
+    assertEquals("https://ref/a.png", content.get(1).get("image").asText());
+    assertEquals("https://ref/b.png", content.get(2).get("image").asText());
+    JsonNode parameters = body.get("parameters");
+    assertEquals("url", parameters.get("response_format").asText());
+    assertEquals("direct", parameters.get("prompt_extend_mode").asText());
+    assertTrue(parameters.get("enable_thinking").asBoolean());
+    assertEquals("低质量", parameters.get("negative_prompt").asText());
+    assertEquals("1328*1328", parameters.get("size").asText());
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @Test
+  void qwenImageAsyncCreateRoutesToTaskEndpoint() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"task_id\":\"task-qimg\",\"task_status\":\"PENDING\"},"
+                + "\"request_id\":\"rq2\"}"));
+    Job job =
+        client
+            .images()
+            .jobs()
+            .create(
+                ImageGenerateParams.builder().model("qwen-image-2.1-turbo").prompt("p").build());
+    assertEquals("task-qimg", job.getTaskId());
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/services/aigc/image-generation/generation", request.getPath());
+    assertEquals("enable", request.getHeader("X-DashScope-Async"));
+    assertEquals("qwen-image-2.1-turbo", bodyOf(request).get("model").asText());
+  }
+
+  @Test
+  void viduGenerateSubmitsThenWaits() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"task_id\":\"task-vidu\",\"task_status\":\"PENDING\"},"
+                + "\"request_id\":\"rv1\"}"));
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"task_id\":\"task-vidu\",\"task_status\":\"SUCCEEDED\","
+                + "\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\","
+                + "\"content\":[{\"image\":\"https://img/v1.png\",\"type\":\"image\"}]}}]},"
+                + "\"usage\":{\"image_count\":1,\"size\":\"1024*1024\",\"SR\":\"1K\"},"
+                + "\"request_id\":\"rv2\"}"));
+
+    Job job =
+        client
+            .images()
+            .generate(
+                ImageGenerateParams.builder()
+                    .model("vidu/viduq2-pro_reference2image")
+                    .prompt("参考图风格生成一张海报")
+                    .imageUrls(Collections.singletonList("https://ref/v.png"))
+                    .build());
+
+    assertTrue(job.isSucceeded());
+    assertEquals(Collections.singletonList("https://img/v1.png"), job.getImageUrls());
+
+    RecordedRequest submit = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/services/aigc/image-generation/generation", submit.getPath());
+    assertEquals("enable", submit.getHeader("X-DashScope-Async"));
+    JsonNode content = bodyOf(submit).get("input").get("messages").get(0).get("content");
+    assertEquals("参考图风格生成一张海报", content.get(0).get("text").asText());
+    assertEquals("https://ref/v.png", content.get(1).get("image").asText());
+
+    RecordedRequest poll = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/tasks/task-vidu", poll.getPath());
+    assertEquals("GET", poll.getMethod());
+  }
+
+  @Test
+  void viduJobsCreateWritesAllReferencesAndPassthroughKnobs() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"task_id\":\"task-vidu2\",\"task_status\":\"PENDING\"},"
+                + "\"request_id\":\"rv3\"}"));
+    List<String> refs = new ArrayList<>();
+    for (int i = 0; i < 14; i++) {
+      refs.add("https://ref/" + i + ".png");
+    }
+    Map<String, Object> knobs = new HashMap<>();
+    knobs.put("resolution", "2K");
+    knobs.put("aspect_ratio", "16:9");
+    client
+        .images()
+        .jobs()
+        .create(
+            ImageGenerateParams.builder()
+                .model("vidu/viduq3.1-fast_reference2image")
+                .prompt("p")
+                .imageUrls(refs)
+                .parameters(knobs)
+                .build());
+    RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+    assertEquals("/services/aigc/image-generation/generation", request.getPath());
+    JsonNode body = bodyOf(request);
+    JsonNode content = body.get("input").get("messages").get(0).get("content");
+    // 1 text part + 14 image parts, nothing dropped.
+    assertEquals(15, content.size());
+    assertEquals("https://ref/13.png", content.get(14).get("image").asText());
+    assertEquals("2K", body.get("parameters").get("resolution").asText());
+    assertEquals("16:9", body.get("parameters").get("aspect_ratio").asText());
+  }
+
+  @Test
+  void asyncQwenImageAnswersSynchronously() throws Exception {
+    try (DashScopeAsyncClient async =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(
+          okJson(
+              "{\"output\":{\"choices\":[{\"message\":{\"content\":"
+                  + "[{\"image\":\"https://img/aq.png\"}]}}]},\"request_id\":\"ra0\"}"));
+      // RED safety: pre-fix code submits + polls.
+      server.enqueue(
+          okJson(
+              "{\"output\":{\"task_id\":\"t-red2\",\"task_status\":\"SUCCEEDED\","
+                  + "\"results\":[{\"url\":\"https://img/red2.png\"}]},\"request_id\":\"ra0b\"}"));
+      Job job =
+          async
+              .images()
+              .generate(ImageGenerateParams.builder().model("qwen-image-3.0").prompt("p").build())
+              .get(10, TimeUnit.SECONDS);
+      assertTrue(job.isSucceeded());
+      assertEquals("https://img/aq.png", job.getImageUrls().get(0));
+      RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+      assertEquals("/services/aigc/multimodal-generation/generation", request.getPath());
+      assertNull(request.getHeader("X-DashScope-Async"));
+      assertEquals(1, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void asyncViduGenerateSubmitsThenWaits() throws Exception {
+    try (DashScopeAsyncClient async =
+        DashScopeAsyncClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .build()) {
+      server.enqueue(
+          okJson(
+              "{\"output\":{\"task_id\":\"task-avidu\",\"task_status\":\"PENDING\"},"
+                  + "\"request_id\":\"ra1\"}"));
+      server.enqueue(
+          okJson(
+              "{\"output\":{\"task_id\":\"task-avidu\",\"task_status\":\"SUCCEEDED\","
+                  + "\"choices\":[{\"message\":{\"content\":"
+                  + "[{\"image\":\"https://img/av.png\"}]}}]},\"request_id\":\"ra2\"}"));
+      Job job =
+          async
+              .images()
+              .generate(
+                  ImageGenerateParams.builder()
+                      .model("vidu/vidu-image-lite_reference2image")
+                      .prompt("p")
+                      .build())
+              .get(10, TimeUnit.SECONDS);
+      assertTrue(job.isSucceeded());
+      assertEquals("https://img/av.png", job.getImageUrls().get(0));
+      assertEquals(
+          "/services/aigc/image-generation/generation",
+          server.takeRequest(5, TimeUnit.SECONDS).getPath());
+      assertEquals("/tasks/task-avidu", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+    }
   }
 }

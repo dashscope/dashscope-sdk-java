@@ -15,6 +15,7 @@ DashScope Java SDK 是阿里云百炼的类型化、资源式客户端。主要 
 | 图像与视频生成 | `client.images()`、`client.videos()` | [图像与视频](guides/images-videos.md) |
 | 语音与会议 | `client.audio()`、`client.tingwu()` | [语音](guides/audio.md) |
 | 文件、模型与微调 | `client.files()`、`client.models()`、`client.fineTunes()`、`client.deployments()` | [文件与微调](guides/files-finetunes.md) |
+| 批量推理与 Batch Chat | `client.batches()`、`client.batchChat()` | [Batches 与 Batch Chat](guides/batches.md) |
 | 托管智能体与 Workflow | `client.agentStudio()` | [AgentStudio](guides/agentstudio.md) |
 | Token 计数 | `client.tokenization()` | [分词器](guides/tokenization.md) |
 | 应用与决策 | `client.apps()`、`client.decision()` | [客户端资源](reference/resources.md) |

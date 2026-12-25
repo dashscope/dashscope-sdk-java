@@ -5,6 +5,7 @@ import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.errors.ApiTimeoutException;
 import com.alibaba.dashscope.errors.Errors;
 import com.alibaba.dashscope.errors.SdkErrorCode;
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -28,8 +29,8 @@ public final class JobsService {
   /** Upper bound on the total wait budget (design §3). */
   public static final Duration DEFAULT_WAIT_TIMEOUT = Duration.ofHours(24);
 
-  private static final long INITIAL_POLL_MS = 1000;
-  private static final long MAX_POLL_MS = 8000;
+  static final long INITIAL_POLL_MS = 1000;
+  static final long MAX_POLL_MS = 8000;
 
   private final HttpTransport transport;
   private final String module;
@@ -56,34 +57,30 @@ public final class JobsService {
   }
 
   public Job fetch(String taskId, RequestOptions options) {
-    return toJob(transport.executeGet(TASKS_PATH + "/" + taskId, null, module, options));
+    String id = ResourceIds.encodePathId(taskId, "task_id");
+    return toJob(
+        transport.executeGet(TASKS_PATH + "/" + id, (Map<String, String>) null, module, options));
   }
 
   /**
-   * Blocks until a terminal state; equivalent to repeatedly {@code jobs().fetch} with a 1s→8s
-   * backoff (default budget 24h).
+   * Blocks until a terminal state; audio jobs also return on an error result. Equivalent to
+   * repeatedly {@code jobs().fetch} with a 1s→8s backoff (default budget 24h).
    */
   public Job wait(String taskId, RequestOptions options) {
     return wait(taskId, DEFAULT_WAIT_TIMEOUT, options);
   }
 
   public Job wait(String taskId, Duration waitTimeout, RequestOptions options) {
-    Duration budget = waitTimeout == null ? DEFAULT_WAIT_TIMEOUT : waitTimeout;
-    long timeoutNanos = budget.toNanos();
+    long timeoutNanos = waitBudgetNanos(waitTimeout);
     long start = System.nanoTime();
     long pollMs = INITIAL_POLL_MS;
     while (true) {
-      long elapsedNanos = System.nanoTime() - start;
-      long remainingNanos = timeoutNanos - elapsedNanos;
-      if (remainingNanos <= 0) {
-        throw waitTimeout(taskId, elapsedNanos);
-      }
       Job job = poll(taskId, options, timeoutNanos, start);
-      if (job.isFinished() || ("audio".equals(module) && job.isError())) {
+      if (isWaitTerminal(job)) {
         return job;
       }
-      elapsedNanos = System.nanoTime() - start;
-      remainingNanos = timeoutNanos - elapsedNanos;
+      long elapsedNanos = System.nanoTime() - start;
+      long remainingNanos = timeoutNanos - elapsedNanos;
       if (remainingNanos <= 0) {
         throw waitTimeout(taskId, elapsedNanos);
       }
@@ -99,13 +96,29 @@ public final class JobsService {
     }
   }
 
+  static long waitBudgetNanos(Duration timeout) {
+    return (timeout == null ? DEFAULT_WAIT_TIMEOUT : timeout).toNanos();
+  }
+
+  /**
+   * Terminal for wait purposes: a finished task, or an error result on the audio module. Other
+   * modules treat query errors as transient and keep polling. Shared with the async wait loop.
+   */
+  boolean isWaitTerminal(Job job) {
+    return job.isFinished() || ("audio".equals(module) && job.isError());
+  }
+
   /**
    * A single poll bounded by the remaining budget. A poll that times out after the budget is
    * exhausted is reported as a wait timeout carrying the task id (the transport-level message has
    * no task context); a caller-configured shorter per-call timeout propagates unchanged.
    */
-  private Job poll(String taskId, RequestOptions options, long timeoutNanos, long start) {
-    long remainingNanos = timeoutNanos - (System.nanoTime() - start);
+  Job poll(String taskId, RequestOptions options, long timeoutNanos, long start) {
+    long elapsed = System.nanoTime() - start;
+    if (timeoutNanos <= elapsed) {
+      throw waitTimeout(taskId, elapsed);
+    }
+    long remainingNanos = timeoutNanos - elapsed;
     RequestOptions bounded = boundedOptions(options, remainingNanos);
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
     Duration configured =
@@ -130,7 +143,7 @@ public final class JobsService {
     return opts.toBuilder().timeout(bounded).build();
   }
 
-  private static RuntimeException waitTimeout(String taskId, long elapsedNanos) {
+  static RuntimeException waitTimeout(String taskId, long elapsedNanos) {
     return waitTimeout(taskId, elapsedNanos, null);
   }
 
@@ -146,7 +159,8 @@ public final class JobsService {
   }
 
   public Job cancel(String taskId, RequestOptions options) {
-    return toJob(transport.execute(TASKS_PATH + "/" + taskId + "/cancel", null, module, options));
+    String id = ResourceIds.encodePathId(taskId, "task_id");
+    return toJob(transport.execute(TASKS_PATH + "/" + id + "/cancel", null, module, options));
   }
 
   /** List jobs; query keys follow the wire names (page_no/page_size/model_name/status/...). */

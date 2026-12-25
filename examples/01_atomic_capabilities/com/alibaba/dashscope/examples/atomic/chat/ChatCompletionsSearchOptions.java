@@ -25,8 +25,7 @@ public final class ChatCompletionsSearchOptions {
   public static void main(String[] args) throws Exception {
     String model = System.getenv().getOrDefault("DASHSCOPE_MODEL", "qwen-plus");
     List<Message> messages =
-        Arrays.asList(
-            Message.system("You are a helpful assistant."), Message.user("今天杭州的天气怎么样？"));
+        Arrays.asList(Message.system("You are a helpful assistant."), Message.user("今天杭州的天气怎么样？"));
 
     Map<String, Object> searchOptions = new HashMap<>();
     searchOptions.put("enable_source", true); // required for prepend_search_result

@@ -14,15 +14,33 @@ import io.reactivex.Flowable;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
 
 /** Async variant of {@link FineTunesService}; {@code streamEvents} surfaces as a Publisher. */
 public final class FineTunesAsyncService {
   private final FineTunesService sync;
   private final Executor executor;
+  private final CompressAsyncService compress;
 
   public FineTunesAsyncService(FineTunesService sync, Executor executor) {
+    this(sync, executor, null);
+  }
+
+  public FineTunesAsyncService(
+      FineTunesService sync, Executor executor, ScheduledExecutorService scheduler) {
     this.sync = sync;
     this.executor = executor;
+    this.compress = new CompressAsyncService(sync.compress(), executor, scheduler);
+  }
+
+  /** Model compression (quantization) jobs nested under fine-tunes (Milestone D). */
+  public CompressAsyncService compress() {
+    return compress;
+  }
+
+  /** Fails in-flight compress wait futures; invoked by the client's close(). */
+  public void close() {
+    compress.close();
   }
 
   public CompletableFuture<FineTune> create(FineTuneCreateParams params) {

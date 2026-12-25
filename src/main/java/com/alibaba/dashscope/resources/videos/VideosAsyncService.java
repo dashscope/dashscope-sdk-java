@@ -4,6 +4,7 @@ package com.alibaba.dashscope.resources.videos;
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.resources.AsyncFutures;
 import com.alibaba.dashscope.resources.jobs.Job;
+import com.alibaba.dashscope.types.videos.FaceDetectResult;
 import com.alibaba.dashscope.types.videos.VideoGenerateParams;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -30,5 +31,13 @@ public final class VideosAsyncService {
 
   public CompletableFuture<Job> generate(VideoGenerateParams params, RequestOptions options) {
     return AsyncFutures.supplyAsync(() -> sync.generate(params, options), executor);
+  }
+
+  public CompletableFuture<FaceDetectResult> faceDetect(String imageUrl) {
+    return faceDetect(imageUrl, RequestOptions.NONE);
+  }
+
+  public CompletableFuture<FaceDetectResult> faceDetect(String imageUrl, RequestOptions options) {
+    return AsyncFutures.supplyAsync(() -> sync.faceDetect(imageUrl, options), executor);
   }
 }

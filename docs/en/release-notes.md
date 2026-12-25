@@ -6,6 +6,83 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
 
 {{ release_notes }}
 
+## Unreleased
+
+- HappyOyster world-model Open API (`client.happyoyster().adventure()/directing()/acting()`): all
+  41 endpoints across the three experience modes on workspace-scoped maas roots
+  (`/api/v2/apps/happyoyster-1.0-<mode>/openapi/v1`), numeric `{code,message,data}` envelope
+  mapping, full async twins and non-blocking `waitForWorldReady`; Directing adds
+  pause/resume/rewind/instruct/update-script, Acting adds pause/resume/instruct.
+- OpenAI-compatible chat (`client.openai().chat().completions()`): `create` / `createStreaming`
+  (SSE) on `/compatible-mode/v1/chat/completions` with a flat request body; reuses the native chat
+  types; typed text/image/audio/video input is available through `Message` parts factories and
+  `ContentPart`; the native-only `incrementalOutput` knob is ignored on this route.
+- OpenAI-compatible embeddings and images (`client.openai().embeddings()` / `.images()`): typed
+  `OpenAiEmbeddingCreateParams` (flat `input`, `dimensions`) and `OpenAiImageGenerateParams`
+  (qwen-image series, sync-only, size letter-`x`, family-aware reference-image limits); new
+  `types.openai` response types.
+- `openai()` namespace on both clients: `files()` delegates to the existing compatible-mode
+  `BatchFilesService`; full async twins (`CompletableFuture` + `Flowable` streaming).
+- `oss()` namespace on both clients: public two-step OSS upload (`certificate` / `upload` /
+  `uploadWithCertificate`, `Path` or `String` file) returning `oss://` references consumable by
+  multimodal/video/image parameters; delegates to the existing internal uploader.
+- image2video routing: `wan2.2-animate-*` / `wan2.2-s2v` / `videoretalk` now submit to the
+  image2video task endpoint with per-family typed inputs (`videoUrl` / `audioUrl` /
+  `refImageUrl` / `mode`); `Job.getVideoUrl()` also reads the nested `output.results.video_url`
+  object shape.
+- Synchronous digital-human image check: `client.videos().faceDetect(imageUrl)` →
+  `FaceDetectResult` (`checkPass` / `humanoid`), async twin included.
+- image2image routing: `qwen-mt-image*` / `wan2.5-i2i*` / `wanx2.1-imageedit` /
+  `image-erase-completion` with per-family typed inputs; `qwen-mt-image-2.0` answers
+  synchronously in `generate()`; `Job.getImageUrls()` also reads top-level scalar URL shapes.
+- Image routing fixes: `qwen-image-*` and `vidu/*` models now ride the multimodal messages
+  protocol (sync + async for qwen-image; async-only submit-and-wait for Vidu); reference images
+  are no longer silently dropped. New typed knobs `responseFormat` / `promptExtendMode` /
+  `enableThinking` on `ImageGenerateParams`.
+- Video routing fix: `happyhorse-1.1-i2v` / `happyhorse-1.0-i2v` with `imageUrl(...)` now send
+  `input.media=[{type:first_frame,...}]` instead of the legacy `input.img_url`.
+- Model compression (`client.fineTunes().compress()`): quantization template catalog `templates()`
+  + compression `jobs()` (create/get/list/cancel/delete/logs/wait); create defaults to zero retries
+  (no idempotency key), offset pagination with cross-page traversal, async twins (scheduler-driven
+  wait).
+- Responses API (`client.responses()`): create/get/delete, `inputItems().list` cursor pagination,
+  SSE streaming (`ResponsesStream`: text/reasoning deltas, terminal full response), typed tool
+  builders, session-cache header, async twin.
+- Conversations API (`client.conversations()`): CRUD + items sub-resource, metadata validation,
+  cursor pagination, async twin.
+- Anthropic Messages API (`client.messages()`): create + SSE with client-side aggregation
+  (`MessagesStream`/`MessageBuilder`), web-search billing-header injection, `anthropic-version`
+  header, async twin.
+- **Behavior change**: `models().list(pageNo, pageSize, provider, options)` now filters
+  **server-side** (previously client-side on the current page only). `totalCount` reflects the
+  filtered set; matches on other pages are no longer hidden.
+- Models: server-side filter params (`ModelsListParams`), rich metadata (prices as strings,
+  context windows, modalities), page traversal, `iter`/`listAll`/`isAvailable`, injected
+  `servedRegion`/`workspace`/`serviceSite`, read-only `limits()`/`permissions()`, 60 s catalog
+  cache with `refresh`.
+- Config: region whitelist replaced by a safe DNS-label policy (unknown regions pass with a
+  workspace; explicit `baseUrl` bypasses the endpoint mapping).
+- `RegionRouter`/`AsyncRegionRouter`: explicit opt-in cross-region model discovery (no routing,
+  no fallback).
+- Deployments: id trim validation + exactly-once percent-encoding in paths; PTU throughput
+  reservation requests are rejected before send (deferred feature).
+- `HttpTransport.executeGetWithQueryParams` accepts ordered query parameters with repeated keys.
+  Existing `executeGet` calls with a map or `null` continue to compile unchanged.
+- **Behavior change**: caller-supplied query maps with null values (e.g. `jobs().list(map, …)`)
+  now skip those entries; previously the wire carried a bare `key` without `=`.
+- Batches: OpenAI-compatible batch inference via `client.batches()` — compatible-mode file
+  sub-resource (`files().upload/content/list/get/delete`), batch jobs
+  (`create/get/list/cancel/wait`), local `validateInput`, and `downloadOutput`/`downloadError`
+  result downloads. Cursor pagination (`CursorPage`/`AsyncCursorPage`), lowercase statuses,
+  zero-retry create defaults. See [Batches and Batch Chat](guides/batches.md).
+- Batch Chat: `client.batchChat().completions().create(...)` — queued synchronous discounted
+  inference on the dedicated batch gateway; OpenAI flat body, non-streaming, 3600 s default
+  timeout (custom 60..3600 s), zero retries by default.
+- Async twins: `DashScopeAsyncClient.batches()/batchChat()`; async `wait` re-polls through a
+  daemon scheduler without occupying worker threads.
+- **Behavior change**: `HttpTransport` GET/DELETE/form paths accept absolute URLs, which now
+  bypass the resolved base URL (used by compatible-mode endpoints); relative paths are unchanged.
+
 ## 3.0 highlights
 
 The first 3.0 release rebuilds the SDK around a typed, resource-style client. Legacy calls remain available through frozen facades moved under `com.alibaba.dashscope.legacy_2x`. AgentStudio and `shared` are outside that frozen layer.

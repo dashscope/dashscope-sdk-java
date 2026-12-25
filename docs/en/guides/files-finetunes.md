@@ -63,6 +63,50 @@ FineTune job = client.fineTunes().get(page.getJobs().get(0).getJobId());
 // client.fineTunes().delete(created.getJobId());
 ```
 
+## Model compression
+
+`client.fineTunes().compress()` exposes the model-compression (quantization) job plane:
+`templates()` browses the quantization template catalog, `jobs()` manages compression jobs
+(create/get/list/cancel/delete/logs/wait); the async client offers the same surface.
+Server-side constraints (the server decides; the SDK does not pre-validate locally):
+quantization only, Beijing region only; the base model must be a full-parameter fine-tune
+(LoRA / already-quantized models are rejected).
+
+```java
+// 1. Browse the template catalog (unpaged; optional model/lang filters)
+CompressTemplateList catalog = client.fineTunes().compress().templates().list();
+for (CompressTemplate t : catalog.getTemplates()) {
+  System.out.println(t.getTemplateId() + " " + t.getDescription());
+}
+
+// 2. Create a compression job (create does not retry by default: no idempotency key online,
+//    so a retry could bill duplicate jobs)
+CompressJob job = client.fineTunes().compress().jobs().create(
+    CompressJobCreateParams.builder()
+        .model("your-finetuned-model")
+        .templateId("template-id")
+        .outputModelSuffix("int8")          // optional, [a-z0-9]{1,8}
+        .build());
+
+// 3. Poll to a terminal state (1s start ×2 backoff capped at 8s, 24h default budget)
+CompressJob done = client.fineTunes().compress().jobs()
+    .wait(job, Duration.ofHours(24), RequestOptions.NONE);
+
+// 4. Hand the output model to deployments
+System.out.println(done.getQuantizedOutput());
+```
+
+Key points:
+
+- `jobs().list(CompressJobListParams)` uses offset pagination (`pageNo`/`pageSize` plus
+  status/model and other filters) and supports `iterPages()` for cross-page traversal;
+  `logs(jobId)` sends the online parameters `offset`/`line` and returns the raw job id.
+- `wait` terminal semantics: SUCCEEDED returns the job; FAILED throws by business code
+  (message falls back from the envelope message → `job.getError().getMessage()` → a default
+  text); CANCELED throws `DashScopeException`. With `raiseOnError(false)` the error envelope
+  is returned instead. Async `wait` re-polls through scheduler delays — no pool thread sleeps.
+- Job ids are percent-encoded exactly once in the path; `wait` accepts a job object or a raw id.
+
 ## Deployments
 
 Deploy a fine-tuned model to dedicated capacity. **Capacity is billed until the deployment is

@@ -678,6 +678,72 @@ class ChatCompletionsMockTest {
   }
 
   @Test
+  void streamingOutputMessageShapeMapsToDelta() throws Exception {
+    // qwen-deep-research answers with output.message (choices/text null); every frame must
+    // still surface a canonical choice instead of silently dropping the answer text.
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody(
+                "data: {\"output\":{\"choices\":null,\"text\":null,\"message\":{"
+                    + "\"phase\":\"Researching\",\"role\":\"assistant\",\"content\":\"研究进展\","
+                    + "\"status\":\"typing\",\"extra\":{\"research_id\":\"r1\"}}},"
+                    + "\"request_id\":\"dr-1\"}\n\n"
+                    + "data: {\"output\":{\"choices\":null,\"text\":null,"
+                    + "\"finish_reason\":\"stop\",\"message\":{\"phase\":\"answer\","
+                    + "\"role\":\"assistant\",\"content\":\"最终结论\",\"status\":\"finished\","
+                    + "\"extra\":{\"research_id\":\"r1\"}}},\"request_id\":\"dr-1\"}\n\n"));
+
+    List<ChatCompletionChunk> chunks = new ArrayList<>();
+    try (ResponseStream<ChatCompletionChunk> stream =
+        client.chat().completions().createStreaming(params())) {
+      for (ChatCompletionChunk chunk : stream) {
+        chunks.add(chunk);
+      }
+    }
+
+    assertEquals(2, chunks.size());
+    assertNotNull(chunks.get(0).getChoices());
+    assertNotNull(chunks.get(0).delta());
+    assertEquals("研究进展", chunks.get(0).delta().getContent());
+    assertEquals("assistant", chunks.get(0).delta().getRole());
+    assertEquals(0, chunks.get(0).getChoices().get(0).getIndex());
+    assertEquals("最终结论", chunks.get(1).delta().getContent());
+    assertEquals("stop", chunks.get(1).getChoices().get(0).getFinishReason());
+    // Deep-research metadata must survive on the delta, not be dropped as unknown fields.
+    JsonNode delta = MAPPER.valueToTree(chunks.get(0).delta());
+    assertEquals("Researching", delta.path("phase").asText());
+    assertEquals("typing", delta.path("status").asText());
+    assertEquals("r1", delta.path("extra").path("research_id").asText());
+    assertEquals("Researching", chunks.get(0).delta().getPhase());
+    assertEquals("typing", chunks.get(0).delta().getStatus());
+    assertEquals("r1", chunks.get(0).delta().getExtra().get("research_id"));
+    assertEquals("finished", chunks.get(1).delta().getStatus());
+  }
+
+  @Test
+  void createOutputMessageShapeMapsToMessage() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":null,\"text\":null,\"message\":{\"phase\":\"answer\","
+                + "\"role\":\"assistant\",\"content\":\"最终结论\",\"status\":\"finished\","
+                + "\"extra\":{\"research_id\":\"r1\"}}},\"request_id\":\"dr-2\"}"));
+
+    ChatCompletion result = client.chat().completions().create(params());
+
+    assertNotNull(result.getChoices());
+    assertEquals("最终结论", result.outputText());
+    JsonNode message = MAPPER.valueToTree(result.getChoices().get(0).getMessage());
+    assertEquals("answer", message.path("phase").asText());
+    assertEquals("finished", message.path("status").asText());
+    assertEquals("r1", message.path("extra").path("research_id").asText());
+    assertEquals("answer", result.getChoices().get(0).getMessage().getPhase());
+    assertEquals("finished", result.getChoices().get(0).getMessage().getStatus());
+    assertEquals("r1", result.getChoices().get(0).getMessage().getExtra().get("research_id"));
+  }
+
+  @Test
   void asyncStreamingChunksCarryStreamResponseHeaders() throws Exception {
     try (DashScopeAsyncClient async =
         DashScopeAsyncClient.builder()
