@@ -39,7 +39,7 @@ public final class TtsHttpSynthesize {
             client
                 .audio()
                 .tts()
-                .synthesizeResult(
+                .synthesize(
                     TtsSynthesizeParams.builder()
                         .model(MODEL)
                         .voice(VOICE)

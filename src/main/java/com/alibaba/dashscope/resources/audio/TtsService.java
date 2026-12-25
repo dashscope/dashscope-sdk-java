@@ -22,32 +22,18 @@ public final class TtsService {
     this.http = new TtsHttpService(transport);
   }
 
-  /** One-shot synthesis over HTTP SSE, preserving the 3.0.x byte-array API. */
-  public byte[] synthesize(TtsSynthesizeParams params) {
-    return http.synthesize(params);
-  }
-
-  public byte[] synthesize(TtsSynthesizeParams params, RequestOptions options) {
-    return http.synthesize(params, options);
-  }
-
-  /** Explicit HTTP service, retained for callers compiled against 3.0.x. */
-  public TtsHttpService http() {
-    return http;
-  }
-
   /**
    * One-shot synthesis over HTTP: {@link TtsSynthesisResult#getAudioData()} holds the
    * SSE-aggregated audio; when the service answers with a JSON body instead, the same result
    * carries {@link TtsSynthesisResult#getUrl()}. Held in memory as a whole; prefer stream for long
    * text.
    */
-  public TtsSynthesisResult synthesizeResult(TtsSynthesizeParams params) {
-    return http.synthesizeResult(params);
+  public TtsSynthesisResult synthesize(TtsSynthesizeParams params) {
+    return http.synthesize(params);
   }
 
-  public TtsSynthesisResult synthesizeResult(TtsSynthesizeParams params, RequestOptions options) {
-    return http.synthesizeResult(params, options);
+  public TtsSynthesisResult synthesize(TtsSynthesizeParams params, RequestOptions options) {
+    return http.synthesize(params, options);
   }
 
   /** Streaming synthesis over HTTP SSE. */
