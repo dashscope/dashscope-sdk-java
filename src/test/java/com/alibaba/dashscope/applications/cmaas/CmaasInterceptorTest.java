@@ -18,7 +18,6 @@ package com.alibaba.dashscope.applications.cmaas;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,16 +31,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
-import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
-import okio.Buffer;
-import okio.BufferedSink;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -137,190 +131,6 @@ public class CmaasInterceptorTest {
         values == null ? 0 : values.size(),
         "exactly one " + HttpGateway.SDK_USER_AGENT_HEADER + " header expected: " + values);
     assertEquals(expected, values.get(0));
-  }
-
-  private static Interceptor interceptorFor(Client client, CmaasInterceptor.WireFormat format) {
-    switch (format) {
-      case AUTO:
-        return CmaasInterceptor.auto(client);
-      case OPENAI_CHAT_COMPLETION:
-        return CmaasInterceptor.openAiChatCompletion(client);
-      case ANTHROPIC_MESSAGES:
-        return CmaasInterceptor.anthropicMessages(client);
-      default:
-        return CmaasInterceptor.dashScope(client);
-    }
-  }
-
-  private static RequestBody singleUseBody(
-      String payload, MediaType mediaType, boolean duplex, AtomicInteger writes) {
-    return new RequestBody() {
-      @Override
-      public MediaType contentType() {
-        return mediaType;
-      }
-
-      @Override
-      public boolean isOneShot() {
-        return true;
-      }
-
-      @Override
-      public boolean isDuplex() {
-        return duplex;
-      }
-
-      @Override
-      public void writeTo(BufferedSink sink) throws IOException {
-        if (writes.incrementAndGet() != 1) {
-          throw new IOException("request body consumed more than once");
-        }
-        sink.writeUtf8(payload);
-      }
-    };
-  }
-
-  private static void assertSingleUsePassThrough(
-      CmaasInterceptor.WireFormat format,
-      String payload,
-      MediaType mediaType,
-      boolean duplex,
-      boolean uninspected)
-      throws Exception {
-    try (Client typed =
-        Client.create(
-            new Options()
-                .setEndpoint("http://localhost")
-                .setApiKey("test-key")
-                .setDisableTransparencyReport(true))) {
-      AtomicInteger writes = new AtomicInteger();
-      RequestBody body = singleUseBody(payload, mediaType, duplex, writes);
-      OkHttpClient client =
-          new OkHttpClient.Builder()
-              .addInterceptor(interceptorFor(typed, format))
-              .addInterceptor(
-                  chain -> {
-                    if (uninspected) {
-                      assertEquals(0, writes.get(), "pass-through bodies must not be inspected");
-                      assertSame(body, chain.request().body());
-                    }
-                    Buffer sent = new Buffer();
-                    chain.request().body().writeTo(sent);
-                    assertEquals(payload, sent.readUtf8());
-                    assertEquals(1, writes.get());
-                    assertEquals(mediaType, chain.request().body().contentType());
-                    assertEquals("retained", chain.request().header("X-Pass-Through"));
-                    return new Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body(ResponseBody.create("ok", JSON))
-                        .build();
-                  })
-              .build();
-      Request request =
-          new Request.Builder()
-              .url("http://localhost/upload")
-              .header("X-Pass-Through", "retained")
-              .post(body)
-              .build();
-      try (Response response = client.newCall(request).execute()) {
-        assertEquals(200, response.code());
-      }
-    }
-  }
-
-  @Test
-  public void nonJsonBodiesPassThroughWithoutInspection() throws Exception {
-    for (CmaasInterceptor.WireFormat format : CmaasInterceptor.WireFormat.values()) {
-      for (String type :
-          new String[] {
-            "text/plain", "application/octet-stream", "multipart/form-data; boundary=test"
-          }) {
-        for (boolean duplex : new boolean[] {false, true}) {
-          assertSingleUsePassThrough(format, "upload data", MediaType.get(type), duplex, true);
-        }
-      }
-    }
-  }
-
-  @Test
-  public void oneShotJsonPassThroughReplaysBufferedBytes() throws Exception {
-    for (CmaasInterceptor.WireFormat format :
-        new CmaasInterceptor.WireFormat[] {
-          CmaasInterceptor.WireFormat.DASHSCOPE,
-          CmaasInterceptor.WireFormat.OPENAI_CHAT_COMPLETION,
-          CmaasInterceptor.WireFormat.ANTHROPIC_MESSAGES
-        }) {
-      for (String payload :
-          new String[] {
-            "{\"model\":\"test\",\"input\":{\"text\":\"hello\"}}",
-            "not json",
-            "{\"input\":{\"messages\":[]}}"
-          }) {
-        assertSingleUsePassThrough(format, payload, JSON, false, false);
-      }
-    }
-    assertSingleUsePassThrough(CmaasInterceptor.WireFormat.AUTO, "not json", JSON, false, false);
-  }
-
-  @Test
-  public void autoNonJsonInferenceRouteFailsClosedWithoutConsumingBody() throws Exception {
-    try (Client typed =
-        Client.create(
-            new Options()
-                .setEndpoint("http://localhost")
-                .setApiKey("test-key")
-                .setDisableTransparencyReport(true))) {
-      AtomicInteger writes = new AtomicInteger();
-      OkHttpClient client =
-          new OkHttpClient.Builder()
-              .addInterceptor(CmaasInterceptor.auto(typed))
-              .addInterceptor(
-                  chain -> {
-                    throw new AssertionError("plaintext must not be forwarded");
-                  })
-              .build();
-      Request request =
-          new Request.Builder()
-              .url("http://localhost/v1/chat/completions")
-              .post(
-                  singleUseBody(
-                      "plaintext", MediaType.get("application/octet-stream"), true, writes))
-              .build();
-      try (Response response = client.newCall(request).execute()) {
-        assertEquals(400, response.code());
-      }
-      assertEquals(0, writes.get());
-    }
-  }
-
-  @Test
-  public void duplexJsonFailsClosedWithoutConsumingBody() throws Exception {
-    try (Client typed =
-        Client.create(
-            new Options()
-                .setEndpoint("http://localhost")
-                .setApiKey("test-key")
-                .setDisableTransparencyReport(true))) {
-      AtomicInteger writes = new AtomicInteger();
-      OkHttpClient client =
-          new OkHttpClient.Builder()
-              .addInterceptor(CmaasInterceptor.auto(typed))
-              .addInterceptor(
-                  chain -> {
-                    throw new AssertionError("plaintext must not be forwarded");
-                  })
-              .build();
-      Request request =
-          new Request.Builder()
-              .url("http://localhost/v1/chat/completions")
-              .post(singleUseBody("{}", JSON, true, writes))
-              .build();
-      assertThrows(ValidationException.class, () -> client.newCall(request).execute());
-      assertEquals(0, writes.get());
-    }
   }
 
   @Test

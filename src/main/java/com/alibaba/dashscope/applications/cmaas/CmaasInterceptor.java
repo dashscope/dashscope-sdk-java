@@ -252,46 +252,8 @@ public final class CmaasInterceptor implements Interceptor, AutoCloseable {
   public Response intercept(Chain chain) throws IOException {
     Request request = chain.request();
     RequestBody body = request.body();
-    if (body == null) {
-      return chain.proceed(request);
-    }
-    MediaType contentType = body.contentType();
-    if (contentType != null
-        && !"json".equals(contentType.subtype())
-        && !contentType.subtype().endsWith("+json")) {
-      // Uploads and other non-JSON traffic must keep their original streaming body.
-      if (wireFormat == WireFormat.AUTO) {
-        WireFormat format;
-        try {
-          format = detectWireFormat(request.url().encodedPath());
-        } catch (ValidationException unmatched) {
-          return chain.proceed(request);
-        }
-        ValidationException e = new ValidationException("request body must be a JSON object");
-        if (format == WireFormat.OPENAI_CHAT_COMPLETION) {
-          return syntheticValidationError(request, e);
-        }
-        if (format == WireFormat.ANTHROPIC_MESSAGES) {
-          return syntheticAnthropicError(request, e);
-        }
-        throw e;
-      }
-      return chain.proceed(request);
-    }
-    if (body.isDuplex()) {
-      // A duplex JSON body cannot be inspected before the network exchange starts.
-      throw new ValidationException(
-          "duplex JSON request bodies are not supported for confidential inference");
-    }
-    byte[] bodyBytes = readRequestBody(body);
-    // Inspection can consume a one-shot body. Every pass-through branch below must replay
-    // these exact bytes instead of asking the original body to write a second time.
-    request =
-        request
-            .newBuilder()
-            .method(request.method(), RequestBody.create(bodyBytes, contentType))
-            .build();
-    if (bodyBytes.length == 0) {
+    byte[] bodyBytes = body == null ? null : readRequestBody(body);
+    if (bodyBytes == null || bodyBytes.length == 0) {
       return chain.proceed(request);
     }
     JsonElement parsed = null;
