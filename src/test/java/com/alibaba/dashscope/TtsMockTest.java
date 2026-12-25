@@ -203,7 +203,8 @@ class TtsMockTest {
         // Resolve the exact JVM descriptors used by callers compiled against 3.0.2.
         MethodType descriptor =
             withOptions
-                ? MethodType.methodType(byte[].class, TtsSynthesizeParams.class, RequestOptions.class)
+                ? MethodType.methodType(
+                    byte[].class, TtsSynthesizeParams.class, RequestOptions.class)
                 : MethodType.methodType(byte[].class, TtsSynthesizeParams.class);
         MethodHandle synthesize =
             MethodHandles.publicLookup().findVirtual(serviceType, "synthesize", descriptor);

@@ -21,8 +21,8 @@ import java.util.Map;
 /**
  * HTTP TTS (audio design §8): POST SSE, audio frames as base64 at {@code output.audio} (string or
  * {@code .data}) or {@code output.binary}; models that answer with a single JSON body expose the
- * audio URL on the {@code synthesizeResult} result. Path routed by model name; all speech knobs live
- * inside {@code input} (2.x parity).
+ * audio URL on the {@code synthesizeResult} result. Path routed by model name; all speech knobs
+ * live inside {@code input} (2.x parity).
  */
 public final class TtsHttpService {
   static final String MODULE = "audio";
@@ -134,8 +134,8 @@ public final class TtsHttpService {
       }
       throw Errors.fromCatalogEntry(
           PublicErrorCode.INTERNAL_ERROR,
-          "expected an audio SSE response but received application/json; use synthesizeResult() for the "
-              + "audio-URL form",
+          "expected an audio SSE response but received application/json; use synthesizeResult() for"
+              + " the audio-URL form",
           JsonSupport.requestId(body, headers),
           JsonSupport.toPlainValue(body),
           headers,

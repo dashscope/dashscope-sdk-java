@@ -195,17 +195,19 @@ class JobsMockTest {
                     .build()))) {
       int expectedRequests = 0;
       for (String module : new String[] {"audio", "images", "videos", "test"}) {
-        for (String error : new String[] {
-          "\"code\":\"InvalidParameter\",\"message\":\"bad\"",
-          "\"error\":{\"type\":\"InvalidParameter\",\"message\":\"bad\"}",
-          "\"error\":{\"message\":\"bad\"}"
-        }) {
+        for (String error :
+            new String[] {
+              "\"code\":\"InvalidParameter\",\"message\":\"bad\"",
+              "\"error\":{\"type\":\"InvalidParameter\",\"message\":\"bad\"}",
+              "\"error\":{\"message\":\"bad\"}"
+            }) {
           server.enqueue(
               new MockResponse()
                   .setHeader("Content-Type", "application/json")
                   .setHeader("X-Request-Id", "header-id")
                   .setBody("{" + error + ",\"request_id\":\"original-error\"}"));
-          Job job = new JobsService(laxTransport, module).wait("task", Duration.ofMillis(200), null);
+          Job job =
+              new JobsService(laxTransport, module).wait("task", Duration.ofMillis(200), null);
           assertTrue(job.isError(), module);
           assertEquals("bad", job.getMessage());
           assertEquals("original-error", job.getRequestId());
