@@ -33,6 +33,20 @@ try (DashScopeClient client = DashScopeClient.builder().build()) {
 `Message` 提供角色工厂：`Message.system(...)`、`Message.user(...)`、`Message.assistant(...)`、
 `Message.tool(...)` —— 无需手写 role 字符串。
 
+## 限制输出长度
+
+用 `maxCompletionTokens(...)`（协议字段 `max_completion_tokens`）限制生成 token 数。
+旧参数 `maxTokens(...)`（`max_tokens`）即将废弃——目前仍可用，但两者同时设置时
+以 `maxCompletionTokens` 为准，不再发送 `max_tokens`。
+
+```java
+ChatCompletionCreateParams.builder()
+    .model("qwen-plus")
+    .messages(messages)
+    .maxCompletionTokens(1024)
+    .build();
+```
+
 ## 多轮对话
 
 维护一个 `List<Message>` 并逐轮追加：用户输入，然后是助手回复

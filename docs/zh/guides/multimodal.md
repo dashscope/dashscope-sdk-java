@@ -71,6 +71,8 @@ try (ResponseStream<MultimodalChatChunk> stream =
 
 ## 说明
 
+- 用 `maxCompletionTokens(...)` 限制生成 token 数；旧参数 `maxTokens(...)` 即将废弃，
+  两者同时设置时以 `maxCompletionTokens` 为准。
 - 异步客户端镜像此表面（`CompletableFuture` / `Flowable`）—— 见[异步客户端](async.md)。
 - 实时 omni / 实时翻译对话使用基于 WebSocket 的 audio 资源；见[语音](audio.md)。
 - 模型可用性与支持的模态以[百炼模型列表](https://www.alibabacloud.com/help/en/model-studio/models)为准。

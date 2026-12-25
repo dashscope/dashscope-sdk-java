@@ -281,10 +281,11 @@ public class MultiModalMessageAdapter extends TypeAdapter<MultiModalMessage> {
         msg.setContent(Arrays.asList(Collections.singletonMap("text", (String) content)));
       } else if (content instanceof List) {
         msg.setContent((List<Map<String, Object>>) content);
-      } else {
+      } else if (content != null) {
+        // An explicit JSON null is treated like an absent field (e.g. assistant
+        // messages with tool_calls may carry "content": null)
         throw new IllegalArgumentException(
-            "Content must be String or List, got: "
-                + (content != null ? content.getClass().getName() : "null"));
+            "Content must be String or List, got: " + content.getClass().getName());
       }
       objectMap.remove(ApiKeywords.CONTENT);
     }
@@ -293,10 +294,10 @@ public class MultiModalMessageAdapter extends TypeAdapter<MultiModalMessage> {
       Object annotations = objectMap.get(ApiKeywords.ANNOTATIONS);
       if (annotations instanceof List) {
         msg.setAnnotations((List<Map<String, Object>>) annotations);
-      } else {
+      } else if (annotations != null) {
+        // An explicit JSON null is treated like an absent field
         throw new IllegalArgumentException(
-            "Annotations must be List, got: "
-                + (annotations != null ? annotations.getClass().getName() : "null"));
+            "Annotations must be List, got: " + annotations.getClass().getName());
       }
       objectMap.remove(ApiKeywords.ANNOTATIONS);
     }
@@ -305,10 +306,11 @@ public class MultiModalMessageAdapter extends TypeAdapter<MultiModalMessage> {
       Object reasoningContent = objectMap.get(ApiKeywords.REASONING_CONTENT);
       if (reasoningContent instanceof String) {
         msg.setReasoningContent((String) reasoningContent);
-      } else {
+      } else if (reasoningContent != null) {
+        // Non-thinking models (e.g. deepseek) return "reasoning_content": null;
+        // an explicit JSON null is treated like an absent field
         throw new IllegalArgumentException(
-            "Reasoning content must be String, got: "
-                + (reasoningContent != null ? reasoningContent.getClass().getName() : "null"));
+            "Reasoning content must be String, got: " + reasoningContent.getClass().getName());
       }
       objectMap.remove(ApiKeywords.REASONING_CONTENT);
     }

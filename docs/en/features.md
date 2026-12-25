@@ -25,7 +25,7 @@ Find short calls in [capability recipes](guides/recipes.md), and source code and
 ## Sync and async { #sync-async }
 
 - Use `DashScopeClient` for sync calls. `DashScopeAsyncClient` returns `CompletableFuture<T>` for unary operations and RxJava `Flowable<T>` for streaming. Manage client lifetime with try-with-resources.
-- The async `audio()` accessor supports batch ASR only; duplex WebSocket sessions use the sync client. The audio module is still under development, so check for interface changes when upgrading.
+- The async `audio()` accessor supports batch ASR only; duplex WebSocket sessions use the sync client.
 
 See [async client](guides/async.md).
 
@@ -60,7 +60,7 @@ See [errors and diagnosis](guides/errors.md).
 ## SDK-specific capabilities { #sdk-specific }
 
 - **Request envelope encryption:** opt in for an HTTP request with `enableEncryption(true)` in `RequestOptions`. The SDK fetches and caches the gateway public key. See [encrypted channel](guides/configuration.md).
-- **Confidential inference (CMaaS):** four entry points sharing one verification pipeline — OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine` and the typed `com.alibaba.dashscope.cmaas.Client` — with per-session key negotiation, Intel TDX attestation verification, transparency logs and end-to-end payload encryption. See [CMaaS](guides/cmaas.md).
+- **Confidential inference (CMaaS):** four entry points sharing one verification pipeline — OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine` and the typed `com.alibaba.dashscope.applications.cmaas.Client` — with per-session key negotiation, Intel TDX attestation verification, transparency logs and end-to-end payload encryption. See [CMaaS](guides/cmaas.md).
 
 ## Legacy compatibility { #legacy }
 

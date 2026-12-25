@@ -24,7 +24,7 @@ RxJava `Flowable`. **Java 8+** is required at runtime.
 <dependency>
     <groupId>com.alibaba</groupId>
     <artifactId>dashscope-sdk-java</artifactId>
-    <version>3.0.2</version>
+    <version>3.0.3</version>
 </dependency>
 ```
 
@@ -190,19 +190,39 @@ One entry point per capability on `client.` — each links to a minimal runnable
 | Embeddings | `embeddings().create` | [EmbeddingsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/embeddings/EmbeddingsCreate.java) |
 | Rerank | `rerank().create` | [RerankCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/rerank/RerankCreate.java) |
 | Token counting | `tokenization().count` | [TokenizationCount](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/TokenizationCount.java) |
-| Speech recognition / synthesis | `audio().asr() / tts() / voices() / realtime()` | [audio examples](examples/README.md#01-atomic-capabilities-audio-omit-the-atomicaudio-prefix) |
+| Speech recognition (ASR) | `audio().asr().recognize / recognizeStream / transcribe / createSession` | [audio examples](examples/README.md#01-atomic-capabilities-audio-omit-the-atomicaudio-prefix) |
+| Speech synthesis (TTS) | `audio().tts().synthesize / stream / createSession` | [audio examples](examples/README.md#01-atomic-capabilities-audio-omit-the-atomicaudio-prefix) |
+| Voice management | `audio().voices().create / list / get / update / delete` | [VoiceCloneManage](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/VoiceCloneManage.java) |
+| Realtime voice dialog | `audio().realtime().connect / createSession` | [RealtimeQwenAudioDialog](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/RealtimeQwenAudioDialog.java) |
+| Qwen Live delegation dialog | `audio().live().connect / createSession` | [audio examples](examples/README.md#01-atomic-capabilities-audio-omit-the-atomicaudio-prefix) |
 | Fine-tuning | `fineTunes().list / get / create` | [FineTunesCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/finetunes/FineTunesCreate.java) |
 | Deployments | `deployments().list / get / create` | [DeploymentsManage](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/deployments/DeploymentsManage.java) |
 | Files | `files().upload / list / get / delete` | [FilesManage](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/files/FilesManage.java) |
 | Models | `models().list / get` | [ModelsList](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/models/ModelsList.java) |
-| TingWu | `tingwu().jobs().create / wait` | [TingWuJobsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TingWuJobsCreate.java) |
+| TingWu | `tingwu().jobs().create / wait`, `tingwu().realtime(...)` | [TingWuJobsCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/TingWuJobsCreate.java) |
 | Decision model | `decision().create` | [DecisionCreate](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/decision/DecisionCreate.java) |
 | AgentStudio | `agentStudio()`: environments / agents / sessions / events | [AgentStudioQuickStart](examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioQuickStart.java) |
-| CMaaS (confidential inference) | four entry points: OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine`, and the typed `cmaas.Client`; TEE attestation and transparency logs | [CMaaS guide](docs/en/guides/cmaas.md) |
+| CMaaS (confidential inference) | four entry points: OkHttp `CmaasInterceptor`, raw-JSON `CmaasProtocolProxy`, caller-owned HTTP `CmaasEngine`, and the typed `com.alibaba.dashscope.applications.cmaas.Client`; TEE attestation and transparency logs | [CMaaS guide](docs/en/guides/cmaas.md) |
 
-Also available: SDK-managed connection reuse for sequential ASR/TTS sessions on the same client
-([AudioConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AudioConnectionReuse.java)),
-and `TokenizerFactory.qwen()` for offline local BPE tokenization without an API key
+### Audio capabilities
+
+- **Two transports**: HTTP for short audio (`asr().recognize` returns once, `recognizeStream`
+  yields incremental results, `tts().synthesize` returns audio data or a URL); WebSocket for
+  streaming and duplex sessions (`asr()/tts().createSession`, `realtime()`, `live()`).
+- **Session lifecycle**: register a listener once before the first `start()`/`connect()`;
+  pull (`events()`/`results()`/`audioChunks()`) and callback push are mutually exclusive;
+  `awaitCompletion` waits for the terminal state, `close()` is idempotent, no reconnect.
+- **Connection reuse**: sequential sessions automatically reuse pooled WebSocket connections
+  ([AudioConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AudioConnectionReuse.java),
+  [AsrConnectionReuse](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/audio/AsrConnectionReuse.java)).
+- **Qwen Live**: the duplex model controls turn-taking itself and delegates complex requests to a
+  text model (Responses API); requires a workspace ID (`DASHSCOPE_WORKSPACE`) or an explicit endpoint.
+- **Lifecycle callbacks**: `RequestOptions` `onConnected` / `onTaskStarted` / `onSessionCreated` /
+  `onTaskFinished`, plus client-level `onClose`, for latency observation and terminal usage stats.
+
+See the [audio guide](docs/en/guides/audio.md) for details.
+
+Also available: `TokenizerFactory.qwen()` for offline local BPE tokenization without an API key
 ([TokenizationLocalCount](examples/01_atomic_capabilities/com/alibaba/dashscope/examples/atomic/chat/TokenizationLocalCount.java)).
 
 ## Error Handling
@@ -243,6 +263,7 @@ AgentStudio moved to `com.alibaba.dashscope.legacy_2x.*`, carry type-level `@Dep
 | `app.Application` | `apps().completions().create / createStreaming` |
 | `decision.DecisionModel` | `decision().create` |
 | `audio.asr.*` / `audio.tts.*` / `audio.qwen_tts_realtime.*` | `audio().asr() / tts() / realtime()` |
+| `audio.live.QwenLiveConversation` | `audio().live().connect / createSession` |
 | `multimodal.tingwu.TingWu` | `tingwu().jobs().create / wait` |
 | `tokenizers.*` | `tokenization().count` / `TokenizerFactory` |
 | `assistants.*` / `threads.*` | no 3.0 equivalent yet — keep the `legacy_2x` imports |
@@ -272,7 +293,7 @@ advanced engineering (retry/circuit breaking, caching, local mock debugging), ag
 (tool calling, RAG, AgentStudio), and real-world scenario harnesses.
 
 ```bash
-# Install the SDK from this checkout first (examples resolve version 3.0.2)
+# Install the SDK from this checkout first (examples resolve version 3.0.3)
 mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...

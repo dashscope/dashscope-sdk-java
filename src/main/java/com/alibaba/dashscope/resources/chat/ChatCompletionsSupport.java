@@ -21,6 +21,7 @@ final class ChatCompletionsSupport {
   /** Functional-area tag for x-dashscope-sdk-client (matches 2.x "aigc"). */
   static final String MODULE = "aigc";
 
+  @SuppressWarnings("deprecation") // backward-compatible max_tokens passthrough
   static ObjectNode buildBody(ChatCompletionCreateParams params, boolean stream) {
     ObjectMapper mapper = JsonSupport.mapper();
     ObjectNode root = mapper.createObjectNode();
@@ -44,7 +45,12 @@ final class ChatCompletionsSupport {
     }
     putIfNotNull(parameters, "temperature", params.getTemperature());
     putIfNotNull(parameters, "top_p", params.getTopP());
-    putIfNotNull(parameters, "max_tokens", params.getMaxTokens());
+    // max_completion_tokens supersedes the deprecated max_tokens; never send both.
+    if (params.getMaxCompletionTokens() != null) {
+      parameters.put("max_completion_tokens", params.getMaxCompletionTokens());
+    } else {
+      putIfNotNull(parameters, "max_tokens", params.getMaxTokens());
+    }
     putIfNotNull(parameters, "seed", params.getSeed());
     putIfNotNull(parameters, "repetition_penalty", params.getRepetitionPenalty());
     putIfNotNull(parameters, "presence_penalty", params.getPresencePenalty());
@@ -74,6 +80,10 @@ final class ChatCompletionsSupport {
     }
     if (params.getParameters() != null) {
       params.getParameters().forEach((k, v) -> parameters.set(k, mapper.valueToTree(v)));
+    }
+    // Pass-through entries may reintroduce the other token limit; keep the invariant.
+    if (parameters.has("max_completion_tokens")) {
+      parameters.remove("max_tokens");
     }
     return root;
   }

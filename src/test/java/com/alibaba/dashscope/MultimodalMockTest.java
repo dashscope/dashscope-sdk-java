@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
@@ -117,6 +118,75 @@ class MultimodalMockTest {
     assertEquals("http://img/x.png", content.get(1).get("image").asText());
     assertEquals("message", body.get("parameters").get("result_format").asText());
     assertFalse(body.get("parameters").has("incremental_output"));
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void maxCompletionTokensSupersedesDeprecatedMaxTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\","
+                + "\"content\":[{\"text\":\"ok\"}]}}]},\"usage\":{\"input_tokens\":1,\"output_tokens\":1,"
+                + "\"total_tokens\":2},\"request_id\":\"mm-mt\"}"));
+    MultimodalChatCreateParams tokenParams =
+        MultimodalChatCreateParams.builder()
+            .model("qwen-vl-plus")
+            .messages(
+                Arrays.asList(MultimodalMessage.user(Arrays.asList(ContentPart.text("描述这张图")))))
+            .maxTokens(128)
+            .maxCompletionTokens(256)
+            .build();
+
+    client.multimodal().chat().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
+  }
+
+  @Test
+  void passthroughMaxTokensDoesNotDuplicateTypedMaxCompletionTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\","
+                + "\"content\":[{\"text\":\"ok\"}]}}]},\"request_id\":\"mm-mt-2\"}"));
+    MultimodalChatCreateParams tokenParams =
+        MultimodalChatCreateParams.builder()
+            .model("qwen-vl-plus")
+            .messages(
+                Arrays.asList(MultimodalMessage.user(Arrays.asList(ContentPart.text("描述这张图")))))
+            .maxCompletionTokens(256)
+            .parameters(Collections.singletonMap("max_tokens", 128))
+            .build();
+
+    client.multimodal().chat().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void passthroughMaxCompletionTokensSupersedesTypedMaxTokens() throws Exception {
+    server.enqueue(
+        okJson(
+            "{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\","
+                + "\"content\":[{\"text\":\"ok\"}]}}]},\"request_id\":\"mm-mt-3\"}"));
+    MultimodalChatCreateParams tokenParams =
+        MultimodalChatCreateParams.builder()
+            .model("qwen-vl-plus")
+            .messages(
+                Arrays.asList(MultimodalMessage.user(Arrays.asList(ContentPart.text("描述这张图")))))
+            .maxTokens(128)
+            .parameters(Collections.singletonMap("max_completion_tokens", 256))
+            .build();
+
+    client.multimodal().chat().create(tokenParams);
+
+    JsonNode parameters = bodyOf(server.takeRequest(5, TimeUnit.SECONDS)).get("parameters");
+    assertEquals(256, parameters.get("max_completion_tokens").asInt());
+    assertFalse(parameters.has("max_tokens"));
   }
 
   /**

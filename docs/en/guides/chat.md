@@ -33,6 +33,20 @@ try (DashScopeClient client = DashScopeClient.builder().build()) {
 `Message` has role factories: `Message.system(...)`, `Message.user(...)`,
 `Message.assistant(...)`, `Message.tool(...)` — no role-string plumbing.
 
+## Limiting output length
+
+Cap generated tokens with `maxCompletionTokens(...)` (wire `max_completion_tokens`). The older
+`maxTokens(...)` (`max_tokens`) is deprecated and slated for removal — it still works, but when
+both are set `maxCompletionTokens` wins and `max_tokens` is not sent.
+
+```java
+ChatCompletionCreateParams.builder()
+    .model("qwen-plus")
+    .messages(messages)
+    .maxCompletionTokens(1024)
+    .build();
+```
+
 ## Multi-turn conversations
 
 Keep a `List<Message>` and append each turn: the user input, then the assistant reply

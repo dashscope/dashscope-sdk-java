@@ -1,19 +1,19 @@
 # CMaaS 机密推理
 
 CMaaS（Confidential Model-as-a-Service）通过 TEE 网关提供对话推理。主要入口是独立的
-`com.alibaba.dashscope.cmaas.Client` —— 它**不**经过 `DashScopeClient`，也不共享其凭据、
+`com.alibaba.dashscope.applications.cmaas.Client` —— 它**不**经过 `DashScopeClient`，也不共享其凭据、
 端点或连接池。创建客户端即可准备会话密钥协商、Intel TDX 证明（attestation）校验与请求体
 加密（请求和响应体均使用每次会话派生的密钥端到端加密）。如果应用已有自己的 HTTP 传输，或本身
-就是 OpenAI / Anthropic / DashScope 协议的服务端，也可以改用下文「集成方式」中的
+就是 OpenAI / Anthropic 协议的服务端，也可以改用下文「集成方式」中的
 `CmaasInterceptor`、`CmaasProtocolProxy` 或 `CmaasEngine` 入口。
 
 ## 选择 API
 
 | 需求 | 入口 |
 |---|---|
-| 以 OkHttp 拦截器接入 OpenAI / Anthropic / DashScope 原生协议 | `CmaasInterceptor` |
+| 以 OkHttp 拦截器接入 OpenAI / Anthropic 协议 | `CmaasInterceptor` |
 | 原始协议 JSON 请求/响应与协议级错误映射 | `CmaasProtocolProxy` |
-| 自带 HTTP 传输：封装请求、发送、解密响应 | `CmaasEngine` |
+| 自带 HTTP 传输：封装请求、由调用方发送、解密响应 | `CmaasEngine` |
 | 带自动会话恢复的类型化同步 / 流式对话 | `Client.chat(ChatCompletionRequest)` → `ChatCompletion`（或 `stream()`） |
 
 ## 最小可用流程
@@ -41,7 +41,8 @@ try (Client client = Client.create(options)) {
 ```
 
 未设置 `endpoint` 时，`baseUrl` / `workspace` / `region` 走标准 SDK 配置解析（与环境变量及
-`~/.dashscope/config.toml` 一致），并自动追加 `/services`。
+`~/.dashscope/config.toml` 一致），并自动追加 `/services`。显式设置的 `endpoint`（如
+`CMAAS_ENDPOINT`）会按原样使用，需包含完整路径（例如 `https://<host>/api/v1/services`），不会自动补 `/services`。
 
 流式调用使用同一请求对象并设置 `setStream(true)`，`stream()` 返回 `Flowable`：
 
@@ -62,36 +63,38 @@ client.chat(request.setStream(true)).stream()
 ## 集成方式
 
 上面的类型化客户端是默认路径。如果应用已有自己的 HTTP 传输或已经是某种协议的服务端，可改用
-下面三种底层入口；它们共享同一份 `Options`、会话池与证明校验流程。
+下面三种底层入口；它们复用相同的 `Options` 配置项、证明校验与会话恢复流程。
 
 ### OkHttp 拦截器：`CmaasInterceptor`
 
-挂到 `OkHttpClient` 上后，照常发送 OpenAI / Anthropic / DashScope 请求体即可，拦截器会透明地
+挂到 `OkHttpClient` 上后，照常发送 OpenAI / Anthropic 请求体即可，拦截器会透明地
 完成协商、加密、发送与解密。按协议选择 `CmaasInterceptor.auto(client)`、
-`openAiChatCompletion(client)`、`anthropicMessages(client)` 或 `dashScope(client)`；`auto`
-根据请求路径自动识别。模型名随每个请求体传入，因此一个 `Client` 可服务所有请求；示例中的占位
-URL 会被改写到 CMaaS 端点。
+`openAiChatCompletion(client)` 或 `anthropicMessages(client)`；`auto`
+根据请求路径自动识别，例如以 `/v1/chat/completions`（OpenAI Chat Completions）或
+`/v1/messages`（Anthropic Messages）结尾的路径，其他无法识别的 JSON 对象请求路径会被拒绝。
+模型名随每个请求体传入，因此一个 `Client` 可服务所有请求；示例中的占位 URL 会被改写到 CMaaS
+端点。
 
 ```java
 try (Client client = Client.create(options)) {
   OkHttpClient http = new OkHttpClient.Builder()
       .addInterceptor(CmaasInterceptor.auto(client))
       .build();
-  // 按 OpenAI / Anthropic / DashScope 格式正常 POST。
+  // 按 OpenAI / Anthropic 格式正常 POST。
 }
 ```
 
 ### 原始协议 JSON：`CmaasProtocolProxy`
 
-`CmaasProtocolProxy` 接收各协议的完整请求 JSON，返回响应 JSON；`*Stream` 变体返回 SSE 帧的
-`Flowable`。错误通过 `toOpenAiErrorJson(...)` / `toAnthropicErrorJson(...)` 转换为所选协议的
+`CmaasProtocolProxy` 接收各协议的完整请求 JSON，返回响应 JSON；`*Stream` 变体返回
+`Flowable<String>`，其中 OpenAI 每项是解密后的分片 JSON，Anthropic 每项是完整 SSE 帧。
+错误通过 `toOpenAiErrorJson(...)` / `toAnthropicErrorJson(...)` 转换为所选协议的
 错误结构，因此可以直接在前面挂一个既有的 OpenAI 或 Anthropic 兼容服务端。
 
 ```java
 try (CmaasProtocolProxy proxy = new CmaasProtocolProxy(client)) {
   String openAi = proxy.openAiChatCompletion(openAiRequestJson);
   proxy.anthropicMessagesStream(anthropicRequestJson).blockingForEach(System.out::println);
-  String dashScope = proxy.dashScope(dashScopeEnvelopeJson);
 }
 ```
 
@@ -120,7 +123,7 @@ try (CmaasEngine engine = CmaasEngine.create(options)) {
 }
 ```
 
-`Protocol` 支持 `OPENAI_CHAT_COMPLETION`、`ANTHROPIC_MESSAGES` 和 `DASHSCOPE`，请求 JSON 需与
+`Protocol` 支持 `OPENAI_CHAT_COMPLETION` 和 `ANTHROPIC_MESSAGES`，请求 JSON 需与
 所选格式一致。SSE 场景打开 `engine.decryptStream(sealed, status, headers)`，把每行原始数据交给
 `onLine(line)`，结束调用 `finish()`，可恢复错误用 `recover(sealed, protocol, decryptor)` 处理。
 完整循环（含首个 SSE 错误在恢复决策前的缓冲）见
