@@ -9,7 +9,7 @@ description: "Java SDK 的原生对话协议、HTTP/SSE 与 WebSocket 传输，�
 | --- | --- | --- |
 | 非流式对话 | 原生请求，HTTP/JSON 响应 | `chat().completions().create(...)`；见[对话 API](chat.md)。 |
 | 流式对话 | 同一原生接口，HTTP 响应使用 SSE | `chat().completions().createStreaming(...)`；按块迭代并关闭响应流。 |
-| 双工语音和实时对话 | WebSocket | 按任务使用[语音资源](audio.md)；连接由 SDK 内部池管理，会话创建/启动时自动获取，没有公开的 `client.wsConnection()` 入口。 |
+| 双工语音和实时对话 | WebSocket | 按任务使用[语音资源](audio.md)；ASR/TTS 任务会话在 `start()` 时从 SDK 内部连接池获取连接，realtime/live 会话在 `connect()` 时建立专用连接，没有公开的 `client.wsConnection()` 入口。 |
 
 ## 端点与资源例外
 
@@ -22,4 +22,4 @@ description: "Java SDK 的原生对话协议、HTTP/SSE 与 WebSocket 传输，�
 | --- | --- |
 | {{ javadoc("HttpTransport", "transport/HttpTransport.html") }} | 以 HTTP 发送请求、处理通用响应和传输选项。 |
 | {{ javadoc("SseStream", "transport/sse/SseStream.html") }} | 低层 SSE 帧；应用代码通常使用 `ResponseStream<T>` 或 `Flowable<T>`。 |
-| {{ javadoc("WsConnection", "transport/ws/WsConnection.html") }} | SDK 内部池管理的共享 WebSocket 连接，可多路复用音频任务；由会话自动使用，不需要应用直接创建。 |
+| {{ javadoc("WsConnection", "transport/ws/WsConnection.html") }} | SDK 内部池管理的共享 WebSocket 连接，供 ASR/TTS 任务会话在 `start()` 时获取并多路复用；realtime/live 会话改为建立专用连接，不需要应用直接创建。 |

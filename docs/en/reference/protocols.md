@@ -9,7 +9,7 @@ description: "Native chat, HTTP/SSE, WebSocket, and endpoint configuration for t
 | --- | --- | --- |
 | Regular chat | Native request and HTTP/JSON response | `chat().completions().create(...)`; see the [chat API](chat.md). |
 | Streaming chat | Same native endpoint with an HTTP SSE response | `chat().completions().createStreaming(...)`; consume and close the stream. |
-| Duplex speech and realtime voice | WebSocket | Choose the [audio resource](audio.md) for your task; connections are pooled internally and acquired when a session is created/started — there is no public `client.wsConnection()` entry point. |
+| Duplex speech and realtime voice | WebSocket | Choose the [audio resource](audio.md) for your task; ASR/TTS task sessions acquire a pooled connection at `start()`, while realtime/live sessions open a dedicated connection at `connect()` — there is no public `client.wsConnection()` entry point. |
 
 ## Endpoints and resource exceptions
 
@@ -22,4 +22,4 @@ description: "Native chat, HTTP/SSE, WebSocket, and endpoint configuration for t
 | --- | --- |
 | {{ javadoc("HttpTransport", "transport/HttpTransport.html") }} | Sends HTTP requests and handles shared responses and transport options. |
 | {{ javadoc("SseStream", "transport/sse/SseStream.html") }} | Low-level SSE frames; application code generally uses `ResponseStream<T>` or `Flowable<T>`. |
-| {{ javadoc("WsConnection", "transport/ws/WsConnection.html") }} | Shared WebSocket connection pooled internally by the SDK; sessions use it automatically, applications do not create it directly. |
+| {{ javadoc("WsConnection", "transport/ws/WsConnection.html") }} | Shared WebSocket connection pooled internally for ASR/TTS task sessions (acquired at `start()`); realtime/live sessions open dedicated connections instead. Applications do not create it directly. |
