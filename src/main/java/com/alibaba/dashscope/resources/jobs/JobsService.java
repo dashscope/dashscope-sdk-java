@@ -79,7 +79,7 @@ public final class JobsService {
         throw waitTimeout(taskId, elapsedNanos);
       }
       Job job = poll(taskId, options, timeoutNanos, start);
-      if (job.isFinished() || ("audio".equals(module) && job.isError())) {
+      if (job.isFinished() || job.isError()) {
         return job;
       }
       elapsedNanos = System.nanoTime() - start;
@@ -189,7 +189,7 @@ public final class JobsService {
 
   private Job toJob(ResponseEnvelope envelope) {
     Job job = Job.fromBody(envelope.getBody());
-    if ("audio".equals(module) && JsonSupport.isErrorFrame(envelope.getBody())) {
+    if (JsonSupport.isErrorFrame(envelope.getBody())) {
       job.markErrorResponse();
     }
     job.fillEnvelope(

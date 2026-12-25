@@ -111,7 +111,7 @@ class JobsMockTest {
   }
 
   @Test
-  void nonAudioWaitContinuesAfterQueryErrorWhenRaiseOnErrorFalse() throws Exception {
+  void nonAudioWaitReturnsOriginalQueryErrorWhenRaiseOnErrorFalse() throws Exception {
     server.enqueue(
         new MockResponse()
             .setResponseCode(400)
@@ -144,27 +144,23 @@ class JobsMockTest {
               Duration.ofSeconds(6),
               () -> imageJobs.wait("image-recovered", Duration.ofSeconds(4), RequestOptions.NONE));
 
-      assertTrue(job.isSucceeded());
-      assertTrue(job.isFinished());
-      assertFalse(job.isError());
-      assertEquals("image-recovered", job.getTaskId());
-      assertEquals("image-query-recovered", job.getRequestId());
-      assertEquals(200, job.getStatusCode());
-      assertEquals("http://localhost/result.png", job.getResultUrl());
-      assertEquals(2, server.getRequestCount());
+      assertFalse(job.isSucceeded());
+      assertTrue(job.isError());
+      assertEquals("InvalidParameter", job.getCode());
+      assertEquals("task is unavailable", job.getMessage());
+      assertEquals("image-query-error", job.getRequestId());
+      assertEquals(400, job.getStatusCode());
+      assertEquals(1, server.getRequestCount());
       RecordedRequest first = server.takeRequest(1, TimeUnit.SECONDS);
       assertNotNull(first);
       assertEquals("GET", first.getMethod());
       assertEquals("/tasks/image-recovered", first.getPath());
-      RecordedRequest second = server.takeRequest(1, TimeUnit.SECONDS);
-      assertNotNull(second);
-      assertEquals("GET", second.getMethod());
-      assertEquals("/tasks/image-recovered", second.getPath());
+      // The queued success must not replace the original query failure.
     }
   }
 
   @Test
-  void nonAudioMessageOnlyResponseKeepsCodeBasedErrorSemantics() {
+  void nonAudioMessageOnlyResponseIsAnError() {
     server.enqueue(
         new MockResponse()
             .setHeader("Content-Type", "application/json")
@@ -179,10 +175,48 @@ class JobsMockTest {
                     .raiseOnError(false)
                     .build()))) {
       Job job = new JobsService(laxTransport, "images").fetch("task", RequestOptions.NONE);
-      assertFalse(job.isError());
+      assertTrue(job.isError());
       assertEquals("bad", job.getMessage());
       assertEquals("no-code-image", job.getRequestId());
       assertEquals(1, server.getRequestCount());
+    }
+  }
+
+  @Test
+  void waitPreservesBusinessErrorFramesForEveryModule() throws Exception {
+    try (HttpTransport laxTransport =
+        new HttpTransport(
+            ConfigResolver.resolve(
+                ClientOptions.builder()
+                    .apiKey("test-key")
+                    .baseUrl(server.url("/").toString())
+                    .maxRetries(0)
+                    .raiseOnError(false)
+                    .build()))) {
+      int expectedRequests = 0;
+      for (String module : new String[] {"audio", "images", "videos", "test"}) {
+        for (String error :
+            new String[] {
+              "\"code\":\"InvalidParameter\",\"message\":\"bad\"",
+              "\"error\":{\"type\":\"InvalidParameter\",\"message\":\"bad\"}",
+              "\"error\":{\"message\":\"bad\"}"
+            }) {
+          server.enqueue(
+              new MockResponse()
+                  .setHeader("Content-Type", "application/json")
+                  .setHeader("X-Request-Id", "header-id")
+                  .setBody("{" + error + ",\"request_id\":\"original-error\"}"));
+          Job job =
+              new JobsService(laxTransport, module).wait("task", Duration.ofMillis(200), null);
+          assertTrue(job.isError(), module);
+          assertEquals("bad", job.getMessage());
+          assertEquals("original-error", job.getRequestId());
+          assertEquals(200, job.getStatusCode());
+          assertEquals("header-id", job.getHeaders().get("X-Request-Id"));
+          assertEquals(++expectedRequests, server.getRequestCount());
+          assertNotNull(server.takeRequest(1, TimeUnit.SECONDS));
+        }
+      }
     }
   }
 
