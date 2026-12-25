@@ -190,7 +190,7 @@ class AudioHttpEncryptionRegressionTest {
     return client
         .audio()
         .tts()
-        .synthesize(
+        .synthesizeResult(
             TtsSynthesizeParams.builder().model("qwen-tts").text("fixture input").build(),
             RequestOptions.builder().enableEncryption(true).build());
   }

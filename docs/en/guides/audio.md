@@ -12,7 +12,8 @@ See the runnable examples for complete send/receive workflows. Calls in the tabl
 
 | Task | Interface | Result |
 | --- | --- | --- |
-| [One-shot synthesis](#tts-synthesize) | `tts().synthesize(...)` | `TtsSynthesisResult` |
+| [One-shot synthesis with metadata](#tts-synthesize) | `tts().synthesizeResult(...)` | `TtsSynthesisResult` |
+| [One-shot audio bytes](#tts-synthesize) | `tts().synthesize(...)` | `byte[]` |
 | [HTTP streaming synthesis](#tts-stream) | `tts().stream(...)` | `ResponseStream<byte[]>` |
 | [WebSocket synthesis](#tts-session) | `tts().createSession(...)` | `SynthesisSession` |
 | [Short-audio recognition](#asr-recognize) | `asr().recognize(...)` | `AsrRecognizeResult` |
@@ -53,9 +54,14 @@ ASR / TTS `createSession(...)` does not open a connection; `session.start()` sta
 
 ## Text-to-speech
 
-### One-shot synthesis: `tts().synthesize()` { #tts-synthesize }
+### One-shot synthesis: `tts().synthesizeResult()` { #tts-synthesize }
 
-One-shot synthesis returns `TtsSynthesisResult`, not `byte[]`. SSE audio is aggregated into
+`synthesize(...)` and its `RequestOptions` overload retain the 3.0.x `byte[]` return type
+for SSE audio. The public `tts().http()` service retains the same byte-array overloads for
+already-compiled callers. Use the additive `synthesizeResult(...)` API when you need metadata
+or a JSON audio-download result.
+
+`synthesizeResult(...)` returns `TtsSynthesisResult`. SSE audio is aggregated into
 `getAudioData()`. For a JSON download result, read `getUrl()`, `getId()` and `getExpiresAt()`.
 Use `hasAudioData()` / `hasAudioUrl()` to distinguish the forms, and `getRequestId()` /
 `getUsage()` for diagnostics and usage accounting.
@@ -64,7 +70,7 @@ Use `hasAudioData()` / `hasAudioUrl()` to distinguish the forms, and `getRequest
 import com.alibaba.dashscope.types.audio.TtsSynthesisResult;
 import com.alibaba.dashscope.types.audio.TtsSynthesizeParams;
 
-TtsSynthesisResult result = client.audio().tts().synthesize(
+TtsSynthesisResult result = client.audio().tts().synthesizeResult(
     TtsSynthesizeParams.builder()
         .model("qwen-audio-3.1-tts-flash")
         .voice("longanhuan_v3.1")
@@ -108,7 +114,7 @@ try (OutputStream output = Files.newOutputStream(
 ```
 
 The stream delivers audio bytes only, without requestId or usage result objects; usage-only
-frames are not delivered as audio. It requires an SSE audio response; use `synthesize()` for
+frames are not delivered as audio. It requires an SSE audio response; use `synthesizeResult()` for
 the JSON audio-URL form. Business errors throw and stop delivery even with `raiseOnError(false)`.
 
 ??? example "Full runnable example: TtsHttpSynthesize.java (auto-synced)"

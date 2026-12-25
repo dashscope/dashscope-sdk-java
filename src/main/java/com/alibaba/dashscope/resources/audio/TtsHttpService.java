@@ -21,10 +21,10 @@ import java.util.Map;
 /**
  * HTTP TTS (audio design §8): POST SSE, audio frames as base64 at {@code output.audio} (string or
  * {@code .data}) or {@code output.binary}; models that answer with a single JSON body expose the
- * audio URL on the same {@code synthesize} result. Path routed by model name; all speech knobs live
+ * audio URL on the {@code synthesizeResult} result. Path routed by model name; all speech knobs live
  * inside {@code input} (2.x parity).
  */
-final class TtsHttpService {
+public final class TtsHttpService {
   static final String MODULE = "audio";
 
   private final HttpTransport transport;
@@ -33,17 +33,32 @@ final class TtsHttpService {
     this.transport = transport;
   }
 
+  /** One-shot HTTP SSE synthesis, retaining the 3.0.x byte-array method descriptors. */
+  public byte[] synthesize(TtsSynthesizeParams params) {
+    return synthesize(params, RequestOptions.NONE);
+  }
+
+  public byte[] synthesize(TtsSynthesizeParams params, RequestOptions options) {
+    try (ResponseStream<byte[]> stream = stream(params, options)) {
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      for (byte[] chunk : stream) {
+        out.write(chunk, 0, chunk.length);
+      }
+      return out.toByteArray();
+    }
+  }
+
   /**
    * One-shot synthesis (2.x {@code HttpSpeechSynthesizer.call} parity). Streams internally and
    * aggregates: the result carries {@link TtsSynthesisResult#getAudioData()} for the SSE form, or
    * {@link TtsSynthesisResult#getUrl()} when the service answers with a single JSON body instead.
    * Peak memory = the whole audio; prefer {@link #stream} for long text.
    */
-  public TtsSynthesisResult synthesize(TtsSynthesizeParams params) {
-    return synthesize(params, RequestOptions.NONE);
+  public TtsSynthesisResult synthesizeResult(TtsSynthesizeParams params) {
+    return synthesizeResult(params, RequestOptions.NONE);
   }
 
-  public TtsSynthesisResult synthesize(TtsSynthesizeParams params, RequestOptions options) {
+  public TtsSynthesisResult synthesizeResult(TtsSynthesizeParams params, RequestOptions options) {
     HttpTransport.AudioResponse response =
         transport.executeAudioStream(
             AudioModelRouter.httpPath(params.getModel()), buildBody(params), MODULE, options);
@@ -119,7 +134,7 @@ final class TtsHttpService {
       }
       throw Errors.fromCatalogEntry(
           PublicErrorCode.INTERNAL_ERROR,
-          "expected an audio SSE response but received application/json; use synthesize() for the "
+          "expected an audio SSE response but received application/json; use synthesizeResult() for the "
               + "audio-URL form",
           JsonSupport.requestId(body, headers),
           JsonSupport.toPlainValue(body),

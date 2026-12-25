@@ -11,7 +11,8 @@
 
 | 场景 | 接口 | 返回值 |
 | --- | --- | --- |
-| [一次性合成](#tts-synthesize) | `tts().synthesize(...)` | `TtsSynthesisResult` |
+| [一次性合成](#tts-synthesize) | `tts().synthesizeResult(...)` | `TtsSynthesisResult` |
+| [One-shot audio bytes](#tts-synthesize) | `tts().synthesize(...)` | `byte[]` |
 | [HTTP 流式合成](#tts-stream) | `tts().stream(...)` | `ResponseStream<byte[]>` |
 | [WebSocket 合成](#tts-session) | `tts().createSession(...)` | `SynthesisSession` |
 | [短音频识别](#asr-recognize) | `asr().recognize(...)` | `AsrRecognizeResult` |
@@ -48,7 +49,12 @@ ASR / TTS 的 `createSession(...)` 不建立连接，由 `session.start()` 启�
 
 ## 语音合成
 
-### 一次性合成：`tts().synthesize()` { #tts-synthesize }
+### 一次性合成：`tts().synthesizeResult()` { #tts-synthesize }
+
+`synthesize(...)` and its `RequestOptions` overload retain the 3.0.x `byte[]` return type
+for SSE audio. The public `tts().http()` service retains the same byte-array overloads for
+already-compiled callers. Use the additive `synthesizeResult(...)` API when you need metadata
+or a JSON audio-download result.
 
 一次性合成返回 `TtsSynthesisResult`，不是 `byte[]`。SSE 音频聚合在 `getAudioData()`；
 服务端返回 JSON 下载结果时读取 `getUrl()`、`getId()`、`getExpiresAt()`。
@@ -58,7 +64,7 @@ ASR / TTS 的 `createSession(...)` 不建立连接，由 `session.start()` 启�
 import com.alibaba.dashscope.types.audio.TtsSynthesisResult;
 import com.alibaba.dashscope.types.audio.TtsSynthesizeParams;
 
-TtsSynthesisResult result = client.audio().tts().synthesize(
+TtsSynthesisResult result = client.audio().tts().synthesizeResult(
     TtsSynthesizeParams.builder()
         .model("qwen-audio-3.1-tts-flash")
         .voice("longanhuan_v3.1")
@@ -103,7 +109,7 @@ try (OutputStream output = Files.newOutputStream(
 ```
 
 流式接口只交付音频字节，不包含 requestId 或 usage 结果对象；仅含用量的帧不会作为音频交付。
-它要求 SSE 音频响应；返回下载地址的 JSON 形式应使用 `synthesize()`。
+它要求 SSE 音频响应；返回下载地址的 JSON 形式应使用 `synthesizeResult()`。
 业务错误会抛异常并停止交付，即使客户端设置 `raiseOnError(false)` 也不例外。
 
 ??? example "完整可运行示例：TtsHttpSynthesize.java（自动同步）"

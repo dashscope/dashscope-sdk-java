@@ -31,6 +31,9 @@ import com.alibaba.dashscope.types.common.ResponseStream;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
@@ -189,6 +192,43 @@ class TtsMockTest {
   }
 
   @Test
+  void legacyByteArrayDescriptorsStillInvokeBothTtsServices() throws Throwable {
+    TtsSynthesizeParams params =
+        TtsSynthesizeParams.builder().model("cosyvoice-v3-flash").text("hello").build();
+    RequestOptions options = RequestOptions.builder().header("X-Legacy-Caller", "true").build();
+    Class<?> facadeType = client.audio().tts().getClass();
+    Class<?> httpType = Class.forName("com.alibaba.dashscope.resources.audio.TtsHttpService");
+    for (Class<?> serviceType : Arrays.asList(facadeType, httpType)) {
+      for (boolean withOptions : new boolean[] {false, true}) {
+        // Resolve the exact JVM descriptors used by callers compiled against 3.0.2.
+        MethodType descriptor =
+            withOptions
+                ? MethodType.methodType(byte[].class, TtsSynthesizeParams.class, RequestOptions.class)
+                : MethodType.methodType(byte[].class, TtsSynthesizeParams.class);
+        MethodHandle synthesize =
+            MethodHandles.publicLookup().findVirtual(serviceType, "synthesize", descriptor);
+        Object service = client.audio().tts();
+        if (serviceType == httpType) {
+          service =
+              MethodHandles.publicLookup()
+                  .findVirtual(facadeType, "http", MethodType.methodType(httpType))
+                  .invoke(service);
+        }
+        server.enqueue(sse("data: {\"output\":{\"audio\":\"AQID\"}}\n\ndata: [DONE]\n\n"));
+        byte[] audio =
+            (byte[])
+                (withOptions
+                    ? synthesize.invoke(service, params, options)
+                    : synthesize.invoke(service, params));
+        assertArrayEquals(new byte[] {1, 2, 3}, audio);
+        RecordedRequest request = server.takeRequest(1, TimeUnit.SECONDS);
+        assertNotNull(request);
+        assertEquals(withOptions ? "true" : null, request.getHeader("X-Legacy-Caller"));
+      }
+    }
+  }
+
+  @Test
   void httpSynthesizeAggregatesAudioChunks() throws Exception {
     byte[] a1 = {1, 2, 3};
     byte[] a2 = {4, 5};
@@ -206,7 +246,7 @@ class TtsMockTest {
         client
             .audio()
             .tts()
-            .synthesize(
+            .synthesizeResult(
                 TtsSynthesizeParams.builder()
                     .model("cosyvoice-v3-flash")
                     .text("你好")
@@ -243,7 +283,7 @@ class TtsMockTest {
         client
             .audio()
             .tts()
-            .synthesize(
+            .synthesizeResult(
                 TtsSynthesizeParams.builder()
                     .model("cosyvoice-v3-flash")
                     .text("hello")
@@ -283,7 +323,7 @@ class TtsMockTest {
         client
             .audio()
             .tts()
-            .synthesize(
+            .synthesizeResult(
                 TtsSynthesizeParams.builder()
                     .model("cosyvoice-v3-flash")
                     .text("hello")
@@ -317,7 +357,7 @@ class TtsMockTest {
 
     assertEquals("InternalServerError", error.getCode());
     assertEquals("url-req", error.getRequestId());
-    assertTrue(error.getMessage().contains("use synthesize()"));
+    assertTrue(error.getMessage().contains("use synthesizeResult()"));
   }
 
   @Test
@@ -407,7 +447,7 @@ class TtsMockTest {
                 client
                     .audio()
                     .tts()
-                    .synthesize(
+                    .synthesizeResult(
                         TtsSynthesizeParams.builder().model("qwen3-tts-flash").text("hi").build()));
 
     assertEquals("InvalidParameter", error.getCode());
@@ -446,7 +486,7 @@ class TtsMockTest {
                   laxClient
                       .audio()
                       .tts()
-                      .synthesize(
+                      .synthesizeResult(
                           TtsSynthesizeParams.builder()
                               .model("qwen3-tts-flash")
                               .text("hi")
@@ -481,7 +521,7 @@ class TtsMockTest {
                 client
                     .audio()
                     .tts()
-                    .synthesize(
+                    .synthesizeResult(
                         TtsSynthesizeParams.builder().model("qwen3-tts-flash").text("hi").build()));
 
     // Match the catalog contract for malformed response data, not a fabricated HTTP 500.
@@ -516,7 +556,7 @@ class TtsMockTest {
                   laxClient
                       .audio()
                       .tts()
-                      .synthesize(
+                      .synthesizeResult(
                           TtsSynthesizeParams.builder()
                               .model("qwen3-tts-flash")
                               .text("hi")
@@ -760,7 +800,7 @@ class TtsMockTest {
                     tracked
                         .audio()
                         .tts()
-                        .synthesize(
+                        .synthesizeResult(
                             TtsSynthesizeParams.builder()
                                 .model("qwen3-tts-flash")
                                 .text("hi")
@@ -782,7 +822,7 @@ class TtsMockTest {
           tracked
               .audio()
               .tts()
-              .synthesize(
+              .synthesizeResult(
                   TtsSynthesizeParams.builder().model("qwen3-tts-flash").text("hi").build());
       assertEquals("http://oss/a.wav", urlResult.getUrl());
       assertNull(urlResult.getAudioData());

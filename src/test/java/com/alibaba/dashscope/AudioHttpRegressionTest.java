@@ -17,7 +17,6 @@ import com.alibaba.dashscope.errors.ApiStatusException;
 import com.alibaba.dashscope.errors.ApiTimeoutException;
 import com.alibaba.dashscope.errors.DashScopeException;
 import com.alibaba.dashscope.errors.PublicErrorCode;
-import com.alibaba.dashscope.resources.audio.TtsService;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.audio.AsrRecognizeParams;
 import com.alibaba.dashscope.types.audio.AsrRecognizeResult;
@@ -731,14 +730,10 @@ class AudioHttpRegressionTest {
   }
 
   @Test
-  void ttsDoesNotExposeHttpSubresource() {
-    assertAll(
-        () -> assertThrows(NoSuchMethodException.class, () -> TtsService.class.getMethod("http")),
-        () ->
-            assertFalse(
-                java.lang.reflect.Modifier.isPublic(
-                    Class.forName("com.alibaba.dashscope.resources.audio.TtsHttpService")
-                        .getModifiers())));
+  void ttsHttpSubresourceRetainsByteArraySynthesis() {
+    server.enqueue(sse("{\"output\":{\"audio\":\"AQID\"}}"));
+    assertArrayEquals(new byte[] {1, 2, 3}, client.audio().tts().http().synthesize(ttsParams()));
+    assertTrue(responseClosed.get(0).get());
   }
 
   @Test
@@ -748,7 +743,7 @@ class AudioHttpRegressionTest {
             "{\"request_id\":\"tts-output\",\"output\":{\"finish_reason\":\"stop\",\"audio\":{\"data\":\"AQID\",\"id\":\"audio-1\",\"url\":\"fixture-audio-url\",\"expires_at\":123}}}",
             "{\"output\":{\"binary\":\"BAU=\"}}",
             "{\"usage\":{\"input_tokens\":4,\"output_tokens\":3,\"total_tokens\":7}}"));
-    TtsSynthesisResult result = client.audio().tts().synthesize(ttsParams());
+    TtsSynthesisResult result = client.audio().tts().synthesizeResult(ttsParams());
     assertAll(
         () -> assertArrayEquals(new byte[] {1, 2, 3, 4, 5}, result.getAudioData()),
         () -> assertEquals("tts-output", result.getRequestId()),
@@ -767,7 +762,7 @@ class AudioHttpRegressionTest {
             "{\"request_id\":\"tts-latest\",\"output\":{\"finish_reason\":\"stop\",\"audio\":{\"data\":\"BAU=\",\"id\":\"audio-new\",\"url\":null,\"expires_at\":456}}}",
             "{\"request_id\":null,\"output\":{\"finish_reason\":null,\"audio\":null},\"usage\":{\"total_tokens\":7}}",
             "{\"usage\":null}"));
-    TtsSynthesisResult result = client.audio().tts().synthesize(ttsParams());
+    TtsSynthesisResult result = client.audio().tts().synthesizeResult(ttsParams());
     assertAll(
         () -> assertArrayEquals(new byte[] {1, 2, 3, 4, 5}, result.getAudioData()),
         () -> assertEquals("tts-latest", result.getRequestId()),
