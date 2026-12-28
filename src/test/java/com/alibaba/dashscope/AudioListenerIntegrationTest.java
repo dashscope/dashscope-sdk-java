@@ -830,6 +830,18 @@ class AudioListenerIntegrationTest {
           long deadline = System.nanoTime() + WAIT.toNanos();
           while (!peerClosed.get() && System.nanoTime() < deadline) Thread.yield();
           assertTrue(peerClosed.get(), "default transport did not observe peer close");
+          // Without a terminal the handle stays registered, so the demux close marker reaches
+          // its inbox; only that routing sets closed, the gate for the IllegalState send barrier
+          // below. (With a terminal the handle is unregistered before the close broadcast, so
+          // the pre-close awaitQueuedTerminal above is the barrier instead.)
+          if (terminalEvent == null) {
+            Collection<?> closeBarrier = (Collection<?>) field(channel, "inbox");
+            java.util.function.Predicate<Object> demuxedClose =
+                item -> ((TaskEvent) item).getKind() == TaskEvent.Kind.CLOSED;
+            awaitCondition(
+                () -> closeBarrier.stream().anyMatch(demuxedClose),
+                "demux did not route the peer close before the send barrier");
+          }
         } else {
           awaitQueuedTerminal(channel, terminalEvent);
         }
@@ -1240,6 +1252,9 @@ class AudioListenerIntegrationTest {
               // The real transport queue is the receipt barrier; never add a second audio task.
               awaitQueuedTerminal(ch, failed ? "task-failed" : "task-finished");
             } else if (mode == LateSendPeer.PEER_CLOSED) {
+              // notifyPeerClose runs on the reader thread and may precede demux routing of the
+              // terminal, so the receipt barrier must be established before the peer closes.
+              awaitQueuedTerminal(ch, failed ? "task-failed" : "task-finished");
               assertTrue(peer.socket.close(1000, "terminal then close"));
               assertTrue(peer.closed.await(3, TimeUnit.SECONDS));
               java.util.concurrent.atomic.AtomicBoolean peerClosed =
