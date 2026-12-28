@@ -363,7 +363,7 @@ public final class ModelsService {
       JsonNode body, String region, String workspace, String serviceSiteFilter) {
     JsonNode data = dataOf(body);
     if (data != null && data.isObject()) {
-      List<Model> models = convertModels(data.get("models"), region, workspace, serviceSiteFilter);
+      List<Model> models = convertModels(modelArray(data), region, workspace, serviceSiteFilter);
       JsonNode total = data.get("total");
       boolean totalUnknown = total == null || !total.isNumber();
       ModelList page =
@@ -380,18 +380,18 @@ public final class ModelsService {
     if (data != null && data.isArray()) {
       // A bare array is the whole catalog in one terminal page: no continuation even when the
       // array outgrows the requested page size.
-      List<Model> models = convertModels(data, region, workspace, serviceSiteFilter);
+      List<Model> models = convertModels(modelArray(data), region, workspace, serviceSiteFilter);
       return new ModelList(1, Math.max(models.size(), 1), models.size(), models).markTerminal();
     }
     return new ModelList(1, 10, 0, null);
   }
 
   private static List<Model> parseModels(JsonNode body, String region, String workspace) {
-    JsonNode data = dataOf(body);
-    if (data != null && data.isObject()) {
-      return convertModels(data.get("models"), region, workspace, null);
-    }
-    return new ArrayList<>();
+    return convertModels(modelArray(dataOf(body)), region, workspace, null);
+  }
+
+  private static JsonNode modelArray(JsonNode data) {
+    return data != null && data.isObject() ? data.get("models") : data;
   }
 
   private static List<Model> convertModels(

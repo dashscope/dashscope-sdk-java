@@ -106,6 +106,19 @@ class HappyOysterWaitMockTest {
   }
 
   @Test
+  void asyncWaitTimesOutWithQueuedPoll() {
+    try (DashScopeAsyncClient derived =
+        asyncClient.withOptions(ClientOptions.builder().executor(task -> {}).build())) {
+      CompletableFuture<?> wait =
+          derived.happyoyster().adventure().waitForWorldReady("enc_1", GAP, Duration.ofMillis(50));
+      ExecutionException error =
+          assertThrows(ExecutionException.class, () -> wait.get(1, TimeUnit.SECONDS));
+      assertTrue(error.getCause() instanceof ApiTimeoutException);
+      assertEquals(0, server.getRequestCount());
+    }
+  }
+
+  @Test
   void asyncWaitCompletesOnReady() throws Exception {
     enqueue(GENERATING, 1);
     enqueue(READY, 1);

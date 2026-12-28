@@ -3,6 +3,7 @@ package com.alibaba.dashscope.resources.batchchat;
 
 import com.alibaba.dashscope.RequestOptions;
 import com.alibaba.dashscope.config.ResolvedConfig;
+import com.alibaba.dashscope.shared.CompatibleChatRequest;
 import com.alibaba.dashscope.transport.HttpTransport;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.transport.ResponseEnvelope;
@@ -89,10 +90,10 @@ public final class BatchChatCompletionsService {
     ObjectMapper mapper = JsonSupport.mapper();
     ObjectNode root = mapper.createObjectNode();
     root.put("model", model);
-    root.set("messages", mapper.valueToTree(params.getMessages()));
+    root.set("messages", CompatibleChatRequest.buildMessages(mapper, params.getMessages(), true));
     putIfNotNull(root, "temperature", params.getTemperature());
     putIfNotNull(root, "top_p", params.getTopP());
-    putIfNotNull(root, "max_tokens", params.getMaxTokens());
+    CompatibleChatRequest.putTokenLimit(root, params);
     putIfNotNull(root, "seed", params.getSeed());
     putIfNotNull(root, "presence_penalty", params.getPresencePenalty());
     putIfNotNull(root, "repetition_penalty", params.getRepetitionPenalty());
@@ -126,6 +127,7 @@ public final class BatchChatCompletionsService {
     if (params.getParameters() != null) {
       params.getParameters().forEach((k, v) -> root.set(k, mapper.valueToTree(v)));
     }
+    CompatibleChatRequest.preferCompletionTokenLimit(root);
     root.remove("stream");
     return root;
   }

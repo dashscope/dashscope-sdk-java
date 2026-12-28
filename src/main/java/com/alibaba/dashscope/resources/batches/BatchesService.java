@@ -14,7 +14,6 @@ import com.alibaba.dashscope.transport.ResponseEnvelope;
 import com.alibaba.dashscope.types.batches.Batch;
 import com.alibaba.dashscope.types.batches.BatchCreateParams;
 import com.alibaba.dashscope.types.batches.BatchListParams;
-import com.alibaba.dashscope.types.batches.BatchValidation;
 import com.alibaba.dashscope.types.batches.FileContent;
 import com.alibaba.dashscope.types.common.CursorPage;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -203,7 +202,7 @@ public final class BatchesService {
   }
 
   public Batch wait(String batchId, Duration waitTimeout, RequestOptions options) {
-    String id = BatchValidation.requireId(batchId, "batch_id");
+    String id = requireRawBatchId(batchId);
     Duration budget = waitTimeout == null ? DEFAULT_WAIT_TIMEOUT : waitTimeout;
     long timeoutNanos = budget.toNanos();
     long start = System.nanoTime();
@@ -280,6 +279,18 @@ public final class BatchesService {
         opts.getTimeout() != null ? opts.getTimeout() : transport.config().getTimeout();
     Duration bounded = configured.compareTo(remaining) <= 0 ? configured : remaining;
     return opts.toBuilder().timeout(bounded).build();
+  }
+
+  /**
+   * Validates but keeps the RAW id: {@code get} percent-encodes per call, so encoding here would
+   * double-encode on every poll. Package-private so the async wait entry shares the same gate.
+   */
+  static String requireRawBatchId(String batchId) {
+    // Same gate as get/cancel, applied at the wait entry: a zero budget must not turn an
+    // invalid id into a timeout. The encoded form is discarded; polling goes through get,
+    // which encodes the raw id exactly once.
+    ResourceIds.encodePathId(batchId, "batch_id");
+    return batchId;
   }
 
   static RuntimeException waitTimeout(String batchId, long elapsedNanos) {

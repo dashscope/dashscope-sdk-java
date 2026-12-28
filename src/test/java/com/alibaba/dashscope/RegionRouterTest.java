@@ -126,6 +126,15 @@ class RegionRouterTest {
   }
 
   @Test
+  void discoversRegionFromBareArrayCatalog() {
+    bj.enqueue(okJson("{\"output\":[{\"model\":\"qwen-plus\"}]}"));
+    sg.enqueue(okJson("{\"data\":[]}"));
+    ModelAvailability availability =
+        new RegionRouter(clients(), true).models().availableRegions("qwen-plus");
+    assertEquals(Collections.singletonList("cn-beijing"), availability.availableIn());
+  }
+
+  @Test
   void blankModelRejected() {
     RegionRouter router = new RegionRouter(clients(), true);
     assertThrows(IllegalArgumentException.class, () -> router.models().availableRegions(" "));

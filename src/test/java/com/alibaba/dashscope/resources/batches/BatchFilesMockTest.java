@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.DashScopeClient;
+import com.alibaba.dashscope.errors.ApiStatusException;
 import com.alibaba.dashscope.shared.SdkInfo;
 import com.alibaba.dashscope.types.batches.BatchFile;
 import com.alibaba.dashscope.types.batches.BatchFile.FileDeletion;
@@ -204,6 +205,41 @@ class BatchFilesMockTest {
     assertEquals("{\"a\":1}\n{\"a\":2}\n", content.text());
     assertFalse(content.isError());
     assertEquals("/files/file-abc/content", server.takeRequest(5, TimeUnit.SECONDS).getPath());
+  }
+
+  @Test
+  void contentRaisesOnRedirectInsteadOfReturningBody() throws Exception {
+    // Redirects are disabled on purpose: an un-followed 302 must never masquerade as a file body.
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(302)
+            .setHeader("Location", "https://elsewhere.example/files/file-abc")
+            .setBody("<html>moved</html>"));
+    ApiStatusException e =
+        assertThrows(ApiStatusException.class, () -> client.batches().files().content("file-abc"));
+    assertEquals(302, e.getStatusCode());
+    assertEquals("HTTP_302", e.getCode());
+  }
+
+  @Test
+  void lenientContentMarksRedirectAsError() throws Exception {
+    try (DashScopeClient lenient =
+        DashScopeClient.builder()
+            .apiKey("test-key")
+            .baseUrl(server.url("/").toString())
+            .maxRetries(0)
+            .raiseOnError(false)
+            .build()) {
+      server.enqueue(
+          new MockResponse()
+              .setResponseCode(302)
+              .setHeader("Location", "https://elsewhere.example/files/file-abc")
+              .setBody("<html>moved</html>"));
+      FileContent content = lenient.batches().files().content("file-abc");
+      assertTrue(content.isError());
+      assertEquals(302, content.getStatusCode());
+      assertEquals("HTTP_302", content.getCode());
+    }
   }
 
   @Test

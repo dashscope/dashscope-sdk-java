@@ -176,6 +176,20 @@ class ModelsMockTest {
   }
 
   @Test
+  void availabilityAcceptsBareOutputArray() {
+    server.enqueue(okJson("{\"output\":[{\"model\":\"qwen-max\"}]}"));
+    assertTrue(client.models().isAvailable("qwen-max"));
+  }
+
+  @Test
+  void getAcceptsBareDataArray() {
+    server.enqueue(okJson("{\"data\":[{\"model\":\"qwen-max\"}],\"request_id\":\"array-lookup\"}"));
+    Model model = client.models().get("qwen-max");
+    assertEquals("qwen-max", model.getModel());
+    assertEquals("array-lookup", model.getRequestId());
+  }
+
+  @Test
   void nonObjectModelElementsSkipped() throws Exception {
     // Same leniency as the meta sub-resources: only object elements become models.
     server.enqueue(okJson("{\"output\":{\"models\":[\"x\",null,{\"model\":\"a\"}],\"total\":1}}"));

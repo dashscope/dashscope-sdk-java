@@ -542,6 +542,18 @@ class JobsMockTest {
   }
 
   @Test
+  void asyncWaitTimesOutWithQueuedPoll() {
+    try (DashScopeAsyncClient client = asyncClient().executor(task -> {}).build()) {
+      CompletableFuture<Job> wait =
+          client.jobs().wait("task-running", Duration.ofMillis(50), RequestOptions.NONE);
+      ExecutionException error =
+          assertThrows(ExecutionException.class, () -> wait.get(1, TimeUnit.SECONDS));
+      assertTrue(error.getCause() instanceof ApiTimeoutException);
+      assertEquals(0, server.getRequestCount());
+    }
+  }
+
+  @Test
   void asyncWaitReleasesOnlyWorkerBetweenPolls() throws Exception {
     ExecutorService worker = Executors.newSingleThreadExecutor();
     try (DashScopeAsyncClient client = asyncClient().executor(worker).build()) {

@@ -19,10 +19,14 @@ import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.completions.ChatCompletion;
 import com.alibaba.dashscope.types.completions.ChatCompletionCreateParams;
 import com.alibaba.dashscope.types.messages.Message;
+import com.alibaba.dashscope.types.multimodal.ContentPart;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -161,6 +165,61 @@ class BatchChatMockTest {
     assertFalse(body.has("stream"));
     assertFalse(body.has("input"));
     assertFalse(body.has("parameters"));
+  }
+
+  @Test
+  void asyncCreateMapsTypedPartsToOpenAiFormatWithoutStreaming() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"choices\":[]}"));
+    Message message =
+        Message.userParts(
+            Arrays.asList(
+                ContentPart.text("describe"),
+                ContentPart.image("https://example.com/image.png").withValue("detail", "low")));
+    asyncClient
+        .batchChat()
+        .completions()
+        .create(
+            ChatCompletionCreateParams.builder()
+                .model("qwen4-max")
+                .messages(Collections.singletonList(message))
+                .parameters(Collections.singletonMap("stream", true))
+                .build())
+        .get(10, TimeUnit.SECONDS);
+
+    JsonNode body =
+        JsonSupport.readTree(server.takeRequest(5, TimeUnit.SECONDS).getBody().readUtf8());
+    assertEquals(
+        JsonSupport.readTree(
+            "[{\"type\":\"text\",\"text\":\"describe\"},"
+                + "{\"type\":\"image_url\",\"image_url\":{\"url\":\"https://example.com/image.png\",\"detail\":\"low\"}}]"),
+        body.at("/messages/0/content"));
+    assertFalse(body.has("stream"));
+  }
+
+  @Test
+  void createPreservesAlreadyCompatibleContentParts() throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"choices\":[]}"));
+    Map<String, Object> image = new LinkedHashMap<>();
+    image.put("type", "image_url");
+    image.put("image_url", Collections.singletonMap("url", "https://example.com/image.png"));
+    image.put("max_pixels", 2048);
+    client
+        .batchChat()
+        .completions()
+        .create(
+            ChatCompletionCreateParams.builder()
+                .model("qwen4-max")
+                .messages(
+                    Collections.singletonList(
+                        Message.userParts(Collections.singletonList(ContentPart.fromMap(image)))))
+                .build());
+
+    JsonNode body =
+        JsonSupport.readTree(server.takeRequest(5, TimeUnit.SECONDS).getBody().readUtf8());
+    assertEquals(
+        JsonSupport.readTree(
+            "{\"type\":\"image_url\",\"image_url\":{\"url\":\"https://example.com/image.png\"},\"max_pixels\":2048}"),
+        body.at("/messages/0/content/0"));
   }
 
   @Test

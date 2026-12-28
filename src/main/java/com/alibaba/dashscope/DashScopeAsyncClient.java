@@ -4,6 +4,7 @@ package com.alibaba.dashscope;
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
 import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.config.ResolvedConfig;
+import com.alibaba.dashscope.resources.AsyncFutures.WaitScheduler;
 import com.alibaba.dashscope.resources.apps.AppsAsyncService;
 import com.alibaba.dashscope.resources.apps.AppsService;
 import com.alibaba.dashscope.resources.audio.AudioAsyncService;
@@ -56,8 +57,6 @@ import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -103,8 +102,9 @@ public final class DashScopeAsyncClient implements AutoCloseable {
   private final OpenAiAsyncService openai;
   private final OssAsyncService oss;
   private final HappyOysterAsyncService happyOyster;
-  private final ScheduledExecutorService batchWaitScheduler;
+  private final WaitScheduler batchWaitScheduler;
   private final boolean ownsScheduler;
+
   private volatile AgentStudioClient agentStudio;
 
   private DashScopeAsyncClient(
@@ -112,7 +112,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
       HttpTransport transport,
       Executor executor,
       boolean ownsExecutor,
-      ScheduledExecutorService batchWaitScheduler,
+      WaitScheduler batchWaitScheduler,
       boolean ownsScheduler) {
     this.options = options;
     this.transport = transport;
@@ -312,14 +312,14 @@ public final class DashScopeAsyncClient implements AutoCloseable {
 
   @Override
   public void close() {
+    if (ownsScheduler) {
+      batchWaitScheduler.closeWaits();
+    }
     AgentStudioClient c = agentStudio;
     if (c != null) {
       c.close();
     }
-    jobs.close();
-    batches.close();
-    fineTunes.close();
-    happyOyster.close();
+    failPendingWaits();
     transport.close();
     if (ownsExecutor && executor instanceof ExecutorService) {
       ((ExecutorService) executor).shutdown();
@@ -329,13 +329,14 @@ public final class DashScopeAsyncClient implements AutoCloseable {
     }
   }
 
-  static ScheduledExecutorService newBatchWaitScheduler() {
-    return Executors.newSingleThreadScheduledExecutor(
-        r -> {
-          Thread t = new Thread(r, "dashscope-batch-wait-1");
-          t.setDaemon(true);
-          return t;
-        });
+  /**
+   * Fails in-flight wait futures without shutting down the shared transport, executor or scheduler.
+   */
+  void failPendingWaits() {
+    jobs.close();
+    batches.close();
+    fineTunes.close();
+    happyOyster.close();
   }
 
   static ExecutorService newExecutor(int maxConcurrency) {
@@ -438,12 +439,7 @@ public final class DashScopeAsyncClient implements AutoCloseable {
         executor = newExecutor(resolved.getMaxRequests());
       }
       return new DashScopeAsyncClient(
-          built,
-          new HttpTransport(resolved),
-          executor,
-          ownsExecutor,
-          newBatchWaitScheduler(),
-          true);
+          built, new HttpTransport(resolved), executor, ownsExecutor, new WaitScheduler(), true);
     }
   }
 }

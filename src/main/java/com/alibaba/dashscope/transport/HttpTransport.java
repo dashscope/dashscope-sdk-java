@@ -399,8 +399,10 @@ public final class HttpTransport implements AutoCloseable {
   }
 
   /**
-   * GET returning raw bytes without JSON parsing of success bodies (batch file downloads). Error
-   * responses (status &ge; 400) go through the standard error envelope and raise when configured.
+   * GET returning raw bytes without JSON parsing of success bodies (batch file downloads). Only 2xx
+   * is a success: redirects are deliberately disabled, so a 3xx must surface as an error instead of
+   * being mistaken for the file body. Errors go through the standard error envelope and raise when
+   * configured.
    */
   public RawResponse executeGetRaw(String path, String module, RequestOptions options) {
     RequestOptions opts = options == null ? RequestOptions.NONE : options;
@@ -436,7 +438,7 @@ public final class HttpTransport implements AutoCloseable {
       response.close();
     }
     String requestId = JsonSupport.requestId(null, headers);
-    if (status >= 400) {
+    if (status < 200 || status >= 300) {
       JsonNode errorBody =
           JsonSupport.parseErrorBody(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
       String code = JsonSupport.errorCode(errorBody);

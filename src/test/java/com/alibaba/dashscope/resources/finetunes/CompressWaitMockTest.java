@@ -19,9 +19,11 @@ import com.alibaba.dashscope.types.finetunes.CompressJobList;
 import com.alibaba.dashscope.types.finetunes.CompressJobListParams;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -330,6 +332,35 @@ class CompressWaitMockTest {
     int settled = server.getRequestCount();
     Thread.sleep(200);
     assertEquals(settled, server.getRequestCount()); // chain stopped, no further polls
+  }
+
+  @Test
+  void cancelBeforeQueuedPollStartsPreventsGet() {
+    server.enqueue(jobJson("SUCCEEDED", ""));
+    Queue<Runnable> tasks = new ArrayDeque<>();
+    CompressJobsAsyncService queued = new CompressJobsAsyncService(jobs, tasks::add, scheduler);
+    CompletableFuture<CompressJob> wait =
+        queued.wait("cj-1", Duration.ofSeconds(5), RequestOptions.NONE);
+    Runnable poll = tasks.remove();
+    assertTrue(wait.cancel(true));
+    poll.run();
+    assertEquals(0, server.getRequestCount());
+    assertTrue(wait.isCancelled());
+  }
+
+  @Test
+  void queuedPollTimesOutBeforeExecutorRunsAndDoesNotIssueGet() throws Exception {
+    server.enqueue(jobJson("SUCCEEDED", "")); // must never be consumed
+    Queue<Runnable> tasks = new ArrayDeque<>();
+    CompressJobsAsyncService queued = new CompressJobsAsyncService(jobs, tasks::add, scheduler);
+    CompletableFuture<CompressJob> wait =
+        queued.wait("cj-1", Duration.ofMillis(50), RequestOptions.NONE);
+    Runnable poll = tasks.remove();
+    ExecutionException error =
+        assertThrows(ExecutionException.class, () -> wait.get(1, TimeUnit.SECONDS));
+    assertTrue(error.getCause() instanceof ApiTimeoutException);
+    poll.run();
+    assertEquals(0, server.getRequestCount(), "a poll started after the deadline must not GET");
   }
 
   @Test

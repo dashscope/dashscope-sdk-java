@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -131,6 +132,70 @@ class OpenAiChatMockTest {
   }
 
   @Test
+  void openAiChatTokenLimitsRespectFieldPrecedence() throws Exception {
+    assertTokenLimitPrecedence(client.openai().chat().completions()::create);
+  }
+
+  @Test
+  void batchChatTokenLimitsRespectFieldPrecedence() throws Exception {
+    assertTokenLimitPrecedence(client.batchChat().completions()::create);
+  }
+
+  private void assertTokenLimitPrecedence(
+      Function<ChatCompletionCreateParams, ChatCompletion> create) throws Exception {
+    ChatCompletionCreateParams.Builder params =
+        ChatCompletionCreateParams.builder()
+            .model("qwen4-max")
+            .messages(Collections.singletonList(Message.user("hello")));
+
+    JsonNode legacy = requestBody(create, params.maxTokens(99).build());
+    assertEquals(99, legacy.path("max_tokens").asInt());
+    assertFalse(legacy.has("max_completion_tokens"));
+
+    JsonNode modern = requestBody(create, params.maxTokens(null).maxCompletionTokens(32).build());
+    assertEquals(32, modern.path("max_completion_tokens").asInt());
+    assertFalse(modern.has("max_tokens"));
+
+    JsonNode both = requestBody(create, params.maxTokens(99).build());
+    assertEquals(32, both.path("max_completion_tokens").asInt());
+    assertFalse(both.has("max_tokens"));
+
+    JsonNode passthrough =
+        requestBody(
+            create,
+            params
+                .maxCompletionTokens(null)
+                .extraInput(Collections.singletonMap("max_completion_tokens", 24))
+                .parameters(Collections.singletonMap("max_tokens", 77))
+                .build());
+    assertEquals(24, passthrough.path("max_completion_tokens").asInt());
+    assertFalse(passthrough.has("max_tokens"));
+
+    // An explicit JSON-null modern limit means "unset": the real legacy cap must survive and the
+    // null key must not reach the wire (Jackson has() is true for explicit nulls).
+    JsonNode nullModern =
+        requestBody(
+            create,
+            ChatCompletionCreateParams.builder()
+                .model("qwen4-max")
+                .messages(Collections.singletonList(Message.user("hello")))
+                .maxTokens(99)
+                .extraInput(Collections.singletonMap("max_completion_tokens", null))
+                .build());
+    assertEquals(99, nullModern.path("max_tokens").asInt());
+    assertFalse(nullModern.has("max_completion_tokens"));
+  }
+
+  private JsonNode requestBody(
+      Function<ChatCompletionCreateParams, ChatCompletion> create,
+      ChatCompletionCreateParams params)
+      throws Exception {
+    server.enqueue(new MockResponse().setResponseCode(200).setBody(COMPLETION_JSON));
+    create.apply(params);
+    return JsonSupport.readTree(server.takeRequest(5, TimeUnit.SECONDS).getBody().readUtf8());
+  }
+
+  @Test
   void extensionKeysAndPassthroughReachTopLevel() throws Exception {
     server.enqueue(new MockResponse().setResponseCode(200).setBody(COMPLETION_JSON));
     client
@@ -173,6 +238,7 @@ class OpenAiChatMockTest {
                 ChatCompletionCreateParams.builder()
                     .model("qwen-plus")
                     .messages(Collections.singletonList(Message.user("hello")))
+                    .maxCompletionTokens(32)
                     .parameters(
                         Collections.singletonMap(
                             "stream_options",
@@ -194,6 +260,8 @@ class OpenAiChatMockTest {
     JsonNode body = JsonSupport.readTree(request.getBody().readUtf8());
     assertTrue(body.get("stream").asBoolean());
     assertTrue(body.get("stream_options").get("include_usage").asBoolean());
+    assertEquals(32, body.path("max_completion_tokens").asInt());
+    assertFalse(body.has("max_tokens"));
     assertFalse(body.has("incremental_output"));
   }
 

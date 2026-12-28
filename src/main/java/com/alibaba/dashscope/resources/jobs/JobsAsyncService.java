@@ -7,13 +7,9 @@ import com.alibaba.dashscope.types.common.Page;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /** Async variant of {@link JobsService}. */
@@ -21,8 +17,7 @@ public final class JobsAsyncService {
   private final JobsService sync;
   private final Executor executor;
   private final ScheduledExecutorService waitScheduler;
-  private final Set<CompletableFuture<Job>> pendingWaits = ConcurrentHashMap.newKeySet();
-  private volatile boolean waitsClosed;
+  private final AsyncFutures.WaitScope pendingWaits = new AsyncFutures.WaitScope();
 
   public JobsAsyncService(JobsService sync, Executor executor) {
     this(sync, executor, null);
@@ -58,27 +53,24 @@ public final class JobsAsyncService {
       return AsyncFutures.supplyAsync(() -> sync.wait(taskId, waitTimeout, options), executor);
     }
 
-    CompletableFuture<Job> result = new CompletableFuture<>();
     long timeoutNanos;
     try {
       timeoutNanos = JobsService.waitBudgetNanos(waitTimeout);
     } catch (ArithmeticException e) {
-      result.completeExceptionally(e);
-      return result;
+      CompletableFuture<Job> failed = new CompletableFuture<>();
+      failed.completeExceptionally(e);
+      return failed;
     }
-    ScheduledWait wait = new ScheduledWait(taskId, options, timeoutNanos, result);
-    pendingWaits.add(result);
-    result.whenComplete(
-        (job, error) -> {
-          pendingWaits.remove(result);
-          wait.cancelTimer();
-        });
-    if (waitsClosed) {
-      result.completeExceptionally(waitClosed());
-    } else {
-      wait.poll(JobsService.INITIAL_POLL_MS);
-    }
-    return result;
+    long start = System.nanoTime();
+    AsyncFutures.Wait<Job> wait =
+        pendingWaits.start(
+            waitScheduler,
+            "task",
+            start,
+            timeoutNanos,
+            elapsed -> JobsService.waitTimeout(taskId, elapsed));
+    new ScheduledWait(taskId, options, timeoutNanos, start, wait).poll(JobsService.INITIAL_POLL_MS);
+    return wait.future();
   }
 
   public CompletableFuture<Job> cancel(String taskId, RequestOptions options) {
@@ -90,30 +82,29 @@ public final class JobsAsyncService {
   }
 
   void closeWaits() {
-    waitsClosed = true;
-    for (CompletableFuture<Job> pending : pendingWaits) {
-      pending.completeExceptionally(waitClosed());
-    }
-  }
-
-  private static IllegalStateException waitClosed() {
-    return new IllegalStateException("client closed while waiting for task");
+    pendingWaits.close();
   }
 
   private final class ScheduledWait {
     private final String taskId;
     private final RequestOptions options;
     private final long timeoutNanos;
-    private final long start = System.nanoTime();
+    private final long start;
+    private final AsyncFutures.Wait<Job> wait;
     private final CompletableFuture<Job> result;
-    private volatile ScheduledFuture<?> nextPoll;
 
     ScheduledWait(
-        String taskId, RequestOptions options, long timeoutNanos, CompletableFuture<Job> result) {
+        String taskId,
+        RequestOptions options,
+        long timeoutNanos,
+        long start,
+        AsyncFutures.Wait<Job> wait) {
       this.taskId = taskId;
       this.options = options;
       this.timeoutNanos = timeoutNanos;
-      this.result = result;
+      this.start = start;
+      this.wait = wait;
+      this.result = wait.future();
     }
 
     void poll(long delayMs) {
@@ -127,7 +118,18 @@ public final class JobsAsyncService {
       }
       AsyncFutures.supplyAsync(
               // A wait can also finish after dispatch but before the executor starts this poll.
-              () -> result.isDone() ? null : sync.poll(taskId, options, timeoutNanos, start),
+              () -> {
+                if (result.isDone()) {
+                  return null;
+                }
+                // The executor queue can hold this poll past the deadline: fail without a GET.
+                long elapsedNow = System.nanoTime() - start;
+                if (timeoutNanos <= elapsedNow) {
+                  result.completeExceptionally(JobsService.waitTimeout(taskId, elapsedNow));
+                  return null;
+                }
+                return sync.poll(taskId, options, timeoutNanos, start);
+              },
               executor)
           .whenComplete(
               (job, error) -> {
@@ -152,27 +154,10 @@ public final class JobsAsyncService {
         return;
       }
       long nextDelay = Math.min(delayMs * 2, JobsService.MAX_POLL_MS);
-      try {
-        ScheduledFuture<?> timer =
-            waitScheduler.schedule(
-                () -> poll(nextDelay),
-                Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(delayMs)),
-                TimeUnit.NANOSECONDS);
-        nextPoll = timer;
-        // Handle cancellation that completed just before publication of this timer.
-        if (result.isDone()) {
-          timer.cancel(false);
-        }
-      } catch (RejectedExecutionException e) {
-        result.completeExceptionally(e);
-      }
-    }
-
-    void cancelTimer() {
-      ScheduledFuture<?> timer = nextPoll;
-      if (timer != null) {
-        timer.cancel(false);
-      }
+      wait.schedulePoll(
+          () -> poll(nextDelay),
+          Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(delayMs)),
+          TimeUnit.NANOSECONDS);
     }
   }
 }

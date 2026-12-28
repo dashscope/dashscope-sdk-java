@@ -7,18 +7,15 @@ import com.alibaba.dashscope.resources.AsyncFutures;
 import com.alibaba.dashscope.types.batches.Batch;
 import com.alibaba.dashscope.types.batches.BatchCreateParams;
 import com.alibaba.dashscope.types.batches.BatchListParams;
-import com.alibaba.dashscope.types.batches.BatchValidation;
 import com.alibaba.dashscope.types.batches.FileContent;
 import com.alibaba.dashscope.types.common.AsyncCursorPage;
 import com.alibaba.dashscope.types.common.CursorPage;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -34,7 +31,7 @@ public final class BatchesAsyncService {
   private final BatchFilesAsyncService files;
   private final long initialPollMs;
   private final long maxPollMs;
-  private final Set<CompletableFuture<Batch>> pendingWaits = ConcurrentHashMap.newKeySet();
+  private final AsyncFutures.WaitScope pendingWaits = new AsyncFutures.WaitScope();
 
   public BatchesAsyncService(
       BatchesService sync, Executor executor, ScheduledExecutorService scheduler) {
@@ -192,19 +189,24 @@ public final class BatchesAsyncService {
       String batchId, Duration waitTimeout, RequestOptions options) {
     String id;
     try {
-      id = BatchValidation.requireId(batchId, "batch_id");
+      id = BatchesService.requireRawBatchId(batchId);
     } catch (IllegalArgumentException e) {
       CompletableFuture<Batch> failed = new CompletableFuture<>();
       failed.completeExceptionally(e);
       return failed;
     }
-    CompletableFuture<Batch> result = new CompletableFuture<>();
-    pendingWaits.add(result);
-    result.whenComplete((batch, error) -> pendingWaits.remove(result));
     long budgetNanos =
         (waitTimeout == null ? BatchesService.DEFAULT_WAIT_TIMEOUT : waitTimeout).toNanos();
-    schedulePoll(id, options, result, System.nanoTime(), budgetNanos, initialPollMs);
-    return result;
+    long start = System.nanoTime();
+    AsyncFutures.Wait<Batch> wait =
+        pendingWaits.start(
+            scheduler,
+            "batch",
+            start,
+            budgetNanos,
+            elapsed -> BatchesService.waitTimeout(id, elapsed));
+    schedulePoll(id, options, wait, start, budgetNanos, initialPollMs);
+    return wait.future();
   }
 
   public CompletableFuture<Batch> wait(Batch batch) {
@@ -231,10 +233,11 @@ public final class BatchesAsyncService {
   private void schedulePoll(
       String batchId,
       RequestOptions options,
-      CompletableFuture<Batch> result,
+      AsyncFutures.Wait<Batch> wait,
       long start,
       long budgetNanos,
       long pollMs) {
+    CompletableFuture<Batch> result = wait.future();
     if (result.isDone()) {
       // close()/cancel() already settled the future: stop the chain instead of polling on
       return;
@@ -244,8 +247,22 @@ public final class BatchesAsyncService {
       result.completeExceptionally(BatchesService.waitTimeout(batchId, System.nanoTime() - start));
       return;
     }
-    RequestOptions bounded = boundedOptions(options, remainingNanos);
-    AsyncFutures.supplyAsync(() -> sync.get(batchId, bounded), executor)
+    AsyncFutures.supplyAsync(
+            () -> {
+              if (result.isDone()) {
+                throw new CancellationException("batch wait already completed");
+              }
+              // The executor queue can hold this poll past the deadline: re-check before the
+              // GET and bound the request to the budget still left when the poll starts.
+              long remaining = budgetNanos - (System.nanoTime() - start);
+              if (remaining <= 0) {
+                result.completeExceptionally(
+                    BatchesService.waitTimeout(batchId, System.nanoTime() - start));
+                throw new CancellationException("batch wait timed out before poll started");
+              }
+              return sync.get(batchId, boundedOptions(options, remaining));
+            },
+            executor)
         .whenComplete(
             (batch, error) -> {
               if (error != null) {
@@ -282,15 +299,10 @@ public final class BatchesAsyncService {
               }
               long delayMs = Math.min(pollMs, Duration.ofNanos(remaining).toMillis());
               long nextPollMs = Math.min(pollMs * 2, maxPollMs);
-              try {
-                scheduler.schedule(
-                    () -> schedulePoll(batchId, options, result, start, budgetNanos, nextPollMs),
-                    delayMs,
-                    TimeUnit.MILLISECONDS);
-              } catch (RejectedExecutionException e) {
-                // scheduler shut down mid-wait: fail the future instead of swallowing the rejection
-                result.completeExceptionally(e);
-              }
+              wait.schedulePoll(
+                  () -> schedulePoll(batchId, options, wait, start, budgetNanos, nextPollMs),
+                  delayMs,
+                  TimeUnit.MILLISECONDS);
             });
   }
 
@@ -298,11 +310,7 @@ public final class BatchesAsyncService {
    * Fails in-flight {@code wait} futures so callers never hang; invoked by the client's close().
    */
   public void close() {
-    for (CompletableFuture<Batch> pending : pendingWaits) {
-      pending.completeExceptionally(
-          new IllegalStateException("client closed while waiting for batch"));
-    }
-    pendingWaits.clear();
+    pendingWaits.close();
   }
 
   private RequestOptions boundedOptions(RequestOptions options, long remainingNanos) {

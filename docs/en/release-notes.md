@@ -82,6 +82,8 @@ Documentation source version: **{{ sdk_version }}**. Published versions are list
   daemon scheduler without occupying worker threads.
 - **Behavior change**: `HttpTransport` GET/DELETE/form paths accept absolute URLs, which now
   bypass the resolved base URL (used by compatible-mode endpoints); relative paths are unchanged.
+- **Migration note**: the shared HTTP transport no longer follows redirects automatically. If your
+  proxy or custom gateway redirects SDK requests, configure the final endpoint directly instead.
 
 ## 3.0 highlights
 

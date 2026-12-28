@@ -12,7 +12,8 @@ import java.nio.file.Path;
 /**
  * Raw file-content download (spec §3.4): the body is JSONL bytes, not a JSON envelope. Under
  * raiseOnError(false) a failed download keeps the gateway error bytes; {@link #isError()} keys off
- * the HTTP status so callers can check before decoding.
+ * the HTTP status (only 2xx counts as success — redirects are disabled, so a 3xx would otherwise
+ * masquerade as a file body) so callers can check before decoding.
  */
 public final class FileContent extends ResponseBase {
   private final byte[] body;
@@ -32,7 +33,7 @@ public final class FileContent extends ResponseBase {
 
   @Override
   public boolean isError() {
-    return getStatusCode() >= 400;
+    return getStatusCode() < 200 || getStatusCode() >= 300;
   }
 
   /** Writes the bytes to {@code target}, creating parent directories as needed. */

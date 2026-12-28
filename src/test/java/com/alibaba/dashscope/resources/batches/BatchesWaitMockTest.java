@@ -20,6 +20,9 @@ import com.alibaba.dashscope.types.batches.BatchCreateParams;
 import com.alibaba.dashscope.types.common.AsyncCursorPage;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -404,6 +407,76 @@ class BatchesWaitMockTest {
   }
 
   @Test
+  void parentCloseFailsDerivedClientPendingWait() throws Exception {
+    for (int i = 0; i < 20; i++) {
+      server.enqueue(okJson("{\"id\":\"batch_1\",\"status\":\"in_progress\"}"));
+    }
+    DashScopeAsyncClient derived = asyncClient.withOptions(ClientOptions.builder().build());
+    CompletableFuture<Batch> future =
+        derived.batches().wait("batch_1", Duration.ofSeconds(60), RequestOptions.NONE);
+    assertNotNull(
+        server.takeRequest(5, TimeUnit.SECONDS)); // first poll served; next queued ~1s out
+    asyncClient.close(); // parent owns the shared scheduler; the derived wait must fail, not hang
+    try {
+      future.get(5, TimeUnit.SECONDS);
+      throw new AssertionError("expected ExecutionException");
+    } catch (ExecutionException e) {
+      assertTrue(e.getCause() instanceof IllegalStateException);
+    }
+  }
+
+  @Test
+  void cancelBeforeQueuedPollStartsPreventsGet() {
+    server.enqueue(batchJson("completed", ""));
+    Queue<Runnable> tasks = new ArrayDeque<>();
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    try {
+      BatchesAsyncService queued = new BatchesAsyncService(batches, tasks::add, scheduler);
+      CompletableFuture<Batch> wait = queued.wait("batch_1", Duration.ofSeconds(5));
+      Runnable poll = tasks.remove();
+      assertTrue(wait.cancel(true));
+      poll.run();
+      assertEquals(0, server.getRequestCount());
+      assertTrue(wait.isCancelled());
+    } finally {
+      scheduler.shutdownNow();
+    }
+  }
+
+  @Test
+  void parentCloseRejectsNewWaitOnDerivedClientWithoutUsingPollExecutor() {
+    Queue<Runnable> tasks = new ArrayDeque<>();
+    try (DashScopeAsyncClient derived =
+        asyncClient.withOptions(ClientOptions.builder().executor(tasks::add).build())) {
+      asyncClient.close();
+      CompletableFuture<Batch> wait = derived.batches().wait("batch_1", Duration.ofSeconds(60));
+      ExecutionException error =
+          assertThrows(ExecutionException.class, () -> wait.get(1, TimeUnit.SECONDS));
+      assertTrue(error.getCause() instanceof IllegalStateException);
+      assertTrue(tasks.isEmpty());
+    }
+  }
+
+  @Test
+  void queuedPollTimesOutBeforeExecutorRunsAndDoesNotIssueGet() throws Exception {
+    server.enqueue(batchJson("completed", "")); // must never be consumed
+    Queue<Runnable> tasks = new ArrayDeque<>();
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    try {
+      BatchesAsyncService queued = new BatchesAsyncService(batches, tasks::add, scheduler);
+      CompletableFuture<Batch> wait = queued.wait("batch_1", Duration.ofMillis(50));
+      Runnable poll = tasks.remove();
+      ExecutionException error =
+          assertThrows(ExecutionException.class, () -> wait.get(1, TimeUnit.SECONDS));
+      assertTrue(error.getCause() instanceof ApiTimeoutException);
+      poll.run();
+      assertEquals(0, server.getRequestCount(), "a poll started after the deadline must not GET");
+    } finally {
+      scheduler.shutdownNow();
+    }
+  }
+
+  @Test
   void cancelStopsPolling() throws Exception {
     for (int i = 0; i < 20; i++) {
       server.enqueue(okJson("{\"id\":\"batch_1\",\"status\":\"in_progress\"}"));
@@ -415,5 +488,84 @@ class BatchesWaitMockTest {
     int countAtCancel = server.getRequestCount();
     Thread.sleep(3500);
     assertEquals(countAtCancel, server.getRequestCount(), "polling must stop after cancel");
+  }
+
+  @Test
+  void waitBatchIdValidationMatchesGet() throws Exception {
+    for (int i = 0; i < 6; i++) {
+      server.enqueue(okJson("{\"id\":\"batch_1\",\"status\":\"completed\"}"));
+    }
+    // wait must reject bad ids with the same messages as get/cancel.
+    for (String bad : Arrays.asList(null, "", " ")) {
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> batches.wait(bad, Duration.ofSeconds(1), RequestOptions.NONE));
+      assertEquals("batch_id must be a non-empty string", e.getMessage());
+    }
+    for (String bad : new String[] {".", ".."}) {
+      // A zero budget must not turn an invalid id into a timeout, and the entry must
+      // reject before any poll (the first get would otherwise carry the raw id).
+      for (Duration budget : new Duration[] {Duration.ZERO, Duration.ofSeconds(1)}) {
+        IllegalArgumentException e =
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> batches.wait(bad, budget, RequestOptions.NONE));
+        assertEquals("batch_id must not be a relative path segment", e.getMessage());
+      }
+    }
+    // The snapshot overload delegates to the string entry: a batch carrying a bad id
+    // must be rejected the same way.
+    for (String bad : new String[] {".", ".."}) {
+      Batch snapshot = terminalSnapshot(bad);
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> batches.wait(snapshot, Duration.ZERO, RequestOptions.NONE));
+      assertEquals("batch_id must not be a relative path segment", e.getMessage());
+    }
+    assertEquals(0, server.getRequestCount());
+  }
+
+  @Test
+  void asyncWaitBatchIdValidationMatchesSync() throws Exception {
+    for (int i = 0; i < 8; i++) {
+      server.enqueue(okJson("{\"id\":\"batch_1\",\"status\":\"completed\"}"));
+    }
+    for (String bad : Arrays.asList(null, "", " ")) {
+      ExecutionException e =
+          assertThrows(
+              ExecutionException.class,
+              () ->
+                  asyncClient
+                      .batches()
+                      .wait(bad, Duration.ofSeconds(10), RequestOptions.NONE)
+                      .get(5, TimeUnit.SECONDS));
+      assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+      assertEquals("batch_id must be a non-empty string", e.getCause().getMessage());
+    }
+    // Dot segments must be rejected at the entry even when a zero budget would otherwise
+    // time out first inside the wait scope, matching the sync entry exactly.
+    for (String bad : new String[] {".", ".."}) {
+      for (Duration budget : new Duration[] {Duration.ZERO, Duration.ofSeconds(10)}) {
+        ExecutionException e =
+            assertThrows(
+                ExecutionException.class,
+                () ->
+                    asyncClient
+                        .batches()
+                        .wait(bad, budget, RequestOptions.NONE)
+                        .get(5, TimeUnit.SECONDS));
+        assertTrue(e.getCause() instanceof IllegalArgumentException, String.valueOf(e.getCause()));
+        assertEquals("batch_id must not be a relative path segment", e.getCause().getMessage());
+      }
+    }
+    assertEquals(0, server.getRequestCount());
+  }
+
+  private static Batch terminalSnapshot(String batchId) throws IOException {
+    String idJson = batchId == null ? "null" : "\"" + batchId + "\"";
+    return com.alibaba.dashscope.transport.JsonSupport.mapper()
+        .readValue("{\"id\":" + idJson + ",\"status\":\"completed\"}", Batch.class);
   }
 }

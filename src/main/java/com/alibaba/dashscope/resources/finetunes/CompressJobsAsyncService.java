@@ -11,12 +11,10 @@ import com.alibaba.dashscope.types.finetunes.CompressJobList;
 import com.alibaba.dashscope.types.finetunes.CompressJobListParams;
 import com.alibaba.dashscope.types.finetunes.JobLogs;
 import java.time.Duration;
-import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -32,7 +30,7 @@ public final class CompressJobsAsyncService {
   private final ScheduledExecutorService scheduler;
   private final long initialPollMs;
   private final long maxPollMs;
-  private final Set<CompletableFuture<CompressJob>> pendingWaits = ConcurrentHashMap.newKeySet();
+  private final AsyncFutures.WaitScope pendingWaits = new AsyncFutures.WaitScope();
 
   public CompressJobsAsyncService(
       CompressJobsService sync, Executor executor, ScheduledExecutorService scheduler) {
@@ -113,13 +111,18 @@ public final class CompressJobsAsyncService {
       // Legacy wiring without a scheduler: block a pool thread in the sync wait instead.
       return AsyncFutures.supplyAsync(() -> sync.wait(jobId, waitTimeout, options), executor);
     }
-    CompletableFuture<CompressJob> result = new CompletableFuture<>();
-    pendingWaits.add(result);
-    result.whenComplete((job, error) -> pendingWaits.remove(result));
     long budgetNanos =
         (waitTimeout == null ? CompressJobsService.DEFAULT_WAIT_TIMEOUT : waitTimeout).toNanos();
-    schedulePoll(jobId, options, result, System.nanoTime(), budgetNanos, initialPollMs);
-    return result;
+    long start = System.nanoTime();
+    AsyncFutures.Wait<CompressJob> wait =
+        pendingWaits.start(
+            scheduler,
+            "compress job",
+            start,
+            budgetNanos,
+            elapsed -> CompressJobsService.waitTimeout(jobId, elapsed));
+    schedulePoll(jobId, options, wait, start, budgetNanos, initialPollMs);
+    return wait.future();
   }
 
   public CompletableFuture<CompressJob> wait(
@@ -135,10 +138,11 @@ public final class CompressJobsAsyncService {
   private void schedulePoll(
       String jobId,
       RequestOptions options,
-      CompletableFuture<CompressJob> result,
+      AsyncFutures.Wait<CompressJob> wait,
       long start,
       long budgetNanos,
       long pollMs) {
+    CompletableFuture<CompressJob> result = wait.future();
     if (result.isDone()) {
       // close()/cancel() already settled the future: stop the chain instead of polling on
       return;
@@ -149,8 +153,22 @@ public final class CompressJobsAsyncService {
           CompressJobsService.waitTimeout(jobId, System.nanoTime() - start));
       return;
     }
-    RequestOptions bounded = boundedOptions(options, remainingNanos);
-    AsyncFutures.supplyAsync(() -> sync.get(jobId, bounded), executor)
+    AsyncFutures.supplyAsync(
+            () -> {
+              if (result.isDone()) {
+                throw new CancellationException("compress job wait already completed");
+              }
+              // The executor queue can hold this poll past the deadline: re-check before the
+              // GET and bound the request to the budget still left when the poll starts.
+              long remaining = budgetNanos - (System.nanoTime() - start);
+              if (remaining <= 0) {
+                result.completeExceptionally(
+                    CompressJobsService.waitTimeout(jobId, System.nanoTime() - start));
+                throw new CancellationException("compress job wait timed out before poll started");
+              }
+              return sync.get(jobId, boundedOptions(options, remaining));
+            },
+            executor)
         .whenComplete(
             (job, error) -> {
               if (error != null) {
@@ -188,15 +206,10 @@ public final class CompressJobsAsyncService {
               }
               long delayMs = Math.min(pollMs, Duration.ofNanos(remaining).toMillis());
               long nextPollMs = Math.min(pollMs * 2, maxPollMs);
-              try {
-                scheduler.schedule(
-                    () -> schedulePoll(jobId, options, result, start, budgetNanos, nextPollMs),
-                    delayMs,
-                    TimeUnit.MILLISECONDS);
-              } catch (RejectedExecutionException e) {
-                // scheduler shut down mid-wait: fail the future instead of swallowing the rejection
-                result.completeExceptionally(e);
-              }
+              wait.schedulePoll(
+                  () -> schedulePoll(jobId, options, wait, start, budgetNanos, nextPollMs),
+                  delayMs,
+                  TimeUnit.MILLISECONDS);
             });
   }
 
@@ -204,11 +217,7 @@ public final class CompressJobsAsyncService {
    * Fails in-flight {@code wait} futures so callers never hang; invoked by the client's close().
    */
   public void close() {
-    for (CompletableFuture<CompressJob> pending : pendingWaits) {
-      pending.completeExceptionally(
-          new IllegalStateException("client closed while waiting for compress job"));
-    }
-    pendingWaits.clear();
+    pendingWaits.close();
   }
 
   private RequestOptions boundedOptions(RequestOptions options, long remainingNanos) {

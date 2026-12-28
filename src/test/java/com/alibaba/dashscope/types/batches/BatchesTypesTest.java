@@ -203,6 +203,7 @@ class BatchesTypesTest {
   void textDecodesUtf8() {
     FileContent content = new FileContent("你好\n".getBytes(StandardCharsets.UTF_8));
     assertEquals("你好\n", content.text());
+    content.fillEnvelope("req", 200, null, null, null);
     assertFalse(content.isError());
   }
 
@@ -214,6 +215,10 @@ class BatchesTypesTest {
     FileContent ok = new FileContent(new byte[0]);
     ok.fillEnvelope("req", 200, null, null, null);
     assertFalse(ok.isError());
+    // Redirects are disabled at the transport: an un-followed 3xx is a failed download, not a file.
+    FileContent redirect = new FileContent(new byte[0]);
+    redirect.fillEnvelope("req", 302, "HTTP_302", "HTTP 302", null);
+    assertTrue(redirect.isError());
   }
 
   @Test

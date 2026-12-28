@@ -8,12 +8,10 @@ import com.alibaba.dashscope.resources.AsyncFutures;
 import com.alibaba.dashscope.types.happyoyster.HappyOysterValidation;
 import com.alibaba.dashscope.types.happyoyster.WorldBuildStatus;
 import java.time.Duration;
-import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -25,8 +23,7 @@ final class WorldReadyWaiter {
   private final HappyOysterCore core;
   private final Executor executor;
   private final ScheduledExecutorService scheduler;
-  private final Set<CompletableFuture<WorldBuildStatus>> pendingWaits =
-      ConcurrentHashMap.newKeySet();
+  private final AsyncFutures.WaitScope pendingWaits = new AsyncFutures.WaitScope();
 
   WorldReadyWaiter(HappyOysterCore core, Executor executor, ScheduledExecutorService scheduler) {
     this.core = core;
@@ -54,20 +51,27 @@ final class WorldReadyWaiter {
       failed.completeExceptionally(e);
       return failed;
     }
-    CompletableFuture<WorldBuildStatus> result = new CompletableFuture<>();
-    pendingWaits.add(result);
-    result.whenComplete((status, error) -> pendingWaits.remove(result));
-    schedulePoll(id, gap, options, result, System.nanoTime(), budget.toNanos());
-    return result;
+    long start = System.nanoTime();
+    long budgetNanos = budget.toNanos();
+    AsyncFutures.Wait<WorldBuildStatus> wait =
+        pendingWaits.start(
+            scheduler,
+            "world",
+            start,
+            budgetNanos,
+            elapsed -> HappyOysterCore.waitTimeout(id, elapsed, null));
+    schedulePoll(id, gap, options, wait, start, budgetNanos);
+    return wait.future();
   }
 
   private void schedulePoll(
       String id,
       Duration interval,
       RequestOptions options,
-      CompletableFuture<WorldBuildStatus> result,
+      AsyncFutures.Wait<WorldBuildStatus> wait,
       long start,
       long budgetNanos) {
+    CompletableFuture<WorldBuildStatus> result = wait.future();
     if (result.isDone()) {
       // close()/cancel() already settled the future: stop the chain instead of polling on
       return;
@@ -78,8 +82,22 @@ final class WorldReadyWaiter {
           HappyOysterCore.waitTimeout(id, System.nanoTime() - start, null));
       return;
     }
-    RequestOptions bounded = core.boundedOptions(options, remainingNanos);
-    AsyncFutures.supplyAsync(() -> core.getWorldBuildStatus(id, bounded), executor)
+    AsyncFutures.supplyAsync(
+            () -> {
+              if (result.isDone()) {
+                throw new CancellationException("world wait already completed");
+              }
+              // The executor queue can hold this poll past the deadline: re-check before the
+              // GET and bound the request to the budget still left when the poll starts.
+              long remaining = budgetNanos - (System.nanoTime() - start);
+              if (remaining <= 0) {
+                result.completeExceptionally(
+                    HappyOysterCore.waitTimeout(id, System.nanoTime() - start, null));
+                throw new CancellationException("world wait timed out before poll started");
+              }
+              return core.getWorldBuildStatus(id, core.boundedOptions(options, remaining));
+            },
+            executor)
         .whenComplete(
             (status, error) -> {
               if (error != null) {
@@ -120,24 +138,15 @@ final class WorldReadyWaiter {
                 return;
               }
               long delayMs = Math.min(interval.toMillis(), Duration.ofNanos(remaining).toMillis());
-              try {
-                scheduler.schedule(
-                    () -> schedulePoll(id, interval, options, result, start, budgetNanos),
-                    delayMs,
-                    TimeUnit.MILLISECONDS);
-              } catch (RejectedExecutionException e) {
-                // scheduler shut down mid-wait: fail the future instead of swallowing rejection
-                result.completeExceptionally(e);
-              }
+              wait.schedulePoll(
+                  () -> schedulePoll(id, interval, options, wait, start, budgetNanos),
+                  delayMs,
+                  TimeUnit.MILLISECONDS);
             });
   }
 
   /** Fails in-flight waits so callers never hang; invoked by the async facade's close(). */
   void close() {
-    for (CompletableFuture<WorldBuildStatus> pending : pendingWaits) {
-      pending.completeExceptionally(
-          new IllegalStateException("client closed while waiting for world"));
-    }
-    pendingWaits.clear();
+    pendingWaits.close();
   }
 }
