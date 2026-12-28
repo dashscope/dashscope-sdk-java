@@ -63,8 +63,8 @@ public final class JobsService {
   }
 
   /**
-   * Blocks until a terminal state; audio jobs also return on an error result. Equivalent to
-   * repeatedly {@code jobs().fetch} with a 1s→8s backoff (default budget 24h).
+   * Blocks until a terminal state or an error result; equivalent to repeatedly {@code jobs().fetch}
+   * with a 1s→8s backoff (default budget 24h).
    */
   public Job wait(String taskId, RequestOptions options) {
     return wait(taskId, DEFAULT_WAIT_TIMEOUT, options);
@@ -101,11 +101,11 @@ public final class JobsService {
   }
 
   /**
-   * Terminal for wait purposes: a finished task, or an error result on the audio module. Other
-   * modules treat query errors as transient and keep polling. Shared with the async wait loop.
+   * Terminal for wait purposes: a finished task or an error result, for every module. Shared with
+   * the async wait loop.
    */
   boolean isWaitTerminal(Job job) {
-    return job.isFinished() || ("audio".equals(module) && job.isError());
+    return job.isFinished() || job.isError();
   }
 
   /**
@@ -203,7 +203,7 @@ public final class JobsService {
 
   private Job toJob(ResponseEnvelope envelope) {
     Job job = Job.fromBody(envelope.getBody());
-    if ("audio".equals(module) && JsonSupport.isErrorFrame(envelope.getBody())) {
+    if (JsonSupport.isErrorFrame(envelope.getBody())) {
       job.markErrorResponse();
     }
     job.fillEnvelope(
