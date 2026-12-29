@@ -92,8 +92,16 @@ plugins:
             Multimodal: 多模态
             Embeddings and Rerank: 向量化与重排
             Images and Videos: 图像与视频
+            HappyOyster World Model: HappyOyster 世界模型
             Audio (TTS/ASR/Realtime): 语音
             Files and Fine-tuning: 文件与微调
+            Batches and Batch Chat: Batches 与 Batch Chat
+            Responses: Responses 响应
+            Conversations: Conversations 会话
+            Anthropic Messages: Anthropic Messages 消息
+            OpenAI Compatible: OpenAI 兼容协议
+            OSS Upload: OSS 上传
+            Management (RAM): 管理面（RAM）
             AgentStudio Guide: AgentStudio
             Sandbox Guide: Sandbox 沙箱
             CMaaS Guide: CMaaS 机密推理
@@ -173,8 +181,16 @@ nav:
           - Multimodal: guides/multimodal.md
           - Embeddings and Rerank: guides/embeddings-rerank.md
           - Images and Videos: guides/images-videos.md
+          - HappyOyster World Model: guides/happyoyster.md
           - Audio (TTS/ASR/Realtime): guides/audio.md
           - Files and Fine-tuning: guides/files-finetunes.md
+          - Batches and Batch Chat: guides/batches.md
+          - Responses: guides/responses.md
+          - Conversations: guides/conversations.md
+          - Anthropic Messages: guides/messages.md
+          - OpenAI Compatible: guides/openai-compatible.md
+          - OSS Upload: guides/oss-upload.md
+          - Management (RAM): guides/management.md
           - AgentStudio Guide: guides/agentstudio.md
           - Sandbox Guide: guides/sandbox.md
           - CMaaS Guide: guides/cmaas.md

@@ -15,9 +15,11 @@ import java.util.Map;
 
 /**
  * {@code images} resource (design §3): {@code generate} is the blocking sugar — legacy models
- * submit an async task and wait; multimodal-protocol models (wan2.6-t2i / wan2.6-image) answer
- * synchronously in one request. Both return the unified {@link Job} — {@code getImageUrls()} reads
- * the same for both output shapes.
+ * submit an async task and wait; multimodal-protocol models with a sync endpoint (wan2.6 /
+ * qwen-image) answer synchronously in one request; async-only models (vidu/) submit a task and
+ * wait. Both return the unified {@link Job} — {@code getImageUrls()} reads the same for both output
+ * shapes. qwen-mt-image-2.0 answers synchronously in one request (1.x submits an async task and
+ * waits).
  */
 public final class ImagesService {
   private final ImageJobsService jobs;
@@ -32,8 +34,10 @@ public final class ImagesService {
   }
 
   /**
-   * Blocks until a terminal state; equivalent to jobs().create + jobs().wait (multimodal-protocol
-   * models answer in one synchronous request).
+   * Blocks until a terminal state; equivalent to jobs().create + jobs().wait. Multimodal-protocol
+   * models with a sync endpoint (wan2.6 / qwen-image) answer in one synchronous request; async-only
+   * models (vidu/) submit a task and wait. qwen-mt-image-2.0 answers synchronously in one request
+   * (1.x submits an async task and waits).
    *
    * @see #generate(ImageGenerateParams, RequestOptions)
    */
@@ -42,11 +46,18 @@ public final class ImagesService {
   }
 
   /**
-   * Blocks until a terminal state; equivalent to jobs().create + jobs().wait (multimodal-protocol
-   * models answer in one synchronous request).
+   * Blocks until a terminal state; equivalent to jobs().create + jobs().wait. Multimodal-protocol
+   * models with a sync endpoint (wan2.6 / qwen-image) answer in one synchronous request; async-only
+   * models (vidu/) submit a task and wait. qwen-mt-image-2.0 answers synchronously in one request
+   * (1.x submits an async task and waits).
    */
   public Job generate(ImageGenerateParams params, RequestOptions options) {
-    if (!ImageGenerateParams.usesMultimodalProtocol(params.getModel())) {
+    if (ImageGenerateParams.usesImage2ImageRoute(params.getModel())
+        && ImageGenerateParams.isMtImageSync(params.getModel())) {
+      return mtImageSync(params, options);
+    }
+    if (!ImageGenerateParams.usesMultimodalProtocol(params.getModel())
+        || ImageGenerateParams.isAsyncOnly(params.getModel())) {
       Job created = jobs.create(params, options);
       return jobs.wait(created.getTaskId(), options);
     }
@@ -65,6 +76,30 @@ public final class ImagesService {
         jobs.transport()
             .execute(
                 ImagesSupport.MULTIMODAL_SYNC_PATH,
+                body,
+                ImageJobsService.resolveHeaders(upload),
+                ImagesSupport.MODULE,
+                options);
+    return syncJob(envelope);
+  }
+
+  /** qwen-mt-image-2.0: one-shot sync translate call wrapped in the unified Job contract. */
+  private Job mtImageSync(ImageGenerateParams params, RequestOptions options) {
+    OssMediaUpload upload = new OssMediaUpload(jobs.uploader(), params.getModel(), options);
+    String imageUrl =
+        params.getImageUrl() == null ? null : (String) upload.process(params.getImageUrl());
+    @SuppressWarnings("unchecked")
+    Map<String, Object> extraInput =
+        params.getExtraInput() == null
+            ? null
+            : (Map<String, Object>) upload.process(params.getExtraInput());
+    ObjectNode body =
+        ImagesSupport.buildImage2ImageBody(
+            params, imageUrl, null, null, null, null, null, extraInput);
+    ResponseEnvelope envelope =
+        jobs.transport()
+            .execute(
+                ImagesSupport.IMAGE2IMAGE_PATH,
                 body,
                 ImageJobsService.resolveHeaders(upload),
                 ImagesSupport.MODULE,

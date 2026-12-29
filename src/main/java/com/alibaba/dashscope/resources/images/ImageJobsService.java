@@ -44,12 +44,37 @@ public final class ImageJobsService {
         params.getExtraInput() == null
             ? null
             : (Map<String, Object>) upload.process(params.getExtraInput());
+    String imageUrl =
+        params.getImageUrl() == null ? null : (String) upload.process(params.getImageUrl());
+    String baseImageUrl =
+        params.getBaseImageUrl() == null ? null : (String) upload.process(params.getBaseImageUrl());
+    String maskImageUrl =
+        params.getMaskImageUrl() == null ? null : (String) upload.process(params.getMaskImageUrl());
+    String maskUrl =
+        params.getMaskUrl() == null ? null : (String) upload.process(params.getMaskUrl());
+    String foregroundUrl =
+        params.getForegroundUrl() == null
+            ? null
+            : (String) upload.process(params.getForegroundUrl());
     Map<String, String> headers = resolveHeaders(upload);
 
-    ObjectNode body =
-        ImageGenerateParams.usesMultimodalProtocol(params.getModel())
-            ? ImagesSupport.buildMultimodalBody(params, imageUrls, extraInput)
-            : ImagesSupport.buildLegacyBody(params, imageUrls, extraInput);
+    ObjectNode body;
+    if (ImageGenerateParams.usesImage2ImageRoute(params.getModel())) {
+      body =
+          ImagesSupport.buildImage2ImageBody(
+              params,
+              imageUrl,
+              baseImageUrl,
+              maskImageUrl,
+              maskUrl,
+              foregroundUrl,
+              imageUrls,
+              extraInput);
+    } else if (ImageGenerateParams.usesMultimodalProtocol(params.getModel())) {
+      body = ImagesSupport.buildMultimodalBody(params, imageUrls, extraInput);
+    } else {
+      body = ImagesSupport.buildLegacyBody(params, imageUrls, extraInput);
+    }
     return jobs.create(ImagesSupport.taskPath(params.getModel()), body, headers, options);
   }
 

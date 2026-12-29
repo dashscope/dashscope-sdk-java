@@ -107,9 +107,15 @@ public final class OssUploader {
       }
       String text = response.body() == null ? "" : response.body().string();
       JsonNode errorBody = JsonSupport.parseErrorBody(text);
+      // OSS error bodies are XML/plain text, so the parsed code is usually absent; backfill the
+      // transport-layer HTTP_<status> convention so the error family always carries a code.
+      String code = JsonSupport.errorCode(errorBody);
+      if (code == null) {
+        code = "HTTP_" + response.code();
+      }
       throw Errors.fromStatus(
           response.code(),
-          JsonSupport.errorCode(errorBody),
+          code,
           JsonSupport.errorMessage(errorBody) != null
               ? JsonSupport.errorMessage(errorBody)
               : "oss upload failed: HTTP " + response.code(),

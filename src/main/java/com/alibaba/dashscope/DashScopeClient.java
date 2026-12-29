@@ -6,16 +6,26 @@ import com.alibaba.dashscope.config.ConfigResolver;
 import com.alibaba.dashscope.config.ResolvedConfig;
 import com.alibaba.dashscope.resources.apps.AppsService;
 import com.alibaba.dashscope.resources.audio.AudioService;
+import com.alibaba.dashscope.resources.batchchat.BatchChatService;
+import com.alibaba.dashscope.resources.batches.BatchesService;
 import com.alibaba.dashscope.resources.chat.ChatService;
+import com.alibaba.dashscope.resources.conversations.ConversationsService;
 import com.alibaba.dashscope.resources.decision.DecisionService;
 import com.alibaba.dashscope.resources.deployments.DeploymentsService;
 import com.alibaba.dashscope.resources.embeddings.EmbeddingService;
 import com.alibaba.dashscope.resources.files.FilesService;
 import com.alibaba.dashscope.resources.finetunes.FineTunesService;
+import com.alibaba.dashscope.resources.happyoyster.HappyOysterService;
 import com.alibaba.dashscope.resources.images.ImagesService;
+import com.alibaba.dashscope.resources.jobs.JobsQueryService;
+import com.alibaba.dashscope.resources.jobs.JobsService;
+import com.alibaba.dashscope.resources.messages.MessagesService;
 import com.alibaba.dashscope.resources.models.ModelsService;
 import com.alibaba.dashscope.resources.multimodal.MultimodalService;
+import com.alibaba.dashscope.resources.openai.OpenAiService;
+import com.alibaba.dashscope.resources.oss.OssService;
 import com.alibaba.dashscope.resources.rerank.RerankService;
+import com.alibaba.dashscope.resources.responses.ResponsesService;
 import com.alibaba.dashscope.resources.tingwu.TingWuService;
 import com.alibaba.dashscope.resources.tokenization.TokenizationService;
 import com.alibaba.dashscope.resources.videos.VideosService;
@@ -54,10 +64,19 @@ public final class DashScopeClient implements AutoCloseable {
   private final VideosService videos;
   private final FilesService files;
   private final ModelsService models;
+  private final JobsQueryService jobs;
   private final FineTunesService fineTunes;
   private final DeploymentsService deployments;
   private final TingWuService tingwu;
   private final TokenizationService tokenization;
+  private final BatchesService batches;
+  private final BatchChatService batchChat;
+  private final ResponsesService responses;
+  private final ConversationsService conversations;
+  private final MessagesService messages;
+  private final OpenAiService openai;
+  private final OssService oss;
+  private final HappyOysterService happyOyster;
   private volatile AgentStudioClient agentStudio;
 
   private DashScopeClient(ClientOptions options, HttpTransport transport) {
@@ -75,10 +94,19 @@ public final class DashScopeClient implements AutoCloseable {
     this.videos = new VideosService(transport);
     this.files = new FilesService(transport);
     this.models = new ModelsService(transport);
+    this.jobs = new JobsQueryService(new JobsService(transport, "jobs"));
     this.fineTunes = new FineTunesService(transport);
     this.deployments = new DeploymentsService(transport);
     this.tingwu = new TingWuService(transport);
     this.tokenization = new TokenizationService(transport);
+    this.batches = new BatchesService(transport);
+    this.batchChat = new BatchChatService(transport);
+    this.responses = new ResponsesService(transport);
+    this.conversations = new ConversationsService(transport);
+    this.messages = new MessagesService(transport);
+    this.openai = new OpenAiService(transport);
+    this.oss = new OssService(transport);
+    this.happyOyster = new HappyOysterService(transport);
   }
 
   public static Builder builder() {
@@ -135,6 +163,11 @@ public final class DashScopeClient implements AutoCloseable {
     return models;
   }
 
+  /** Generic task queries: fetch/list/wait only. */
+  public JobsQueryService jobs() {
+    return jobs;
+  }
+
   /** Fine-tuning jobs: create/get/list/cancel/delete/logs/streamEvents/wait. */
   public FineTunesService fineTunes() {
     return fineTunes;
@@ -156,6 +189,46 @@ public final class DashScopeClient implements AutoCloseable {
    */
   public TokenizationService tokenization() {
     return tokenization;
+  }
+
+  /** OpenAI-compatible batches: files sub-resource + batch jobs + result downloads. */
+  public BatchesService batches() {
+    return batches;
+  }
+
+  /** Batch chat: queued synchronous discounted inference on the dedicated batch gateway. */
+  public BatchChatService batchChat() {
+    return batchChat;
+  }
+
+  /** OpenAI-compatible Responses: create/get/delete + inputItems sub-resource + SSE streaming. */
+  public ResponsesService responses() {
+    return responses;
+  }
+
+  /** Conversations: CRUD + items sub-resource (stored multi-turn context). */
+  public ConversationsService conversations() {
+    return conversations;
+  }
+
+  /** Anthropic-compatible Messages: create + SSE streaming with client-side aggregation. */
+  public MessagesService messages() {
+    return messages;
+  }
+
+  /** OpenAI-compatible namespace: chat completions / embeddings / images / files. */
+  public OpenAiService openai() {
+    return openai;
+  }
+
+  /** Public OSS upload helper: policy certificate + multipart upload returning oss:// refs. */
+  public OssService oss() {
+    return oss;
+  }
+
+  /** HappyOyster world-model Open API: adventure/directing/acting mode facades. */
+  public HappyOysterService happyoyster() {
+    return happyOyster;
   }
 
   /**

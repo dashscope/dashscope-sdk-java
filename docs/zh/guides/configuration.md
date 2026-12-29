@@ -58,6 +58,15 @@ ws_ping_interval = 0   # 秒，0 = 关闭
 
 未设置 `base_url` 时，SDK 根据地域和工作空间解析端点。必须覆盖原生 HTTP 端点时，填写完整 API 根地址（例如 `https://dashscope.aliyuncs.com/api/v1`）；SDK 不会为显式地址追加 `/api/v1`。
 
+### 地域策略
+
+`region` 与 `workspace` 必须是小写 DNS 标签（`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`）。
+配置了工作空间时，任何安全的地域标签都会被接受——新地域无需升级 SDK 即可使用；
+未知地域会记录一条警告，提醒核实工作空间/API key 属于该地域。
+未配置工作空间（旧版共享网关）时，地域必须有已知的共享网关映射；
+否则解析失败，并提示配置工作空间或显式 `baseUrl`。
+显式 `baseUrl`/`wsBaseUrl` 会在对应分支绕过端点映射（DNS 标签校验仍然生效）。
+
 ## 逐请求覆盖
 
 每个资源方法都有 `(params, RequestOptions)` 重载。为 null 的字段继承客户端配置。

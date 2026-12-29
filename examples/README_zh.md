@@ -2,12 +2,13 @@
 
 [English](README.md) | 中文
 
-四层结构（设计文档 §8）：每能力一文件、最小可运行；类名 `<资源><动词>`；apiKey 仅读
-`DASHSCOPE_API_KEY`（或 `-Ddashscope.api.key=`），缺失时打印指引并非零退出。
+01 层是最小 API 示例；02–04 层展示调用之外的工作：轮询与失败处理、多步骤 Agent 流程、
+端到端业务场景。除另有说明外，访问云端的示例从 `DASHSCOPE_API_KEY` 或
+`-Ddashscope.api.key=` 读取密钥。
 
 ```
 01_atomic_capabilities/    # 原子能力：一个文件演示一个接口
-02_advanced_engineering/   # 工程化：重试熔断、缓存、本地 mock 调试
+02_advanced_engineering/   # 工程化：重试熔断、缓存、本地 mock 调试、异步轮询
 03_agent_recipes/          # Agent 配方：function calling、RAG、AgentStudio
 04_real_world_scenarios/   # 场景 harness：客服、生产 RAG、会议纪要、工单分诊
 legacy_2x/                 # 2.x 旧样例 66 个，整体封存（不编译），见 legacy_2x/README.md
@@ -22,18 +23,22 @@ SDK 的 `legacy_2x` 全部公开顶层类型带类型级 `@Deprecated`，使用�
 ## 准备
 
 ```bash
-# 仓库根目录：先把 SDK 装进本地仓库（示例模块按 3.0.3 解析）
-JAVA_HOME=<jdk8+> mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
+# 在仓库根目录执行；JAVA_HOME 指向 JDK 8 或更高版本。
+mvn install -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true
 
 export DASHSCOPE_API_KEY=sk-...
 # 可选：DASHSCOPE_REGION / DASHSCOPE_WORKSPACE / DASHSCOPE_BASE_URL
 ```
 
-运行方式（仓库根目录执行，`RUN` 作为下表命令前缀）：
+在仓库根目录执行。用下表的类名后缀，程序参数通过 `-Dexec.args='...'` 传入：
 
 ```bash
-RUN="mvn -q -f examples/pom.xml compile exec:java -Dexec.mainClass="
-$RUN com.alibaba.dashscope.examples.atomic.chat.ChatCompletionsCreate
+run_example() {
+  local class="$1"
+  shift
+  mvn -q -f examples/pom.xml compile exec:java "-Dexec.mainClass=com.alibaba.dashscope.examples.$class" "$@"
+}
+run_example atomic.chat.ChatCompletionsCreate
 ```
 
 也可先 `mvn -o -f examples/pom.xml compile`，再用 `java -cp` 直接跑（classpath 含
@@ -57,9 +62,8 @@ mvn -f examples/pom.xml clean test
 >
 > 格式门禁独立保留：`lint.sh` 与 `linter.yml` 的过滤器 `./*/src/.*java` 会命中
 > `examples/src/test/java/` 下的 3 个文件（`ExamplesDryRunTest`、`DryRunDispatcher`、`MockWs`），
-> 它们必须符合 google-java-format（100 列上限）；其余 125 个文件（四层活动示例 59 个文件，含
-> 57 个可运行示例与 2 个公共支撑类 `ExampleSupport`/`AudioCommon`，另加 66 个封存的
-> `legacy_2x/`，后者不参与编译）不在该门禁范围内。
+> 它们必须符合 google-java-format（100 列上限）；四层示例源码和 `legacy_2x/` 不在此门禁范围内，
+> 后者不参与编译。
 
 `ExamplesDryRunTest` 用 MockWebServer 扮演全部 HTTP/SSE/WebSocket 端点，把每个示例的
 `main` 在子 JVM 里真实跑通（apiKey/baseUrl/wsBaseUrl 经 `-D` 指向 mock），断言退出码为 0。
@@ -70,10 +74,17 @@ Job 与语音流程使用本地 fixture（含 HTTPS 转写下载与测试专用 
 五个 CMaaS 示例不使用此干跑后端：该后端不实现密钥协商。根工程的 `CmaasExamplesTest`
 验证强类型调用、ProtocolProxy、Interceptor 和本地网关（含 SSE）；`CmaasEngineTest`
 验证 Engine 恢复重发。测试使用支持真实密钥协商的本地网关，五个示例均参与编译检查。
+以下独立案例可以直接离线运行，不需要云端密钥：
+
+```bash
+run_example engineering.batches.AsyncBatchWait
+run_example recipes.responses.ResponsesToolLoop
+run_example scenarios.triage.BatchTicketTriageHarness
+```
 
 ## 01 原子能力 · 文本 / 多模态 / 向量
 
-| 能力 | 类（`com.alibaba.dashscope.examples.atomic.` 前缀从略） | API 路径 | 运行命令（`$RUN<类>` 后追加） |
+| 能力 | 类（`atomic.` 后缀） | API 路径 | 程序参数 |
 |---|---|---|---|
 | 对话补全（同步+SSE） | `chat.ChatCompletionsCreate` | `client.chat().completions().create / createStreaming` | 无参数 |
 | 对话补全（异步 Future/Flowable） | `chat.ChatCompletionsCreateAsync` | `asyncClient.chat().completions().create / createStreaming` | 无参数 |
@@ -93,6 +104,24 @@ Job 与语音流程使用本地 fixture（含 HTTPS 转写下载与测试专用 
 | 模型部署 | `deployments.DeploymentsManage` | `client.deployments().list/get` | 无参数 |
 | 应用调用（App） | `apps.AppsCompletionsCreate` | `client.apps().completions().create / createStreaming` | 无参数（`DASHSCOPE_APP_ID`） |
 | 决策模型 | `decision.DecisionCreate` | `client.decision().create` | 无参数 |
+
+### 其他原子能力示例
+
+下列类同样位于 `atomic.` 下。在线调用的配置见各示例源码。
+
+| 能力 | 类名后缀 |
+|---|---|
+| 批量推理 | `batches.BatchWorkflow`、`batches.BatchChatExample` |
+| Responses 与 Conversations | `responses.ResponsesStreaming`、`responses.ResponsesMultiTurn`、`responses.ResponsesFunctionCall`、`conversations.ConversationContext` |
+| Anthropic Messages | `messages.MessagesStreaming` |
+| 模型目录与跨地域发现 | `models.ModelsCatalog`、`models.ModelsRegionDiscovery` |
+| 管理面（RAM AK/SK） | `management.ManagementReadOnly` |
+| 模型压缩 | `finetunes.CompressJobLifecycle` |
+| OpenAI 兼容接口 | `openai.OpenAiChatCompletion`、`openai.OpenAiEmbedding`、`openai.OpenAiImageGenerate` |
+| 图像编辑与翻译 | `images.WanxImageEdit`、`images.QwenMtImageTranslate` |
+| 视频生成与动作迁移 | `videos.HappyHorseTextToVideo`、`videos.WanAnimateMoveVideo` |
+| HappyOyster（需要工作空间） | `happyoyster.HappyOysterAdventureWorld`、`happyoyster.HappyOysterDirectingScript`、`happyoyster.HappyOysterActingSession` |
+| OSS 上传 | `oss.OssUpload` |
 
 ## 01 原子能力 · 语音（`atomic.audio.` 前缀从略）
 
@@ -123,6 +152,7 @@ Job 与语音流程使用本地 fixture（含 HTTPS 转写下载与测试专用 
 | 退避重试 + 熔断跨地域容灾 | `resilience.CircuitBreakerRetry` | 自带双本地 HttpServer，无需密钥即可运行 |
 | 客户端语义缓存 | `cache.ClientSideCache` | embedding 余弦相似度命中后跳过 chat 调用 |
 | 本地 mock 调试 | `testing.LocalMockDebugging` | 自带 HttpServer，演示错误分支与 `raiseOnError(false)` |
+| 并发轮询批任务 | `batches.AsyncBatchWait` | 默认本地 mock，一个工作线程观察两个任务直至终态；`--live <id-a> <id-b>` 只轮询已有任务，不创建或取消任务。 |
 | CMaaS 强类型接入 | `cmaas.CmaasClientUsage` | 同步与流式调用，Client 内部处理会话恢复 |
 | CMaaS 自有 HTTP 接入 | `cmaas.CmaasEngineUsage` | encrypt → HTTP/SSE 发送 → 422 recover 并重发 → decrypt |
 | CMaaS OkHttp 拦截器 | `cmaas.CmaasInterceptorUsage` | 自动识别或显式指定 OpenAI / Anthropic / 原生 DashScope 协议 |
@@ -169,6 +199,7 @@ mvn -q -f examples/pom.xml compile exec:java \
 | 能力 | 类 | API 路径 |
 |---|---|---|
 | Function calling 多轮循环 | `chat.ToolCallLoop` | `client.chat().completions().create(tools)` |
+| 有轮次上限的 Responses 工具循环 | `responses.ResponsesToolLoop` | 默认脚本回放；`--live` 使用 `client.responses().create()`。验证工具入参并按 `call_id` 配对结果。 |
 | RAG 专家系统 | `rag.RagExpertSystem` | embeddings + rerank + chat 串联 |
 | AgentStudio 快速开始 | `agentstudio.AgentStudioQuickStart` | `client.agentStudio()`：environments/agents/sessions/events.stream(SSE)/archive |
 | AgentStudio 定时部署 | `agentstudio.AgentStudioDeploymentsManage` | `deployments().create/run/listRuns`（`DASHSCOPE_AGENT_ID`） |
@@ -198,8 +229,13 @@ Web UI可选`DASHSCOPE_SANDBOX_ID`复用实例，或`DASHSCOPE_SANDBOX_TEMPLATE_
 | 生产级 RAG | `rag.ProductionRagHarness` | 默认离线（自带双地域 HttpServer）；`RAG_HARNESS_LIVE=1` 走真实服务 |
 | 实时音频会议 | `meeting.RealtimeMeetingHarness` | 默认离线脚本化回放（含断连重连/业务失败降级）；`MEETING_HARNESS_LIVE=1` 走听悟实时 |
 | 工单分诊 | `triage.TicketTriageHarness` | 默认离线 in-process 决策后端；`TRIAGE_HARNESS_LIVE=1` 走决策模型 |
+| 批量工单分诊 | `triage.BatchTicketTriageHarness` | 按 `custom_id` 合并输出与错误 JSONL，缺失、失败或非法分类转人工复核。 |
+
+批量工单分诊默认回放样例产物。在测试工作空间可用 `-Dexec.args=--submit` 上传并提交合成工单；
+本地等待超时后用 `-Dexec.args='--resume <batch-id>'` 继续处理同一批次和输入清单。为支持续跑，
+示例不自动删除云端文件与任务；在线提交可能产生费用。
 
 ## 生产化路径
 
-示例保持最小可运行；生产化请参考 02 层的熔断/缓存/mock 三件套与 04 层的三个 harness，
+从 01 的单能力示例开始；02 看超时和失败处理，03 看 Agent 编排，04 看端到端流程。
 错误码心智见内部文档 `../md/dashscope-3.0-migration.md`（未随本仓库分发），2.x 旧样例见 `legacy_2x/README.md`。

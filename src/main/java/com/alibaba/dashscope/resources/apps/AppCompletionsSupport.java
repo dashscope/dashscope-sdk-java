@@ -1,6 +1,7 @@
 // Copyright (c) Alibaba, Inc. and its affiliates.
 package com.alibaba.dashscope.resources.apps;
 
+import com.alibaba.dashscope.shared.ResourceIds;
 import com.alibaba.dashscope.transport.JsonSupport;
 import com.alibaba.dashscope.types.apps.AppCompletion;
 import com.alibaba.dashscope.types.apps.AppCompletionCreateParams;
@@ -25,7 +26,7 @@ final class AppCompletionsSupport {
   static final String MODULE = "app";
 
   static String pathOf(String appId) {
-    return PATH_PREFIX + appId + PATH_SUFFIX;
+    return PATH_PREFIX + ResourceIds.encodePathId(appId, "appId") + PATH_SUFFIX;
   }
 
   static ObjectNode buildBody(AppCompletionCreateParams params) {

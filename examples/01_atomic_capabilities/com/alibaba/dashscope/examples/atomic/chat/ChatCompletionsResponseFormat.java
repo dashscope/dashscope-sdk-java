@@ -14,8 +14,8 @@ import java.util.Map;
 /**
  * Structured output via {@code response_format}: {@code json_object} (any JSON object) and {@code
  * json_schema} (JSON conforming to a supplied JSON Schema). The parameter is a plain map passed
- * through to the server as {@code response_format}; whether the schema is enforced depends on
- * model support. {@code json_schema} needs a supported model (e.g. qwen4-max); unsupported models
+ * through to the server as {@code response_format}; whether the schema is enforced depends on model
+ * support. {@code json_schema} needs a supported model (e.g. qwen4-max); unsupported models
  * silently behave like {@code json_object}.
  */
 public final class ChatCompletionsResponseFormat {

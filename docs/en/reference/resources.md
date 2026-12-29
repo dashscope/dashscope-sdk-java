@@ -10,3 +10,25 @@
 | `tokenization()` | {{ javadoc("Tokenization", "resources/tokenization/package-summary.html") }} | [Tokenization](../guides/tokenization.md) |
 
 For chat, audio, and managed agents, see [chat](chat.md), [audio](audio.md), and [AgentStudio](agentstudio.md).
+
+## Model catalog (`models()`)
+
+- **Server-side filtering**: `list(ModelsListParams)` sends all 12 filters to the gateway
+  (`name`/`model`/`language`/`contextWindow`/`serviceSite`/`provider`/`providers`/
+  `inferenceProviders`/`capabilities`/`features`/`supports`/`deploymentMethods`/
+  `deploymentPtuServiceTiers`; singular `provider` merges into `providers`); `totalCount` is the
+  filtered total. The legacy
+  `list(pageNo, pageSize, provider, options)` overload now filters server-side too.
+- **Traversal**: `ModelList` supports `hasNextPage()`/`nextPage()`/`iterPages()`;
+  `iter(params)` walks every page lazily (default page size 100), `listAll(params)` collects eagerly.
+- **Availability**: `isAvailable(model)` answers for the client's own region only; transport/HTTP
+  errors propagate instead of reading as "unavailable".
+- **Injected context**: every returned model carries `servedRegion` (client region), `workspace`
+  (effective workspace) and `serviceSite` (query filter echo; wire values win).
+- **Read-only sub-resources**: `models().limits()` (`QuotaList`/`ModelQuota`) and
+  `models().permissions()` (`PermissionList`/`ModelPermission`) for the current workspace.
+- **Catalog cache**: successful catalog reads are cached per client for 60 s; pass `refresh=true`
+  to force a network read. Injected `httpClient` or extra `RequestOptions` headers bypass the cache.
+- **Cross-region discovery**: `RegionRouter`/`AsyncRegionRouter` aggregate explicit per-region
+  clients (`allowCrossRegion=true` opt-in) and answer `models().availableRegions(model)`.
+  Discovery only — no inference routing, no automatic fallback.

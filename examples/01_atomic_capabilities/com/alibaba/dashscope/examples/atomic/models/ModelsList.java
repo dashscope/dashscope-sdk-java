@@ -32,6 +32,18 @@ public final class ModelsList {
           .limit(5)
           .forEach(item -> System.out.println("model: " + item.getModel()));
 
+      // Server-side filtering: capabilities + context window (totalCount is the filtered total)
+      System.out.println("----- list models (server-side filters) -----");
+      page =
+          client
+              .models()
+              .list(
+                  com.alibaba.dashscope.types.models.ModelsListParams.builder()
+                      .capabilities(java.util.Arrays.asList("TG", "Reasoning"))
+                      .contextWindow(131072)
+                      .build());
+      System.out.println("filtered total: " + page.getTotalCount());
+
       // Get one model by name
       System.out.println("----- get model -----");
       Model item = client.models().get(model);

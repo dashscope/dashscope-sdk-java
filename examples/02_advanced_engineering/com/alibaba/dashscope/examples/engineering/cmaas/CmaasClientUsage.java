@@ -64,11 +64,12 @@ public final class CmaasClientUsage {
             .setStream(true);
     StringBuilder assembled = new StringBuilder();
     client.chat(request).stream()
-        .blockingForEach(chunk -> {
-          if (chunk.getContent() != null) {
-            assembled.append(chunk.getContent());
-          }
-        });
+        .blockingForEach(
+            chunk -> {
+              if (chunk.getContent() != null) {
+                assembled.append(chunk.getContent());
+              }
+            });
     System.out.println("[流式] " + assembled);
   }
 }

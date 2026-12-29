@@ -32,6 +32,12 @@ public final class VideoJobsService {
     OssMediaUpload upload = new OssMediaUpload(uploader, params.getModel(), options);
     String imageUrl =
         params.getImageUrl() == null ? null : (String) upload.process(params.getImageUrl());
+    String videoUrl =
+        params.getVideoUrl() == null ? null : (String) upload.process(params.getVideoUrl());
+    String audioUrl =
+        params.getAudioUrl() == null ? null : (String) upload.process(params.getAudioUrl());
+    String refImageUrl =
+        params.getRefImageUrl() == null ? null : (String) upload.process(params.getRefImageUrl());
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> media =
         params.getMedia() == null
@@ -46,8 +52,10 @@ public final class VideoJobsService {
         upload.isOssResolve()
             ? Collections.singletonMap(OssMediaUpload.RESOLVE_HEADER, OssMediaUpload.RESOLVE_ENABLE)
             : null;
-    ObjectNode body = VideosSupport.buildBody(params, imageUrl, media, extraInput);
-    return jobs.create(VideosSupport.PATH, body, headers, options);
+    ObjectNode body =
+        VideosSupport.buildBody(
+            params, imageUrl, videoUrl, audioUrl, refImageUrl, media, extraInput);
+    return jobs.create(VideosSupport.taskPath(params.getModel()), body, headers, options);
   }
 
   public Job fetch(String taskId, RequestOptions options) {
@@ -64,5 +72,9 @@ public final class VideoJobsService {
 
   public Page<Job> list(Map<String, String> query, RequestOptions options) {
     return jobs.list(query, options);
+  }
+
+  OssUploader uploader() {
+    return uploader;
   }
 }

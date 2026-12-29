@@ -142,12 +142,31 @@ class ExamplesDryRunTest {
     add(tests, "RerankCreate", PKG + "atomic.rerank.RerankCreate");
     add(tests, "ImagesGenerate", PKG + "atomic.images.ImagesGenerate");
     add(tests, "VideosGenerate", PKG + "atomic.videos.VideosGenerate");
+    add(tests, "HappyHorseTextToVideo", PKG + "atomic.videos.HappyHorseTextToVideo");
+    add(tests, "WanAnimateMoveVideo", PKG + "atomic.videos.WanAnimateMoveVideo");
+    add(tests, "WanxImageEdit", PKG + "atomic.images.WanxImageEdit");
+    add(tests, "QwenMtImageTranslate", PKG + "atomic.images.QwenMtImageTranslate");
+    add(tests, "OpenAiChatCompletion", PKG + "atomic.openai.OpenAiChatCompletion");
+    add(tests, "OpenAiEmbedding", PKG + "atomic.openai.OpenAiEmbedding");
+    add(tests, "OpenAiImageGenerate", PKG + "atomic.openai.OpenAiImageGenerate");
+    add(tests, "OssUpload", PKG + "atomic.oss.OssUpload");
     add(tests, "FilesManage", PKG + "atomic.files.FilesManage");
     add(tests, "ModelsList", PKG + "atomic.models.ModelsList");
+    add(tests, "ModelsCatalog", PKG + "atomic.models.ModelsCatalog");
+    add(tests, "ModelsRegionDiscovery", PKG + "atomic.models.ModelsRegionDiscovery");
+    add(tests, "ManagementReadOnly", PKG + "atomic.management.ManagementReadOnly");
     add(tests, "FineTunesCreate", PKG + "atomic.finetunes.FineTunesCreate");
     add(tests, "DeploymentsManage", PKG + "atomic.deployments.DeploymentsManage");
     add(tests, "AppsCompletionsCreate", PKG + "atomic.apps.AppsCompletionsCreate");
     add(tests, "DecisionCreate", PKG + "atomic.decision.DecisionCreate");
+    add(tests, "ResponsesMultiTurn", PKG + "atomic.responses.ResponsesMultiTurn");
+    add(tests, "ResponsesFunctionCall", PKG + "atomic.responses.ResponsesFunctionCall");
+    add(tests, "ResponsesStreaming", PKG + "atomic.responses.ResponsesStreaming");
+    add(tests, "ConversationContext", PKG + "atomic.conversations.ConversationContext");
+    add(tests, "MessagesStreaming", PKG + "atomic.messages.MessagesStreaming");
+    add(tests, "HappyOysterAdventureWorld", PKG + "atomic.happyoyster.HappyOysterAdventureWorld");
+    add(tests, "HappyOysterDirectingScript", PKG + "atomic.happyoyster.HappyOysterDirectingScript");
+    add(tests, "HappyOysterActingSession", PKG + "atomic.happyoyster.HappyOysterActingSession");
     // 01 atomic: audio.
     add(
         tests,
@@ -847,6 +866,13 @@ class ExamplesDryRunTest {
     if (name.equals("SandboxAgentChat") || name.equals("SandboxAgentBrowse")) {
       env.put("DASHSCOPE_MODEL_BASE_URL", "https://model.example/v1");
       env.put("DASHSCOPE_MODEL_API_KEY", "dry-model-key");
+    }
+    if (name.equals("ManagementReadOnly")) {
+      // The management plane signs with RAM AK/SK, not the DashScope API key.
+      env.put("ALIBABA_CLOUD_ACCESS_KEY_ID", "ak-dry");
+      env.put("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "sk-dry");
+      env.remove("ALIBABA_CLOUD_SECURITY_TOKEN");
+      env.put("DASHSCOPE_MANAGEMENT_ENDPOINT", server.url("/").toString());
     }
     // Offline tokenizer vocab for TokenizationLocalCount; ignored by every other example.
     env.put("DASHSCOPE_QWEN_VOCAB", qwenVocab);
