@@ -426,6 +426,41 @@
     "updated_at": "2026-07-27T01:00:00Z",
     "requestId": "req-depl-01"
   },
+  "deployment_resources_response": {
+    "id": "depl_01",
+    "resources": [
+      {
+        "type": "git_repository",
+        "url": "https://example.test/org/repo.git",
+        "mount_path": "/workspace/repo",
+        "checkout": {"type": "branch", "name": "main"},
+        "has_authorization_token": true
+      },
+      {
+        "type": "memory_store",
+        "memory_store_id": "store-1",
+        "provider": "default",
+        "access": "read_only",
+        "instructions": "Use saved preferences."
+      }
+    ],
+    "sandbox": {"enable_snapshot": true, "snapshot_persistent_seconds": 172800}
+  },
+  "deployment_bailian_memory_response": {
+    "id": "depl_01",
+    "resources": [
+      {
+        "type": "memory_store",
+        "memory_store_id": "store-2",
+        "provider": "agentstudio_memory",
+        "entity_id": "user-123",
+        "project_ids": ["project-1"],
+        "profile_schema": "preferences",
+        "description": "Customer preferences"
+      }
+    ],
+    "sandbox": {"enable_snapshot": false}
+  },
   "deployment_list_response": {
     "data": [
       {
@@ -441,6 +476,14 @@
             "id": "qwen3-max"
           }
         },
+        "resources": [
+          {
+            "type": "git_repository",
+            "url": "https://example.test/org/public.git",
+            "has_authorization_token": false
+          }
+        ],
+        "sandbox": {"enable_snapshot": true, "snapshot_persistent_seconds": 259200},
         "status": "active",
         "created_at": "2026-07-27T01:00:00Z",
         "updated_at": "2026-07-27T01:00:00Z"

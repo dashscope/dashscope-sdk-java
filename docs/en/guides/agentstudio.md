@@ -154,6 +154,85 @@ studio.memoryStores().delete(store.getId());
     --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioMemoryStores.java"
     ```
 
+## Deployments
+
+Each deployment run creates a session with the configured resources and sandbox
+settings. Updates apply to future sessions. The `Async` methods return `CompletableFuture`.
+
+Use `studio.deployments()` with an existing agent ID (`agentId`). This example
+mounts the `main` branch of a private HTTPS repository and a read-only built-in
+memory store. It keeps sandbox snapshots for two days.
+
+Import `Deployment` and `DeploymentSandbox` from `com.alibaba.dashscope.applications.agentstudio.model`
+and the parameter classes from `com.alibaba.dashscope.applications.agentstudio.param`.
+
+```java
+Map<String, String> checkout = new HashMap<>();
+checkout.put("type", "branch");
+checkout.put("name", "main");
+DeploymentResourceParam repo = DeploymentResourceParam.builder()
+    .type(DeploymentResourceParam.TYPE_GIT_REPOSITORY)
+    .url(System.getenv("DASHSCOPE_GIT_URL"))
+    .authorizationToken(System.getenv("DASHSCOPE_GIT_TOKEN"))
+    .checkout(checkout)
+    .mountPath("/workspace/repo")
+    .build();
+DeploymentResourceParam memory = DeploymentResourceParam.builder()
+    .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+    .provider("default")
+    .memoryStoreId(System.getenv("DASHSCOPE_MEMORY_STORE_ID"))
+    .access("read_only")
+    .build();
+
+Deployment deployment = studio.deployments().create(DeploymentCreateParam.builder()
+    .name("project-report")
+    .agent(DeploymentAgentParam.builder().id(agentId).build())
+    .initialEvents(Collections.singletonList(
+        ClientEvents.userMessage("Prepare a project report.")))
+    .resources(Arrays.asList(repo, memory))
+    .sandbox(DeploymentSandbox.builder()
+        .enableSnapshot(true)
+        .snapshotPersistentSeconds(172800L)
+        .build())
+    .build());
+Deployment saved = studio.deployments().retrieve(deployment.getId());
+System.out.println(saved.getResources().get(0).getHasAuthorizationToken());
+System.out.println(saved.getSandbox().getEnableSnapshot());
+```
+
+- **Git** — Omit `authorizationToken` for a public repository. For the same
+  repository URL, omit the token on update to keep it or supply a new one to
+  replace it. On retrieved and listed resources, `getHasAuthorizationToken()`
+  reports whether a token is set. The token itself is never returned.
+  An optional `mountPath` must be under `/workspace/`.
+- **Files** — Use type `file` with `fileId` and a `mountPath` under `/uploads/`.
+- **Memory** — Use one provider per deployment. Both providers require
+  `memoryStoreId` and omit `mountPath`. The built-in provider is `default`.
+  Bailian (`agentstudio_memory`) requires `entityId` (4–64 characters).
+  It also accepts `projectIds` (up to five distinct IDs), `profileSchema`
+  and `description`. Both support `instructions` and `access` (`read_only`
+  or `read_write`).
+- **Snapshots** — A Git mount always enables snapshots. When enabled, retention
+  defaults to three days. Set `snapshotPersistentSeconds` in seconds for 1–30 whole
+  days. Omit the retention when disabling snapshots.
+
+Omit `resources` on update to keep all mounts. Supplying a list replaces all
+mounts, and `resources(Collections.emptyList())` removes them. The following update replaces
+both mounts with a Bailian memory store and disables snapshots.
+
+```java
+DeploymentResourceParam bailian = DeploymentResourceParam.builder()
+    .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+    .provider("agentstudio_memory")
+    .memoryStoreId(System.getenv("DASHSCOPE_BAILIAN_MEMORY_STORE_ID"))
+    .entityId("user-123")
+    .build();
+studio.deployments().update(deployment.getId(), DeploymentUpdateParam.builder()
+    .resources(Collections.singletonList(bailian))
+    .sandbox(DeploymentSandbox.builder().enableSnapshot(false).build())
+    .build());
+```
+
 ## Dynamic Workflows
 
 `studio.dynamicWorkflows()` exposes `create`, `retrieve`, `update`, `list`,

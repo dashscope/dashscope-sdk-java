@@ -148,6 +148,84 @@ studio.memoryStores().delete(store.getId());
     --8<-- "examples/03_agent_recipes/com/alibaba/dashscope/examples/recipes/agentstudio/AgentStudioMemoryStores.java"
     ```
 
+## Deployments（部署）
+
+部署每次运行都会创建会话，并使用部署中配置的资源和沙箱设置。
+更新只影响新会话。对应的 `Async` 方法返回 `CompletableFuture`。
+
+使用已有智能体的 ID（`agentId`）调用 `studio.deployments()`。
+下面的示例挂载 HTTPS 私有仓库的 `main` 分支和只读内置记忆库，
+并将沙箱快照保留两天。
+
+从 `com.alibaba.dashscope.applications.agentstudio.model` 导入 `Deployment` 和 `DeploymentSandbox`，
+从 `com.alibaba.dashscope.applications.agentstudio.param` 导入参数类。
+
+```java
+Map<String, String> checkout = new HashMap<>();
+checkout.put("type", "branch");
+checkout.put("name", "main");
+DeploymentResourceParam repo = DeploymentResourceParam.builder()
+    .type(DeploymentResourceParam.TYPE_GIT_REPOSITORY)
+    .url(System.getenv("DASHSCOPE_GIT_URL"))
+    .authorizationToken(System.getenv("DASHSCOPE_GIT_TOKEN"))
+    .checkout(checkout)
+    .mountPath("/workspace/repo")
+    .build();
+DeploymentResourceParam memory = DeploymentResourceParam.builder()
+    .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+    .provider("default")
+    .memoryStoreId(System.getenv("DASHSCOPE_MEMORY_STORE_ID"))
+    .access("read_only")
+    .build();
+
+Deployment deployment = studio.deployments().create(DeploymentCreateParam.builder()
+    .name("project-report")
+    .agent(DeploymentAgentParam.builder().id(agentId).build())
+    .initialEvents(Collections.singletonList(
+        ClientEvents.userMessage("Prepare a project report.")))
+    .resources(Arrays.asList(repo, memory))
+    .sandbox(DeploymentSandbox.builder()
+        .enableSnapshot(true)
+        .snapshotPersistentSeconds(172800L)
+        .build())
+    .build());
+Deployment saved = studio.deployments().retrieve(deployment.getId());
+System.out.println(saved.getResources().get(0).getHasAuthorizationToken());
+System.out.println(saved.getSandbox().getEnableSnapshot());
+```
+
+- **Git 仓库**。公开仓库可省略 `authorizationToken`。
+  更新同一仓库地址时，省略令牌会保留原授权，传入新令牌会替换原授权。
+  详情和列表中的 `getHasAuthorizationToken()` 只表示是否已设置令牌。
+  可选的 `mountPath` 必须位于 `/workspace/` 下。
+- **文件**。类型为 `file`，需提供 `fileId` 和位于 `/uploads/` 下的 `mountPath`。
+- **记忆库**。同一部署中的记忆库须使用同一种提供方。
+  两种记忆库都要传 `memoryStoreId`，都不传 `mountPath`。
+  内置记忆库使用 `default`。百炼记忆库使用 `agentstudio_memory`，
+  必填 `entityId`（4 至 64 个字符），可选 `projectIds`（最多 5 个不同的项目 ID）、
+  `profileSchema` 和 `description`。两者都支持 `instructions`，
+  可通过 `access` 设置只读（`read_only`）或读写（`read_write`）权限。
+- **沙箱快照**。挂载 Git 仓库会强制开启快照。快照开启后默认保留 3 天。
+  `snapshotPersistentSeconds` 的单位是秒，可设置为 1 至 30 个整天。
+  关闭快照时省略保留时长。
+
+更新时省略 `resources` 会保留全部挂载，传入列表会整体替换，
+传入 `resources(Collections.emptyList())` 会清空全部挂载。
+下面的更新将上例的两项挂载替换为一个百炼记忆库，同时关闭快照。
+
+```java
+DeploymentResourceParam bailian = DeploymentResourceParam.builder()
+    .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+    .provider("agentstudio_memory")
+    .memoryStoreId(System.getenv("DASHSCOPE_BAILIAN_MEMORY_STORE_ID"))
+    .entityId("user-123")
+    .build();
+studio.deployments().update(deployment.getId(), DeploymentUpdateParam.builder()
+    .resources(Collections.singletonList(bailian))
+    .sandbox(DeploymentSandbox.builder().enableSnapshot(false).build())
+    .build());
+```
+
 ## Dynamic Workflow
 
 `studio.dynamicWorkflows()` 提供 `create`、`retrieve`、`update`、`list`、
