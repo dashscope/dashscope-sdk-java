@@ -6,12 +6,16 @@ import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
 import com.alibaba.dashscope.applications.agentstudio.message.ClientEvents;
 import com.alibaba.dashscope.applications.agentstudio.model.Deployment;
 import com.alibaba.dashscope.applications.agentstudio.model.DeploymentRun;
+import com.alibaba.dashscope.applications.agentstudio.model.DeploymentSandbox;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentAgentParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentCreateParam;
+import com.alibaba.dashscope.applications.agentstudio.param.DeploymentResourceParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentRunListParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentScheduleParam;
 import com.alibaba.dashscope.examples.ExampleSupport;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * Agent recipe: create and run a Managed Agent deployment.
@@ -28,6 +32,10 @@ import java.util.Collections;
  *
  * <p>Requires DASHSCOPE_API_KEY; DASHSCOPE_WORKSPACE selects the AgentStudio workspace (defaults to
  * trial); DASHSCOPE_AGENT_ID must name an existing agent (see {@code AgentStudioQuickStart}).
+ *
+ * <p>Optionally set DASHSCOPE_GIT_URL and DASHSCOPE_GIT_TOKEN for a private repository. Set
+ * DASHSCOPE_MEMORY_STORE_ID for a built-in memory store, or supply both that ID and
+ * DASHSCOPE_MEMORY_ENTITY_ID for Bailian memory.
  */
 public final class AgentStudioDeploymentsManage {
 
@@ -50,6 +58,29 @@ public final class AgentStudioDeploymentsManage {
             .build()) {
       AgentStudioClient studio = client.agentStudio();
 
+      List<DeploymentResourceParam> resources = new ArrayList<>();
+      String gitUrl = envOr("DASHSCOPE_GIT_URL", null);
+      if (gitUrl != null) {
+        resources.add(
+            DeploymentResourceParam.builder()
+                .type(DeploymentResourceParam.TYPE_GIT_REPOSITORY)
+                .url(gitUrl)
+                .authorizationToken(envOr("DASHSCOPE_GIT_TOKEN", null))
+                .build());
+      }
+      String storeId = envOr("DASHSCOPE_MEMORY_STORE_ID", null);
+      if (storeId != null) {
+        DeploymentResourceParam.DeploymentResourceParamBuilder memory =
+            DeploymentResourceParam.builder()
+                .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+                .memoryStoreId(storeId);
+        String entityId = envOr("DASHSCOPE_MEMORY_ENTITY_ID", null);
+        if (entityId != null) {
+          memory.provider("agentstudio_memory").entityId(entityId);
+        }
+        resources.add(memory.build());
+      }
+
       Deployment deployment =
           studio
               .deployments()
@@ -67,6 +98,11 @@ public final class AgentStudioDeploymentsManage {
                       .initialEvents(
                           Collections.singletonList(
                               ClientEvents.userMessage("Summarize yesterday's orders")))
+                      .resources(resources.isEmpty() ? null : resources)
+                      .sandbox(
+                          gitUrl == null
+                              ? null
+                              : DeploymentSandbox.builder().enableSnapshot(true).build())
                       .metadata(Collections.singletonMap("biz", "summary"))
                       .build());
       System.out.println("deployment: " + deployment.getId() + " " + deployment.getStatus());
