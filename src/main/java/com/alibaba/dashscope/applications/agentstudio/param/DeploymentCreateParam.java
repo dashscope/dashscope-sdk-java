@@ -2,6 +2,7 @@
 package com.alibaba.dashscope.applications.agentstudio.param;
 
 import com.alibaba.dashscope.applications.agentstudio.base.FlattenHalfDuplexParamBase;
+import com.alibaba.dashscope.applications.agentstudio.model.DeploymentSandbox;
 import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -25,6 +26,7 @@ public class DeploymentCreateParam extends FlattenHalfDuplexParamBase {
   @Default private DeploymentScheduleParam schedule = null;
   @NonNull private List<JsonObject> initialEvents;
   @Default private List<DeploymentResourceParam> resources = null;
+  @Default private DeploymentSandbox sandbox = null;
   @Default private List<String> vaultIds = null;
   @Default private Map<String, String> environmentVariables = null;
   @Default private Map<String, String> metadata = null;
@@ -54,6 +56,9 @@ public class DeploymentCreateParam extends FlattenHalfDuplexParamBase {
         resourceItems.add(AgentStudioJson.toGsonTree(resource));
       }
       body.add("resources", resourceItems);
+    }
+    if (sandbox != null) {
+      body.add("sandbox", AgentStudioJson.toGsonTree(sandbox));
     }
     if (vaultIds != null) {
       JsonArray vaultItems = new JsonArray();

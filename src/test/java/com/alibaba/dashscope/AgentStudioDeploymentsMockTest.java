@@ -2,13 +2,16 @@
 package com.alibaba.dashscope;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.dashscope.applications.agentstudio.AgentStudioClient;
 import com.alibaba.dashscope.applications.agentstudio.message.ClientEvents;
 import com.alibaba.dashscope.applications.agentstudio.model.Deployment;
+import com.alibaba.dashscope.applications.agentstudio.model.DeploymentResource;
 import com.alibaba.dashscope.applications.agentstudio.model.DeploymentRun;
+import com.alibaba.dashscope.applications.agentstudio.model.DeploymentSandbox;
 import com.alibaba.dashscope.applications.agentstudio.pagination.CursorPage;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentAgentParam;
 import com.alibaba.dashscope.applications.agentstudio.param.DeploymentCreateParam;
@@ -21,11 +24,15 @@ import com.alibaba.dashscope.applications.agentstudio.resource.AgentStudioJson;
 import com.alibaba.dashscope.applications.agentstudio.resource.DeploymentRuns;
 import com.alibaba.dashscope.applications.agentstudio.resource.Deployments;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -112,6 +119,7 @@ class AgentStudioDeploymentsMockTest {
     assertEquals("message", body.get("initial_events").get(0).get("type").asText());
     assertEquals(
         "https://example.test", body.get("environment_variables").get("API_BASE_URL").asText());
+    assertFalse(body.has("sandbox"));
     assertEquals("summary", body.get("metadata").get("biz").asText());
 
     assertEquals("depl_01", deployment.getId());
@@ -123,6 +131,120 @@ class AgentStudioDeploymentsMockTest {
     assertEquals("https://example.test", deployment.getEnvironmentVariables().get("API_BASE_URL"));
     assertEquals("summary", deployment.getMetadata().get("biz"));
     assertEquals("req-depl-01", deployment.getRequestId());
+  }
+
+  @Test
+  public void testGitAndBuiltInMemoryWithSnapshots() throws Exception {
+    Map<String, String> checkout = new LinkedHashMap<>();
+    checkout.put("type", "branch");
+    checkout.put("name", "main");
+    DeploymentResourceParam.DeploymentResourceParamBuilder builder =
+        DeploymentResourceParam.builder()
+            .type(DeploymentResourceParam.TYPE_GIT_REPOSITORY)
+            .url("https://example.test/org/repo.git")
+            .mountPath("/workspace/repo")
+            .checkout(checkout)
+            .authorizationToken("test-token");
+    DeploymentResourceParam git = builder.build();
+    DeploymentResourceParam memory =
+        DeploymentResourceParam.builder()
+            .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+            .memoryStoreId("store-1")
+            .provider("default")
+            .access("read_only")
+            .instructions("Use saved preferences.")
+            .build();
+    DeploymentSandbox snapshot =
+        DeploymentSandbox.builder().enableSnapshot(true).snapshotPersistentSeconds(172800L).build();
+    DeploymentCreateParam create =
+        DeploymentCreateParam.builder()
+            .name("demo")
+            .agent(DeploymentAgentParam.builder().id("agent_01").build())
+            .initialEvents(Collections.singletonList(ClientEvents.userMessage("Summarize")))
+            .resources(Arrays.asList(git, memory))
+            .sandbox(snapshot)
+            .build();
+    assertFalse(builder.toString().contains("test-token"));
+    assertFalse(create.toString().contains("test-token"));
+
+    enqueue("deployment_resources_response");
+    Deployment saved = deployments().create(create);
+    JsonNode body =
+        AgentStudioJson.mapper().readTree(mockServer.takeRequest().getBody().readUtf8());
+    JsonNode expected = fixtures.get("deployment_resources_response");
+    ObjectNode expectedGit = expected.at("/resources/0").deepCopy();
+    expectedGit.remove("has_authorization_token");
+    expectedGit.put("authorization_token", "test-token");
+    assertEquals(expectedGit, body.at("/resources/0"));
+    assertEquals(expected.at("/resources/1"), body.at("/resources/1"));
+    assertEquals(expected.get("sandbox"), body.get("sandbox"));
+    assertEquals(snapshot, saved.getSandbox());
+    assertEquals(git.getUrl(), saved.getResources().get(0).getUrl());
+    assertEquals(checkout, saved.getResources().get(0).getCheckout());
+    assertTrue(saved.getResources().get(0).getHasAuthorizationToken());
+    assertEquals("store-1", saved.getResources().get(1).getMemoryStoreId());
+    assertEquals("read_only", saved.getResources().get(1).getAccess());
+    assertEquals(memory.getInstructions(), saved.getResources().get(1).getInstructions());
+  }
+
+  @Test
+  public void testGitUpdateOmitsOrReplacesToken() throws Exception {
+    DeploymentResourceParam git =
+        DeploymentResourceParam.builder()
+            .type(DeploymentResourceParam.TYPE_GIT_REPOSITORY)
+            .url("https://example.test/org/repo.git")
+            .build();
+    DeploymentUpdateParam update =
+        DeploymentUpdateParam.builder().resources(Collections.singletonList(git)).build();
+    enqueue("deployment_resources_response");
+    deployments().update("depl_01", update);
+    JsonNode omitted =
+        AgentStudioJson.mapper().readTree(mockServer.takeRequest().getBody().readUtf8());
+    assertFalse(omitted.has("sandbox"));
+    assertEquals(git.getUrl(), omitted.at("/resources/0/url").asText());
+    assertFalse(omitted.at("/resources/0").has("authorization_token"));
+
+    git.setAuthorizationToken("replacement-token");
+    assertFalse(update.toString().contains("replacement-token"));
+    enqueue("deployment_resources_response");
+    deployments().update("depl_01", update);
+    JsonNode body =
+        AgentStudioJson.mapper().readTree(mockServer.takeRequest().getBody().readUtf8());
+    assertEquals("replacement-token", body.at("/resources/0/authorization_token").asText());
+    assertFalse(body.at("/resources/0").has("has_authorization_token"));
+  }
+
+  @Test
+  public void testAsyncBailianMemoryAndDisabledSnapshot() throws Exception {
+    DeploymentResourceParam memory =
+        DeploymentResourceParam.builder()
+            .type(DeploymentResourceParam.TYPE_MEMORY_STORE)
+            .memoryStoreId("store-2")
+            .provider("agentstudio_memory")
+            .entityId("user-123")
+            .projectIds(Collections.singletonList("project-1"))
+            .profileSchema("preferences")
+            .description("Customer preferences")
+            .build();
+    DeploymentUpdateParam update =
+        DeploymentUpdateParam.builder()
+            .resources(Collections.singletonList(memory))
+            .sandbox(DeploymentSandbox.builder().enableSnapshot(false).build())
+            .build();
+    enqueue("deployment_bailian_memory_response");
+    Deployment saved = deployments().updateAsync("depl_01", update).get();
+    JsonNode body =
+        AgentStudioJson.mapper().readTree(mockServer.takeRequest().getBody().readUtf8());
+    JsonNode expected = fixtures.get("deployment_bailian_memory_response");
+    assertEquals(expected.get("resources"), body.get("resources"));
+    assertEquals(expected.get("sandbox"), body.get("sandbox"));
+    assertFalse(saved.getSandbox().getEnableSnapshot());
+    DeploymentResource resource = saved.getResources().get(0);
+    assertEquals(memory.getProvider(), resource.getProvider());
+    assertEquals(memory.getEntityId(), resource.getEntityId());
+    assertEquals(memory.getProjectIds(), resource.getProjectIds());
+    assertEquals(memory.getProfileSchema(), resource.getProfileSchema());
+    assertEquals(memory.getDescription(), resource.getDescription());
   }
 
   @Test
@@ -177,6 +299,10 @@ class AgentStudioDeploymentsMockTest {
     assertEquals("2026-07-01T00:00:00Z", request.getRequestUrl().queryParameter("created_at[gte]"));
     assertEquals(1, page.getData().size());
     assertEquals("next-deployment", page.getNextPage());
+    Deployment item = page.getData().get(0);
+    assertFalse(item.getResources().get(0).getHasAuthorizationToken());
+    assertTrue(item.getSandbox().getEnableSnapshot());
+    assertEquals(Long.valueOf(259200L), item.getSandbox().getSnapshotPersistentSeconds());
   }
 
   @Test

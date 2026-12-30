@@ -39,6 +39,9 @@ public class Deployment extends FlattenResultBase {
   @JsonProperty("resources")
   private List<DeploymentResource> resources;
 
+  @JsonProperty("sandbox")
+  private DeploymentSandbox sandbox;
+
   @JsonProperty("vault_ids")
   private List<String> vaultIds;
 
